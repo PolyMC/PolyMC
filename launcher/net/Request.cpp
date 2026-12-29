@@ -34,7 +34,7 @@
  *      limitations under the License.
  */
 
-#include "Download.h"
+#include "Request.h"
 
 #include <QNetworkRequest>
 
@@ -43,75 +43,100 @@
 #include "ByteArraySink.h"
 #include "FileSink.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Net
 {
 
-Download::Download(QUrl url, Options options) : NetAction(), m_options(options)
+Request::Request(QUrl url, Options options) : NetAction(), m_options(options)
 {
     setUrl(std::move(url));
 }
 
-Download::Ptr Download::makeCached(QUrl url, MetaEntryPtr entry,
-                                   Options options)
+Request::Request(QUrl url, QByteArray postdata)
+    : NetAction(), m_post_data(std::move(postdata)), m_is_post(true)
 {
-    Download::Ptr dl(new Download(std::move(url), options));
-    dl->setSink(std::make_unique<FileSink>(
+    setUrl(std::move(url));
+}
+
+Request::Ptr Request::makeCached(QUrl url, MetaEntryPtr entry, Options options)
+{
+    Request::Ptr req(new Request(std::move(url), options));
+    req->setSink(std::make_unique<FileSink>(
         std::move(entry), options.testFlag(Option::MakeEternal)));
-    return dl;
+    return req;
 }
 
-Download::Ptr Download::makeByteArray(QUrl url, Options options)
+Request::Ptr Request::makeByteArray(QUrl url, Options options)
 {
-    Download::Ptr dl(new Download(std::move(url), options));
-    dl->setSink(std::make_unique<ByteArraySink>());
-    return dl;
+    Request::Ptr req(new Request(std::move(url), options));
+    req->setSink(std::make_unique<ByteArraySink>());
+    return req;
 }
 
-Download::Ptr Download::makeFile(QUrl url, QString path, Options options)
+Request::Ptr Request::makeFile(QUrl url, QString path, Options options)
 {
-    Download::Ptr dl(new Download(std::move(url), options));
-    dl->setSink(std::make_unique<FileSink>(std::move(path)));
-    return dl;
+    Request::Ptr req(new Request(std::move(url), options));
+    req->setSink(std::make_unique<FileSink>(std::move(path)));
+    return req;
 }
 
-void Download::addValidator(std::unique_ptr<Validator> validator)
+Request::Ptr Request::makePost(QUrl url, QByteArray postdata)
+{
+    Request::Ptr req(new Request(std::move(url), std::move(postdata)));
+    req->setSink(std::make_unique<ByteArraySink>());
+    return req;
+}
+
+void Request::addValidator(std::unique_ptr<Validator> validator)
 {
     sink()->addValidator(std::move(validator));
 }
 
-void Download::addValidator(Validator* validator)
+void Request::addValidator(Validator* validator)
 {
     sink()->addValidator(validator);
 }
 
-void Download::executeTask()
+QString Request::initialStatus() const
+{
+    return m_is_post ? tr("Uploading") : NetAction::initialStatus();
+}
+
+void Request::executeTask()
 {
     m_cache_hit = false;
     NetAction::executeTask();
 }
 
-void Download::prepareRequest(QNetworkRequest& request)
+void Request::prepareRequest(QNetworkRequest& request)
 {
-    applyApiHeaders(request, true);
+    applyApiHeaders(request, !m_is_post);
+    if (m_is_post)
+    {
+        request.setHeader(QNetworkRequest::ContentTypeHeader,
+                          "application/json"_ba);
+    }
 }
 
-QNetworkReply* Download::sendRequest(QNetworkAccessManager& network,
-                                     QNetworkRequest& request)
+QNetworkReply* Request::sendRequest(QNetworkAccessManager& network,
+                                    QNetworkRequest& request)
 {
-    return network.get(request);
+    return m_is_post ? network.post(request, m_post_data)
+                     : network.get(request);
 }
 
-bool Download::allowLocalFallback() const
+bool Request::allowLocalFallback() const
 {
     return m_options.testFlag(Option::AcceptLocalFiles) && sink() != nullptr &&
            sink()->hasLocalData();
 }
 
-void Download::onCacheHit()
+void Request::onCacheHit()
 {
     m_cache_hit = true;
 }
 
 }  // namespace Net
 
-#include "moc_Download.cpp"
+#include "moc_Request.cpp"

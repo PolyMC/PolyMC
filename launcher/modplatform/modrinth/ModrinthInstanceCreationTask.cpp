@@ -724,7 +724,7 @@ void ModrinthCreationTask::startCreation()
         const QString path = *resolved;
         qCDebug(lcModPlatform)
             << "Will try to download" << file.downloads.front() << "to" << path;
-        auto download = Net::Download::makeFile(file.downloads.dequeue(), path);
+        auto download = Net::Request::makeFile(file.downloads.dequeue(), path);
         if (file.fileSize > 0)
         {
             download->setExpectedSize(file.fileSize);
@@ -738,7 +738,7 @@ void ModrinthCreationTask::startCreation()
         {
             m_fallback_downloads.insert(
                 download_ptr,
-                {&file, path, QPointer<Net::Download>(download_ptr)});
+                {&file, path, QPointer<Net::Request>(download_ptr)});
             connect(download_ptr, &NetAction::failed, this,
                     &ModrinthCreationTask::onFileDownloadFailed);
         }
@@ -1239,7 +1239,7 @@ void ModrinthCreationTask::onFileDownloadFailed()
         return;
     }
 
-    auto next_download = Net::Download::makeFile(
+    auto next_download = Net::Request::makeFile(
         fallback.file->downloads.dequeue(), fallback.path);
     if (fallback.file->fileSize > 0)
     {
@@ -1254,13 +1254,13 @@ void ModrinthCreationTask::onFileDownloadFailed()
     {
         m_fallback_downloads.insert(
             next_download_ptr, {fallback.file, fallback.path,
-                                QPointer<Net::Download>(next_download_ptr)});
+                                QPointer<Net::Request>(next_download_ptr)});
         connect(next_download_ptr, &NetAction::failed, this,
                 &ModrinthCreationTask::onFileDownloadFailed);
     }
-    if (fallback.action)
+    if (fallback.m_action)
     {
-        fallback.action->succeeded();
+        fallback.m_action->succeeded();
     }
 }
 

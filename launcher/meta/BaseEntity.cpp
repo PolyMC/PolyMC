@@ -27,7 +27,7 @@
 #include <cstring>
 #include <utility>
 
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 #include "net/NetJob.h"
 #include "net/Validator.h"
@@ -264,7 +264,7 @@ void Meta::BaseEntity::load(Net::Mode mode)
     auto entry =
         APPLICATION->metacache()->resolveEntry(u"meta"_s, localFilename());
     entry->setStale(true);
-    auto download = Net::Download::makeCached(url, entry);
+    auto download = Net::Request::makeCached(url, entry);
     /*
      * The validator parses the file and loads it into the object.
      * If that fails, the file is not written to storage.

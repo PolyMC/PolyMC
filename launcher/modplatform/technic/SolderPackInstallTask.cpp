@@ -50,7 +50,7 @@
 #include "TechnicPackProcessor.h"
 #include "SolderPackManifest.h"
 #include "net/ChecksumValidator.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 using namespace Qt::StringLiterals;
 
@@ -125,7 +125,7 @@ void Technic::SolderPackInstallTask::executeTask()
     m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
     const QString source_url = u"%1/modpack/%2/%3"_s.arg(
         m_solderUrl.toString(), m_pack, m_version);
-    m_filesNetJob->addNetAction(Net::Download::makeByteArray(QUrl(source_url)));
+    m_filesNetJob->addNetAction(Net::Request::makeByteArray(QUrl(source_url)));
 
     auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
@@ -195,7 +195,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
         const QString path =
             FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(index));
 
-        auto download = Net::Download::makeFile(QUrl(mod.url), path);
+        auto download = Net::Request::makeFile(QUrl(mod.url), path);
         if (!mod.md5.isEmpty())
         {
             const QByteArray raw_md5 = QByteArray::fromHex(mod.md5.toLatin1());

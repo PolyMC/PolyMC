@@ -51,7 +51,7 @@
 
 #include "MMCZip.h"
 #include "FileSystem.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "settings/SettingsObject.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -124,7 +124,7 @@ void PackInstallTask::downloadPack()
         url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"modpacks/%1"_s)
                   .arg(pack_offset);
     }
-    auto download = Net::Download::makeCached(QUrl(url), entry);
+    auto download = Net::Request::makeCached(QUrl(url), entry);
     netJobContainer->addNetAction(std::move(download));
     archivePath = entry->getFullPath();
 

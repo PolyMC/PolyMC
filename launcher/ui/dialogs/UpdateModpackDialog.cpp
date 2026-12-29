@@ -39,7 +39,7 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/pages/modplatform/atlauncher/AtlUserInteractionSupportImpl.h"
@@ -401,7 +401,7 @@ void UpdateModpackDialog::startFetch()
             m_versions_job.reset(new NetJob(
                 u"UpdateModpack::FTB(%1)"_s.arg(pack_id),
                 APPLICATION->network()));
-            m_versions_job->addNetAction(Net::Download::makeByteArray(
+            m_versions_job->addNetAction(Net::Request::makeByteArray(
                 QUrl(QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
                          .arg(pack_id))));
             break;
@@ -412,7 +412,7 @@ void UpdateModpackDialog::startFetch()
             beginFetch(status, tr("Fetching versions..."));
             m_versions_job.reset(new NetJob(u"UpdateModpack::ATLauncher"_s,
                                             APPLICATION->network()));
-            m_versions_job->addNetAction(Net::Download::makeByteArray(
+            m_versions_job->addNetAction(Net::Request::makeByteArray(
                 QUrl(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
                      u"launcher/json/packsnew.json"_s)));
             break;
@@ -1048,7 +1048,7 @@ void UpdateModpackDialog::fetchChangelog(int64_t id, const QUrl& url)
 
     m_changelog_job.reset(new NetJob(
         u"UpdateModpack::Changelog(%1)"_s.arg(id), APPLICATION->network()));
-    m_changelog_job->addNetAction(Net::Download::makeByteArray(url));
+    m_changelog_job->addNetAction(Net::Request::makeByteArray(url));
     connect(m_changelog_job.get(), &NetJob::finished, this,
             &UpdateModpackDialog::onChangelogJobFinished);
     m_changelog_job->start();

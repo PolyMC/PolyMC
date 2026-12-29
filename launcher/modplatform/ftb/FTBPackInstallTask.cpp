@@ -46,7 +46,7 @@
 #include "minecraft/PackProfile.h"
 #include "modplatform/flame/PackManifest.h"
 #include "net/ChecksumValidator.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "settings/SettingsObject.h"
 
 #include "Application.h"
@@ -219,7 +219,7 @@ void PackInstallTask::executeTask()
         QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(version.id);
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
 
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &PackInstallTask::onManifestDownloadSucceeded);
@@ -324,7 +324,7 @@ void PackInstallTask::prepareUpdateDiff()
         QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(old_version_id);
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(old_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(old_url)));
     QObject::connect(net_job, &NetJob::finished, this,
                      &PackInstallTask::onOldManifestDownloadFinished);
     QObject::connect(net_job, &NetJob::progress, this,
@@ -633,7 +633,7 @@ void PackInstallTask::downloadPack()
         qCDebug(lcModPlatform) << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
 
-        auto download = Net::Download::makeCached(QUrl(file.url), entry);
+        auto download = Net::Request::makeCached(QUrl(file.url), entry);
         if (file.size > 0)
         {
             download->setExpectedSize(file.size);

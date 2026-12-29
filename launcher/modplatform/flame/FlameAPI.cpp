@@ -6,8 +6,7 @@
 #include "Json.h"
 #include "Result.h"
 
-#include "net/Download.h"
-#include "net/Upload.h"
+#include "net/Request.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -121,7 +120,7 @@ NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints) const
     const QJsonDocument body(body_object);
     const auto body_raw = body.toJson();
 
-    net_job->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Request::makePost(
         QUrl(u"https://api.curseforge.com/v1/fingerprints"_s), body_raw));
 
     return NetJob::Ptr(net_job);
@@ -158,7 +157,7 @@ NetJob::Ptr FlameAPI::getModDescription(const QString& addon) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDescription"_s,
                                                 APPLICATION->network());
-    net_job->addNetAction(Net::Download::makeByteArray(
+    net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods/%1/description"_s
                  .arg(addon))));
     return net_job;
@@ -228,7 +227,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons) const
     const QJsonDocument body(body_object);
     const auto body_raw = body.toJson();
 
-    net_job->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Request::makePost(
         QUrl(u"https://api.curseforge.com/v1/mods"_s), body_raw));
 
     auto* logger = new RequestBodyLogger(body_raw, net_job);
@@ -246,7 +245,7 @@ NetJob::Ptr FlameAPI::searchModpacks(const QString& query) const
         "gameId=432&classId=4471&index=0&pageSize=15&"
         "searchFilter=%1&sortField=2&sortOrder=desc"_s.arg(
             QString::fromUtf8(QUrl::toPercentEncoding(query)));
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     return net_job;
 }
 
@@ -404,7 +403,7 @@ NetJob::Ptr FlameAPI::getCategories(ResourceType type) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::GetCategories"_s,
                                                 APPLICATION->network());
-    net_job->addNetAction(Net::Download::makeByteArray(
+    net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/categories?gameId=432&classId=%1"_s
                  .arg(getClassId(type)))));
     return net_job;

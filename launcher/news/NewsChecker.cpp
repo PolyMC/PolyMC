@@ -41,7 +41,7 @@
 #include <QFile>
 #include <QXmlStreamReader>
 
-#include "net/Download.h"
+#include "net/Request.h"
 
 using namespace Qt::StringLiterals;
 
@@ -92,8 +92,8 @@ void NewsChecker::reloadNews()
 
     auto* job = new NetJob(u"News RSS Feed"_s, m_network);
     job->setParent(this);
-    job->addNetAction(Net::Download::makeCached(
-        QUrl(m_feedUrl), m_entry, Net::Download::Option::AcceptLocalFiles));
+    job->addNetAction(Net::Request::makeCached(
+        QUrl(m_feedUrl), m_entry, Net::Request::Option::AcceptLocalFiles));
     QObject::connect(job, &NetJob::succeeded, this,
                      &NewsChecker::rssDownloadFinished);
     QObject::connect(job, &NetJob::failed, this,

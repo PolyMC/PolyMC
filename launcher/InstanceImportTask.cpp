@@ -46,7 +46,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include "icons/IconList.h"
 #include "icons/IconUtils.h"
@@ -234,7 +234,7 @@ void InstanceImportTask::executeTask()
                                        APPLICATION->network()));
         m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
         m_filesNetJob->addNetAction(
-            Net::Download::makeCached(m_sourceUrl, entry));
+            Net::Request::makeCached(m_sourceUrl, entry));
 
         connect(m_filesNetJob.get(), &NetJob::succeeded, this,
                 &InstanceImportTask::downloadSucceeded);

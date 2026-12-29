@@ -26,7 +26,7 @@
 #include <QJsonParseError>
 #include <QUrl>
 
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
 using namespace Qt::StringLiterals;
@@ -105,7 +105,7 @@ void ListModel::request()
     auto* net_job = new NetJob(u"Atl::Request"_s, APPLICATION->network());
     const QString url =
         BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     jobPtr.reset(net_job);
     jobPtr->start();
 

@@ -39,7 +39,7 @@
 #include "BuildConfig.h"
 #include "Json.h"
 #include "Result.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include <QDebug>
 #include <QIcon>
@@ -309,7 +309,7 @@ void Technic::ListModel::performSearch()
                 QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)));
         searchMode = List;
     }
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
     jobPtr.reset(net_job);
     jobPtr->start();
     QObject::connect(net_job, &NetJob::succeeded, this,

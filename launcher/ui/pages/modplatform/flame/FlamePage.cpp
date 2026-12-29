@@ -53,7 +53,7 @@
 #include "FlameModel.h"
 #include "InstanceImportTask.h"
 #include "Json.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/pages/modplatform/ModpackBrowserUi.h"
 #include "ui/widgets/RemoteTextBrowser.h"
@@ -196,7 +196,7 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
         m_versions_job.reset(
             new NetJob(u"Flame::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
-        m_versions_job->addNetAction(Net::Download::makeByteArray(
+        m_versions_job->addNetAction(Net::Request::makeByteArray(
             QUrl(u"https://api.curseforge.com/v1/mods/%1/files"_s.arg(
                 current.addonId))));
 

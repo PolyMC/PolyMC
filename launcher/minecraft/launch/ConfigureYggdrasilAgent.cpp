@@ -123,7 +123,7 @@ void ConfigureYggdrasilAgent::trySource()
             cacheBase(), source.cache_prefix + u"index.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 index.json"_s.arg(agentName()),
-                      Net::Download::makeCached(
+                      Net::Request::makeCached(
                           source.url.resolved(QUrl(u"index.json"_s)), m_entry),
                       &ConfigureYggdrasilAgent::indexDownloaded);
     }
@@ -133,13 +133,13 @@ void ConfigureYggdrasilAgent::trySource()
             cacheBase(), source.cache_prefix + u"latest.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 latest.json"_s.arg(agentName()),
-                      Net::Download::makeCached(source.url, m_entry),
+                      Net::Request::makeCached(source.url, m_entry),
                       &ConfigureYggdrasilAgent::latestDownloaded);
     }
 }
 
 void ConfigureYggdrasilAgent::startDownload(
-    const QString& name, Net::Download::Ptr download,
+    const QString& name, Net::Request::Ptr download,
     void (ConfigureYggdrasilAgent::*next)())
 {
     m_next = next;
@@ -217,7 +217,7 @@ void ConfigureYggdrasilAgent::indexDownloaded()
         cacheBase(), source.cache_prefix + m_version + u".json"_s);
     startDownload(
         u"Download %1 version json"_s.arg(agentName()),
-        Net::Download::makeCached(
+        Net::Request::makeCached(
             source.url.resolved(QUrl(m_version + u".json"_s)), m_entry),
         &ConfigureYggdrasilAgent::versionDownloaded);
 }
@@ -304,8 +304,8 @@ void ConfigureYggdrasilAgent::downloadJar(
                        : u"%1-%2.jar"_s.arg(agentName(), m_version);
     }
     m_entry = APPLICATION->metacache()->resolveEntry(cacheBase(), filename);
-    auto download = Net::Download::makeCached(
-        url, m_entry, Net::Download::Option::MakeEternal);
+    auto download = Net::Request::makeCached(
+        url, m_entry, Net::Request::Option::MakeEternal);
     if (!checksum.isEmpty())
     {
         download->addValidator(new Net::ChecksumValidator(algorithm, checksum));

@@ -138,7 +138,6 @@ set(LAUNCHER_SOURCES
     modplatform/technic/SolderPackInstallTask.cpp
     modplatform/technic/SolderPackManifest.cpp
     modplatform/technic/TechnicPackProcessor.cpp
-    net/Download.cpp
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
     net/HttpMetaCache.cpp
@@ -146,7 +145,7 @@ set(LAUNCHER_SOURCES
     net/NetAction.cpp
     net/NetJob.cpp
     net/PasteUpload.cpp
-    net/Upload.cpp
+    net/Request.cpp
     news/NewsChecker.cpp
     news/NewsEntry.cpp
     screenshots/ImgurAlbumCreation.cpp

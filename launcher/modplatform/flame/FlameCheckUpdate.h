@@ -13,7 +13,7 @@
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/NetJob.h"
 
 class FlameCheckUpdate : public CheckUpdateTask
@@ -42,14 +42,14 @@ private:
     struct VersionCheck
     {
         Resource* mod;
-        Net::Download* download;
+        Net::Request* m_download;
     };
 
     struct BlockedMod
     {
         Resource* mod;
         ModPlatform::IndexedVersion version;
-        Net::Download* download;
+        Net::Request* m_download;
     };
 
     struct Update
@@ -57,8 +57,8 @@ private:
         Resource* mod;
         ModPlatform::IndexedVersion version;
         QString old_version;
-        Net::Download* changelog_download;
-        Net::Download* file_info_download;
+        Net::Request* m_changelog_download;
+        Net::Request* m_file_info_download;
     };
 
     void clearState();

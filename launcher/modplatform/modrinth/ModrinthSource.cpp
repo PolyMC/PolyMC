@@ -30,7 +30,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "FileSystem.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
@@ -217,7 +217,7 @@ public:
     {
         m_page_job.reset(
             new NetJob(u"Modrinth source page"_s, APPLICATION->network()));
-        m_page_job->addNetAction(Net::Download::makeByteArray(
+        m_page_job->addNetAction(Net::Request::makeByteArray(
             QUrl(m_source.websiteRoot() + u"/"_s)));
         connect(m_page_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onPageFinished);
@@ -245,7 +245,7 @@ private:
                           u".download"_s;
         m_icon_job.reset(
             new NetJob(u"Modrinth source icon"_s, APPLICATION->network()));
-        m_icon_job->addNetAction(Net::Download::makeFile(url, m_download_path));
+        m_icon_job->addNetAction(Net::Request::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onIconFinished);
         m_icon_job->start();

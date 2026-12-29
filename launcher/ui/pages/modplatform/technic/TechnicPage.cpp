@@ -57,7 +57,7 @@
 #include "InstanceImportTask.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
 #include "Json.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include "Application.h"
 #include "modplatform/technic/SolderPackManifest.h"
@@ -198,7 +198,7 @@ void TechnicPage::suggestCurrent()
     auto* net_job =
         new NetJob(u"Technic::PackMeta(%1)"_s.arg(current.name),
                    APPLICATION->network());
-    net_job->addNetAction(Net::Download::makeByteArray(
+    net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"%1modpack/%2?build=%3"_s
                  .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
                       BuildConfig.TECHNIC_API_BUILD))));
@@ -336,7 +336,7 @@ void TechnicPage::metadataLoaded()
                            APPLICATION->network());
             const QString url =
                 u"%1/modpack/%2"_s.arg(current.url, current.slug);
-            net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
+            net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
 
             // Use finished, so a failed request also ends up using the fallback
             // version list

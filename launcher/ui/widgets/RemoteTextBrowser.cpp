@@ -3,7 +3,7 @@
 
 #include "Application.h"
 #include "DesktopServices.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/themes/ThemeUtils.h"
 
 #include <QCryptographicHash>
@@ -296,7 +296,7 @@ QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
         new NetJob(QStringLiteral("Download Image %1").arg(url.fileName()),
                    APPLICATION->network(), this);
 
-    job->addNetAction(Net::Download::makeCached(url, entry));
+    job->addNetAction(Net::Request::makeCached(url, entry));
 
     m_pendingJobs.insert(job, PendingJob{url, entry});
 

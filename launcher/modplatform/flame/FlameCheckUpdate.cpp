@@ -7,7 +7,7 @@
 #include "Json.h"
 #include "minecraft/mod/ModDetails.h"
 #include "modplatform/ModIndex.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include "ModDownloadTask.h"
 
@@ -27,7 +27,7 @@ namespace
 
 const FlameAPI g_flame_update_api{};
 
-QByteArray succeededData(const Net::Download* download)
+QByteArray succeededData(const Net::Request* download)
 {
     return download && download->getState() == Task::State::Succeeded
                ? download->response()
@@ -161,7 +161,7 @@ void FlameCheckUpdate::executeTask()
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders,
                                        m_resource_type};
-        auto download = Net::Download::makeByteArray(
+        auto download = Net::Request::makeByteArray(
             QUrl(g_flame_update_api.getLatestVersionURL(args)));
         m_checks.push_back({mod, download.get()});
         versions_job->addNetAction(std::move(download));
@@ -200,11 +200,11 @@ void FlameCheckUpdate::onVersionsFinished()
     for (const auto& check : m_checks)
     {
         auto* mod = check.mod;
-        if (!check.download ||
-            check.download->getState() != Task::State::Succeeded)
+        if (!check.m_download ||
+            check.m_download->getState() != Task::State::Succeeded)
         {
-            const QString reason = check.download ? check.download->failReason()
-                                                  : QString();
+            const QString reason =
+                check.m_download ? check.m_download->failReason() : QString();
             Q_EMIT checkFailed(
                 mod, reason.isEmpty()
                          ? tr("Failed to fetch latest version from CurseForge.")
@@ -213,7 +213,7 @@ void FlameCheckUpdate::onVersionsFinished()
         }
 
         auto latest_res = FlameAPI::parseLatestVersion(
-            check.download->response(), m_game_versions);
+            check.m_download->response(), m_game_versions);
         if (!latest_res)
         {
             Q_EMIT checkFailed(mod,
@@ -237,7 +237,7 @@ void FlameCheckUpdate::onVersionsFinished()
         {
             const QString url = u"https://api.curseforge.com/v1/mods/%1"_s
                                     .arg(latest_version.addonId.toString());
-            auto download = Net::Download::makeByteArray(QUrl(url));
+            auto download = Net::Request::makeByteArray(QUrl(url));
             m_blocked.push_back({mod, latest_version, download.get()});
             details_job->addNetAction(std::move(download));
             continue;
@@ -249,19 +249,19 @@ void FlameCheckUpdate::onVersionsFinished()
         {
             Update update{mod, latest_version, mod->version(), nullptr,
                           nullptr};
-            auto changelog_download = Net::Download::makeByteArray(
+            auto changelog_download = Net::Request::makeByteArray(
                 QUrl(g_flame_update_api.getModFileChangelogURL(
                     latest_version.addonId.toInt(),
                     latest_version.fileId.toInt())));
-            update.changelog_download = changelog_download.get();
+            update.m_changelog_download = changelog_download.get();
             details_job->addNetAction(std::move(changelog_download));
             if (update.old_version.isEmpty() &&
                 mod->status() != ModStatus::NotInstalled)
             {
-                auto file_info_download = Net::Download::makeByteArray(
+                auto file_info_download = Net::Request::makeByteArray(
                     QUrl(getFileInfoURL(latest_version.addonId.toInt(),
                                         mod->metadata()->file_id.toInt())));
-                update.file_info_download = file_info_download.get();
+                update.m_file_info_download = file_info_download.get();
                 details_job->addNetAction(std::move(file_info_download));
             }
             m_updates.push_back(std::move(update));
@@ -303,7 +303,7 @@ void FlameCheckUpdate::finishUpdates()
     for (const auto& blocked : m_blocked)
     {
         ModPlatform::IndexedPack pack;
-        const auto data = succeededData(blocked.download);
+        const auto data = succeededData(blocked.m_download);
         if (!data.isEmpty())
         {
             if (auto data_res = parseDataObject(data); data_res)
@@ -343,7 +343,7 @@ void FlameCheckUpdate::finishUpdates()
         pack.description = mod->description();
         pack.provider = ModPlatform::Provider::FLAME;
 
-        const auto file_info_data = succeededData(update.file_info_download);
+        const auto file_info_data = succeededData(update.m_file_info_download);
         if (!file_info_data.isEmpty())
         {
             if (auto data_res = parseDataObject(file_info_data); data_res)
@@ -361,7 +361,7 @@ void FlameCheckUpdate::finishUpdates()
             }
         }
 
-        const auto changelog = succeededData(update.changelog_download);
+        const auto changelog = succeededData(update.m_changelog_download);
         QString changelog_text;
         if (!changelog.isEmpty())
         {

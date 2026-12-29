@@ -3,7 +3,7 @@
 #include <QUrl>
 
 #include "Application.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 using namespace Qt::StringLiterals;
 
@@ -14,7 +14,7 @@ NetJob::Ptr NetworkModAPI::searchMods(SearchArgs&& args,
                                                 APPLICATION->network());
     const auto search_url = getModSearchURL(args);
 
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
 
     return net_job;
 }
@@ -25,7 +25,7 @@ NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args) const
         u"ModVersions(%1)"_s.arg(args.addonId), APPLICATION->network());
 
     net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(getVersionsURL(args))));
+        Net::Request::makeByteArray(QUrl(getVersionsURL(args))));
 
     return net_job;
 }
@@ -36,7 +36,7 @@ NetJob::Ptr NetworkModAPI::getProject(QString id) const
                                                 APPLICATION->network());
     const auto info_url = getModInfoURL(id);
 
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(info_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(info_url)));
 
     return net_job;
 }

@@ -669,7 +669,7 @@ void JavaMetadataTask::startProviderDownload(const QString& jobname,
 {
     setStatus(status);
     m_job.reset(new NetJob(jobname, APPLICATION->network()));
-    m_job->addNetAction(Net::Download::makeByteArray(url));
+    m_job->addNetAction(Net::Request::makeByteArray(url));
     connect(m_job.get(), &Task::succeeded, this,
             &JavaMetadataTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &JavaMetadataTask::jobFailed);
@@ -1109,7 +1109,7 @@ void InstallTask::download()
     if (m_release.manifest)
     {
         setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
-        auto action = Net::Download::makeByteArray(QUrl(m_release.url));
+        auto action = Net::Request::makeByteArray(QUrl(m_release.url));
         if (!m_release.sha1.isEmpty())
         {
             action->addValidator(new Net::ChecksumValidator(
@@ -1129,7 +1129,7 @@ void InstallTask::download()
 void InstallTask::downloadArchive()
 {
     const QString archive = m_tempDir->filePath(u"archive"_s);
-    auto action = Net::Download::makeFile(QUrl(m_release.url), archive);
+    auto action = Net::Request::makeFile(QUrl(m_release.url), archive);
     if (!m_release.sha256.isEmpty())
     {
         action->addValidator(new Net::ChecksumValidator(
@@ -1263,7 +1263,7 @@ void InstallTask::downloadMojangFiles()
                 return;
             }
             FS::ensureFilePathExists(path);
-            auto action = Net::Download::makeFile(QUrl(url), path);
+            auto action = Net::Request::makeFile(QUrl(url), path);
             const qint64 raw_size = raw.value("size"_L1).toInteger(0);
             if (raw_size > 0)
             {

@@ -15,7 +15,7 @@
 
 #include "modplatform/helpers/OverrideUtils.h"
 
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/NetJob.h"
 
 #include "settings/SettingsObject.h"
@@ -762,7 +762,7 @@ void FlameCreationTask::setupDownloadJob()
                     }
                     qCDebug(lcModPlatform)
                         << "Will download" << result.url << "to" << path;
-                    auto download = Net::Download::makeFile(result.url, path);
+                    auto download = Net::Request::makeFile(result.url, path);
                     if (result.fileLength > 0)
                     {
                         download->setExpectedSize(result.fileLength);

@@ -3,7 +3,7 @@
 #include "Application.h"
 #include "icons/MMCIcon.h"
 #include "net/NetJob.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 
 #include <QFileInfo>
@@ -98,7 +98,7 @@ void LogoCache::request(const QString& name, const QString& url)
     MetaEntryPtr entry =
         APPLICATION->metacache()->resolveEntry(m_base, entryName(name));
     auto* job = new NetJob(u"%1 %2"_s.arg(m_job, name), APPLICATION->network());
-    job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
+    job->addNetAction(Net::Request::makeCached(QUrl(url), entry));
 
     m_pending.insert(job, PendingLogo{job, name, entry->getFullPath()});
     // succeeded, not finished: finished also comes after a failure, which would

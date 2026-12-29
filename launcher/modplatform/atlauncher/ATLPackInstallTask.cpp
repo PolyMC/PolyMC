@@ -62,7 +62,7 @@
 #include "minecraft/OneSixVersionFormat.h"
 #include "Version.h"
 #include "net/ChecksumValidator.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/Mode.h"
 #include "FileSystem.h"
 #include "Json.h"
@@ -486,7 +486,7 @@ void PackInstallTask::executeTask()
                                        u"packs/%1/versions/%2/Configs.json"_s)
                                    .arg(m_pack_safe_name)
                                    .arg(m_version_name);
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
     jobPtr = std::move(net_job);
 
     QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
@@ -1377,7 +1377,7 @@ void PackInstallTask::installConfigs()
         APPLICATION->metacache()->resolveEntry(u"ATLauncherPacks"_s, path);
     entry->setStale(true);
 
-    auto download = Net::Download::makeCached(QUrl(url), entry);
+    auto download = Net::Request::makeCached(QUrl(url), entry);
     if (m_version.configs.filesize > 0)
     {
         download->setExpectedSize(m_version.configs.filesize);
@@ -1584,7 +1584,7 @@ void PackInstallTask::downloadMods()
             }
             modsToExtract.insert(entry->getFullPath(), mod);
 
-            auto download = Net::Download::makeCached(QUrl(url), entry);
+            auto download = Net::Request::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 download->setExpectedSize(mod.filesize);
@@ -1615,7 +1615,7 @@ void PackInstallTask::downloadMods()
             }
             modsToDecomp.insert(entry->getFullPath(), mod);
 
-            auto download = Net::Download::makeCached(QUrl(url), entry);
+            auto download = Net::Request::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 download->setExpectedSize(mod.filesize);
@@ -1689,7 +1689,7 @@ void PackInstallTask::downloadMods()
                 entry->setStale(true);
             }
 
-            auto download = Net::Download::makeCached(QUrl(url), entry);
+            auto download = Net::Request::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 download->setExpectedSize(mod.filesize);

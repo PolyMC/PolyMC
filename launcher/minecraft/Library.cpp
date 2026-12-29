@@ -42,7 +42,7 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 
-#include <net/Download.h>
+#include <net/Request.h>
 #include <net/HttpMetaCache.h>
 #include <net/ChecksumValidator.h>
 #include <FileSystem.h>
@@ -150,16 +150,16 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
     {
         return true;
     }
-    Net::Download::Options options;
+    Net::Request::Options options;
     if (stale)
     {
-        options |= Net::Download::Option::AcceptLocalFiles;
+        options |= Net::Request::Option::AcceptLocalFiles;
     }
 
     // Don't add a time limit for the libraries cache entry validity
-    options |= Net::Download::Option::MakeEternal;
+    options |= Net::Request::Option::MakeEternal;
 
-    auto download = Net::Download::makeCached(QUrl(url), entry, options);
+    auto download = Net::Request::makeCached(QUrl(url), entry, options);
     if (size > 0)
     {
         download->setExpectedSize(size);

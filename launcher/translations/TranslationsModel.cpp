@@ -57,7 +57,7 @@
 #include "FileSystem.h"
 #include "settings/SettingsObject.h"
 #include "net/NetJob.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 #include "net/ChecksumValidator.h"
 #include "BuildConfig.h"
@@ -870,7 +870,7 @@ void TranslationsModel::downloadIndex(bool force)
     qCDebug(lcLauncher) << "Downloading Translations Index...";
     d->m_index_job.reset(
         new NetJob(u"Translations Index"_s, APPLICATION->network()));
-    auto index_task = Net::Download::makeCached(
+    auto index_task = Net::Request::makeCached(
         QUrl(BuildConfig.TRANSLATIONS_BASE_URL + u"index_v2.json"_s), entry);
     d->m_index_job->addNetAction(std::move(index_task));
     connect(d->m_index_job.get(), &NetJob::failed, this,
@@ -925,7 +925,7 @@ void TranslationsModel::downloadTranslation(const QString& key)
         u"translations"_s, u"mmc_"_s + key + u".qm"_s);
     entry->setStale(true);
 
-    auto download = Net::Download::makeCached(
+    auto download = Net::Request::makeCached(
         QUrl(BuildConfig.TRANSLATIONS_BASE_URL + language->file_name), entry);
     const QByteArray raw_hash =
         QByteArray::fromHex(language->file_sha1.toLatin1());

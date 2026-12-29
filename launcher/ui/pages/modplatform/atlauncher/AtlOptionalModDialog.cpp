@@ -51,7 +51,7 @@
 #include "BuildConfig.h"
 #include "Json.h"
 #include "modplatform/atlauncher/ATLShareCode.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "Application.h"
 
 using namespace Qt::StringLiterals;
@@ -226,7 +226,7 @@ void AtlOptionalModListModel::useShareCode(const QString& code)
     const QString url =
         BuildConfig.ATL_API_BASE_URL + u"share-codes/"_s +
         QString::fromUtf8(QUrl::toPercentEncoding(code.trimmed()));
-    m_jobPtr->addNetAction(Net::Download::makeByteArray(QUrl(url)));
+    m_jobPtr->addNetAction(Net::Request::makeByteArray(QUrl(url)));
 
     connect(m_jobPtr.get(), &NetJob::succeeded, this,
             &AtlOptionalModListModel::shareCodeSuccess);

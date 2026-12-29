@@ -42,7 +42,7 @@
 #include "Json.h"
 #include "modplatform/modrinth/ModrinthExtraProjects.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/widgets/ProjectItem.h"
 
 #include <QDebug>
@@ -212,7 +212,7 @@ void ModpackListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  currentSort);
 
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
 
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ModpackListModel::onSearchSucceeded);

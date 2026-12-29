@@ -11,7 +11,7 @@
 #include <memory>
 
 #include "launch/LaunchStep.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 #include "net/NetJob.h"
 
@@ -62,7 +62,7 @@ private:
     void jarDownloaded();
     void useLastJar();
     void configure(const QString& path);
-    void startDownload(const QString& name, Net::Download::Ptr download,
+    void startDownload(const QString& name, Net::Request::Ptr download,
                        void (ConfigureYggdrasilAgent::*next)());
     [[nodiscard]] Result<QByteArray> readEntry() const;
 

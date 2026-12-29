@@ -24,7 +24,7 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 using namespace Qt::StringLiterals;
 
@@ -73,7 +73,7 @@ ModDownloadTask::ModDownloadTask(
                                                       APPLICATION->network());
     files_net_job->setStatusSubject(tr("Downloading mod"));
 
-    auto download = Net::Download::makeFile(
+    auto download = Net::Request::makeFile(
         QUrl(m_mod_version.downloadUrl),
         mods->dir().absoluteFilePath(getFilename()));
     if (m_mod_version.fileSize > 0)

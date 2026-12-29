@@ -68,7 +68,7 @@ private:
     ModPlatform::IndexedVersion m_mod_version;
     ResourceFolderModel* mods;
 
-    QPointer<Net::Download> m_download;
+    QPointer<Net::Request> m_download;
     LocalModUpdateTask::Ptr m_update_task;
 
     void downloadSucceeded();

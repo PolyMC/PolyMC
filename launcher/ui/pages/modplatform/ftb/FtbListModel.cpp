@@ -21,7 +21,7 @@
 #include "Application.h"
 #include "Json.h"
 #include "icons/MMCIcon.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/HttpMetaCache.h"
 
 #include <QDebug>
@@ -218,7 +218,7 @@ void ListModel::request()
 
     auto* net_job = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
     const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     m_job_ptr.reset(net_job);
     m_job_ptr->start();
 
@@ -255,8 +255,8 @@ void ListModel::requestFinished()
         const QString pack_url =
             QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
                 .arg(pack.toInteger());
-        auto download = Net::Download::makeByteArray(QUrl(pack_url));
-        QObject::connect(download.get(), &Net::Download::succeeded, this,
+        auto download = Net::Request::makeByteArray(QUrl(pack_url));
+        QObject::connect(download.get(), &Net::Request::succeeded, this,
                          &ListModel::onPackRequestFinished);
         net_job->addNetAction(std::move(download));
     }
@@ -419,7 +419,7 @@ void ListModel::requestLogo(int64_t id, const QString& url)
 
     auto* job = new NetJob(u"FTB Icon Download %1"_s.arg(id),
                            APPLICATION->network());
-    job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
+    job->addNetAction(Net::Request::makeCached(QUrl(url), entry));
 
     const QString full_path = entry->getFullPath();
     m_pendingLogos.insert(job, PendingLogo{id, stale});

@@ -43,7 +43,7 @@
 #include "InstanceImportTask.h"
 #include "Json.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include "ui/pages/modplatform/ModpackBrowserUi.h"
 #include "ui/widgets/ProjectItem.h"
@@ -192,7 +192,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
         m_info_job.reset(new NetJob(
             u"Modrinth::PackInformation(%1)"_s.arg(current.name),
             APPLICATION->network()));
-        m_info_job->addNetAction(Net::Download::makeByteArray(
+        m_info_job->addNetAction(Net::Request::makeByteArray(
             QUrl(u"%1/project/%2"_s.arg(m_api.apiRoot(), current.id))));
 
         connect(m_info_job.get(), &NetJob::succeeded, this,
@@ -212,7 +212,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
         m_versions_job.reset(
             new NetJob(u"Modrinth::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
-        m_versions_job->addNetAction(Net::Download::makeByteArray(
+        m_versions_job->addNetAction(Net::Request::makeByteArray(
             QUrl(u"%1/project/%2/version"_s
                      .arg(m_api.apiRoot(), current.id))));
 

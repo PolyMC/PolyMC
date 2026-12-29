@@ -6,7 +6,7 @@
 #include "Result.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
-#include "net/Upload.h"
+#include "net/Request.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -131,7 +131,7 @@ void Flame::FileResolvingTask::startBatchPost(
         body[array_key] = chunk;
 
         m_dljob->addNetAction(
-            Net::Upload::makeByteArray(url, Json::toText(body)));
+            Net::Request::makePost(url, Json::toText(body)));
     }
 
     connect(m_dljob.get(), &NetJob::finished, this, on_finished);

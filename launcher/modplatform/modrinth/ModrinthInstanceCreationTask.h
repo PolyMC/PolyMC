@@ -19,7 +19,7 @@
 #include "modplatform/modrinth/ModrinthPackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/NetJob.h"
 
 #include "settings/SettingsObject.h"
@@ -92,7 +92,7 @@ private:
     {
         Modrinth::File* file;
         QString path;
-        QPointer<Net::Download> action;
+        QPointer<Net::Request> m_action;
     };
 
     QWidget* m_parent = nullptr;

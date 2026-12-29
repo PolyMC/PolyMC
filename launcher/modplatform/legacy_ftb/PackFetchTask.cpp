@@ -40,7 +40,7 @@
 #include <QUrl>
 #include <QDebug>
 #include "BuildConfig.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include <utility>
 
@@ -78,13 +78,13 @@ void PackFetchTask::fetch()
                                 u"static/modpacks.xml"_s);
     qCDebug(lcModPlatform) << "Downloading public version info from"
              << public_packs_url.toString();
-    jobPtr->addNetAction(Net::Download::makeByteArray(public_packs_url));
+    jobPtr->addNetAction(Net::Request::makeByteArray(public_packs_url));
 
     const QUrl third_party_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
                                u"static/thirdparty.xml"_s);
     qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
              << third_party_url.toString();
-    jobPtr->addNetAction(Net::Download::makeByteArray(third_party_url));
+    jobPtr->addNetAction(Net::Request::makeByteArray(third_party_url));
 
     QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
                      &PackFetchTask::fileDownloadFinished);
@@ -105,7 +105,7 @@ void PackFetchTask::fetchPrivate(const QStringList& codes)
     {
         auto job = makeUniqueQObjectPtr<NetJob>(
             u"LegacyFTB::PrivatePackFetch"_s, m_network);
-        job->addNetAction(Net::Download::makeByteArray(
+        job->addNetAction(Net::Request::makeByteArray(
             QUrl(private_pack_base_url.arg(pack_code))));
         auto* job_ptr = job.get();
         m_private_jobs.emplace(job_ptr,

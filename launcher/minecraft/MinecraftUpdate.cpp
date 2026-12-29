@@ -25,7 +25,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "net/ChecksumValidator.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -347,11 +347,11 @@ void MinecraftUpdate::startFmlLibraries()
     job->setStatusSubject(tr("Downloading"), tr("FML library"),
                           tr("FML libraries"));
     auto* metacache = APPLICATION->metacache();
-    const Net::Download::Options options = Net::Download::Option::MakeEternal;
+    const Net::Request::Options options = Net::Request::Option::MakeEternal;
     for (const QString& filename : std::as_const(m_fml_libs_to_process))
     {
         const auto entry = metacache->resolveEntry(u"fmllibs"_s, filename);
-        job->addNetAction(Net::Download::makeCached(
+        job->addNetAction(Net::Request::makeCached(
             QUrl(BuildConfig.FMLLIBS_BASE_URL + filename), entry, options));
     }
 
@@ -423,7 +423,7 @@ void MinecraftUpdate::startAssetIndex()
     const QByteArray raw_sha1 = QByteArray::fromHex(hex_sha1);
     entry->setStale(!assetIndexMatchesSha1(entry->getFullPath(), raw_sha1));
 
-    auto download = Net::Download::makeCached(QUrl(assets->url), entry);
+    auto download = Net::Request::makeCached(QUrl(assets->url), entry);
     if (assets->size > 0)
     {
         download->setExpectedSize(assets->size);

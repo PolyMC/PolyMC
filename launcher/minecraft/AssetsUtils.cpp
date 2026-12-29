@@ -67,7 +67,7 @@
 
 #include "AssetsUtils.h"
 #include "FileSystem.h"
-#include "net/Download.h"
+#include "net/Request.h"
 #include "net/ChecksumValidator.h"
 #include "settings/SettingsObject.h"
 #include "BuildConfig.h"
@@ -395,7 +395,7 @@ NetAction::Ptr AssetObject::getDownloadAction(const QUrl& base) const
     if ((!object_file.isFile()) || (object_file.size() != size))
     {
         auto object_download =
-            Net::Download::makeFile(getUrl(base), object_file.filePath());
+            Net::Request::makeFile(getUrl(base), object_file.filePath());
         if (hash.size())
         {
             const QByteArray raw_hash = QByteArray::fromHex(hash.toLatin1());

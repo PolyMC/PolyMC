@@ -49,13 +49,13 @@
 
 namespace Net
 {
-class Download : public NetAction
+class Request : public NetAction
 {
     Q_OBJECT
-    Q_DISABLE_COPY_MOVE(Download)
+    Q_DISABLE_COPY_MOVE(Request)
 
 public:
-    using Ptr = unique_qobject_ptr<Download>;
+    using Ptr = unique_qobject_ptr<Request>;
 
     enum class Option
     {
@@ -66,21 +66,22 @@ public:
     Q_DECLARE_FLAGS(Options, Option)
     Q_FLAG(Options)
 
-    ~Download() override = default;
+    ~Request() override = default;
 
-    static Download::Ptr makeCached(QUrl url, MetaEntryPtr entry,
-                                    Options options = Option::NoOptions);
-    static Download::Ptr makeByteArray(QUrl url,
-                                       Options options = Option::NoOptions);
-    static Download::Ptr makeFile(QUrl url, QString path,
-                                  Options options = Option::NoOptions);
+    static Request::Ptr makeCached(QUrl url, MetaEntryPtr entry,
+                                   Options options = Option::NoOptions);
+    static Request::Ptr makeByteArray(QUrl url,
+                                      Options options = Option::NoOptions);
+    static Request::Ptr makeFile(QUrl url, QString path,
+                                 Options options = Option::NoOptions);
+    static Request::Ptr makePost(QUrl url, QByteArray postdata);
 
     void addValidator(std::unique_ptr<Validator> validator);
     void addValidator(Validator* validator);
 
     bool reportsByteProgress() const override
     {
-        return true;
+        return !m_is_post;
     }
     bool wasCacheHit() const override
     {
@@ -88,14 +89,16 @@ public:
     }
 
 protected:
-    explicit Download(QUrl url, Options options);
+    Request(QUrl url, Options options);
+    Request(QUrl url, QByteArray postdata);
 
+    QString initialStatus() const override;
     void prepareRequest(QNetworkRequest& request) override;
     QNetworkReply* sendRequest(QNetworkAccessManager& network,
                                QNetworkRequest& request) override;
     bool formatsByteProgress() const override
     {
-        return true;
+        return !m_is_post;
     }
     bool followsRedirects() const override
     {
@@ -106,9 +109,11 @@ protected:
     void executeTask() override;
 
 private:
-    Options m_options;
+    Options m_options = Option::NoOptions;
+    QByteArray m_post_data;
+    bool m_is_post = false;
     bool m_cache_hit = false;
 };
 }  // namespace Net
 
-Q_DECLARE_OPERATORS_FOR_FLAGS(Net::Download::Options)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Net::Request::Options)

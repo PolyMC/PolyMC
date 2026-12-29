@@ -17,8 +17,7 @@
 #include "BuildConfig.h"
 #include "Json.h"
 #include "Logging.h"
-#include "net/Download.h"
-#include "net/Upload.h"
+#include "net/Request.h"
 
 using namespace Qt::StringLiterals;
 
@@ -298,7 +297,7 @@ NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/) const
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetCategories"_s,
                                                 APPLICATION->network());
     net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(apiRoot() + u"/tag/category"_s)));
+        Net::Request::makeByteArray(QUrl(apiRoot() + u"/tag/category"_s)));
     return net_job;
 }
 
@@ -354,7 +353,7 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
     const QJsonDocument body(body_obj);
     const auto body_raw = body.toJson();
 
-    net_job->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Request::makePost(
         QUrl(apiRoot() + u"/version_files"_s), body_raw));
 
     return net_job;
@@ -392,7 +391,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     const QJsonDocument body(body_obj);
     const auto body_raw = body.toJson();
 
-    net_job->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Request::makePost(
         QUrl(apiRoot() + u"/version_files/update"_s), body_raw));
 
     return net_job;
@@ -404,7 +403,7 @@ NetJob::Ptr ModrinthAPI::getVersion(const QString& id) const
         u"Modrinth::GetVersion(%1)"_s.arg(id), APPLICATION->network());
 
     net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(apiRoot() + u"/version/"_s + id)));
+        Net::Request::makeByteArray(QUrl(apiRoot() + u"/version/"_s + id)));
 
     return net_job;
 }
@@ -415,7 +414,7 @@ NetJob::Ptr ModrinthAPI::getCurrentUser() const
         u"Modrinth::GetCurrentUser"_s, APPLICATION->network());
 
     net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(apiRoot() + u"/user"_s)));
+        Net::Request::makeByteArray(QUrl(apiRoot() + u"/user"_s)));
 
     return net_job;
 }
@@ -426,7 +425,7 @@ NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user) const
         u"Modrinth::GetUserProjects(%1)"_s.arg(user),
         APPLICATION->network());
 
-    net_job->addNetAction(Net::Download::makeByteArray(
+    net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(apiRoot() + u"/user/"_s + user + u"/projects"_s)));
 
     return net_job;
@@ -488,7 +487,7 @@ NetJob::Ptr ModrinthAPI::getProjects(QStringList ids) const
                                                 APPLICATION->network());
     const auto search_url = getMultipleModInfoURL(ids);
 
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
 
     return net_job;
 }

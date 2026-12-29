@@ -8,7 +8,7 @@
 #include <QJsonParseError>
 #include <QUrl>
 
-#include "net/Download.h"
+#include "net/Request.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
 using namespace Qt::StringLiterals;
@@ -187,7 +187,7 @@ void ListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  QString::number(currentSort + 1));
 
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
+    net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
     jobPtr.reset(net_job);
     jobPtr->start();
     QObject::connect(net_job, &NetJob::succeeded, this,
