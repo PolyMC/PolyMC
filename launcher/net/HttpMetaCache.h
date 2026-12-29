@@ -36,24 +36,19 @@
 #pragma once
 
 #include <QByteArray>
-#include <QHash>
-#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 
-#include <array>
-#include <cstdint>
 #include <memory>
-#include <string_view>
-#include <vector>
 
 class HttpMetaCache;
+class MetaCacheStore;
 
 class MetaEntry
 {
     friend class HttpMetaCache;
-    friend struct MetaCacheCodec;
+    friend class MetaCacheStore;
 
     struct PrivateTag
     {
@@ -202,50 +197,10 @@ public Q_SLOTS:
     void SaveNow();
 
 private:
-    friend struct MetaCacheCodec;
-
-    struct ColdEntry
-    {
-        enum Flag : uint8_t
-        {
-            Eternal = 1U << 0,
-            HasMd5 = 1U << 1
-        };
-
-        qint64 m_local_changed = 0;
-        qint64 m_local_validated = 0;
-        qint64 m_current_age = 0;
-        qint64 m_max_age = 0;
-        std::array<uint8_t, 16> m_md5{};
-        uint32_t m_path_off = 0;
-        uint32_t m_etag_off = 0;
-        uint32_t m_remote_changed_off = 0;
-        uint16_t m_path_len = 0;
-        uint16_t m_etag_len = 0;
-        uint16_t m_remote_changed_len = 0;
-        uint8_t m_flags = 0;
-    };
-
-    struct EntryMap
-    {
-        QString m_base_path;
-        std::vector<ColdEntry> m_cold;
-        // Entries touched during this session (nullptr = tombstoned/evicted)
-        mutable QHash<QString, MetaEntryPtr> m_active;
-    };
-
     // create a new stale entry, given the parameters
     MetaEntryPtr staleEntry(const QString& base, const QString& path) const;
 
-    std::string_view arenaSlice(uint32_t offset, uint16_t length) const noexcept;
-    const ColdEntry* findCold(const EntryMap& group,
-                              std::string_view path) const noexcept;
-    MetaEntryPtr hydrateCold(const QString& base, const EntryMap& group,
-                             const QString& path,
-                             const ColdEntry& cold) const;
-
-    std::vector<char> m_arena;
-    QMap<QString, EntryMap> m_entries;
+    std::unique_ptr<MetaCacheStore> m_store;
     QString m_index_file;
     QTimer m_save_batching_timer;
 };

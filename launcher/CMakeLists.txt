@@ -142,6 +142,7 @@ set(LAUNCHER_SOURCES
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
     net/HttpMetaCache.cpp
+    net/MetaCacheStore.cpp
     net/NetAction.cpp
     net/NetJob.cpp
     net/PasteUpload.cpp
