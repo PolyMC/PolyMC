@@ -77,6 +77,7 @@ public:
     void paintEvent(QPaintEvent* event) override;
 
     void checkInstancePathForProblems();
+    void checkAccountLoadProblems();
 
     void updatesAllowedChanged(bool allowed);
 
@@ -200,4 +201,5 @@ private:
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;
     bool m_first_paint_done = false;
+    bool m_warned_account_load_error = false;
 };

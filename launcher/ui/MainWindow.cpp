@@ -2939,6 +2939,27 @@ void MainWindow::checkInstancePathForProblems()
     }
 }
 
+void MainWindow::checkAccountLoadProblems()
+{
+    if (m_warned_account_load_error)
+    {
+        return;
+    }
+    const AccountList* accounts = APPLICATION->accounts();
+    if (!accounts || !accounts->hasLoadError())
+    {
+        return;
+    }
+    m_warned_account_load_error = true;
+    CustomMessageBox::selectable(
+        this, tr("Account list warning"),
+        tr("%1\n\nThe old account file will be kept under a new name at the "
+           "next save.")
+            .arg(accounts->loadError()),
+        QMessageBox::Warning)
+        ->open();
+}
+
 void MainWindow::updateStatusCenter()
 {
     m_statusCenter->setVisible(

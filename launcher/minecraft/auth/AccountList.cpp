@@ -147,6 +147,62 @@ Result<AccountMatch, AccountLookupFailure> accountListSelectMatch(
     });
 }
 
+bool backupDamagedListFile(const QString& list_path)
+{
+    const QFileInfo src_info(list_path);
+    if (!src_info.exists() && !src_info.isSymLink())
+    {
+        return true;
+    }
+
+    const QDir dir = src_info.dir();
+    const QString base = src_info.completeBaseName();
+    const QString suffix = src_info.suffix();
+    const QString ext = suffix.isEmpty() ? QString() : u"."_s + suffix;
+
+    QString candidate;
+    for (int index = 0;; ++index)
+    {
+        const QString name =
+            index == 0 ? u"%1-damaged%2"_s.arg(base, ext)
+                       : u"%1-damaged-%2%3"_s.arg(base).arg(index).arg(ext);
+        candidate = dir.filePath(name);
+        const QFileInfo dst_info(candidate);
+        if (!dst_info.exists() && !dst_info.isSymLink())
+        {
+            break;
+        }
+    }
+
+    if (!QFile::rename(list_path, candidate))
+    {
+        qCWarning(lcAuth) << "Failed to rename damaged account list"
+                          << list_path << "to" << candidate;
+        return false;
+    }
+
+    const QFileInfo backup_info(candidate);
+    if (!backup_info.isDir() && !backup_info.isSymLink())
+    {
+        constexpr QFileDevice::Permissions k_group_other =
+            QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+            QFileDevice::ExeGroup | QFileDevice::ReadOther |
+            QFileDevice::WriteOther | QFileDevice::ExeOther;
+        const QFileDevice::Permissions current_perms =
+            QFile::permissions(candidate);
+        const QFileDevice::Permissions restricted_perms =
+            current_perms & ~k_group_other;
+        if (restricted_perms != current_perms)
+        {
+            QFile::setPermissions(candidate, restricted_perms);
+        }
+    }
+
+    qCWarning(lcAuth) << "Renamed damaged account list" << list_path << "to"
+                      << candidate;
+    return true;
+}
+
 }  // namespace
 
 AccountList::AccountList(QObject* parent) : QAbstractListModel(parent)
@@ -932,7 +988,7 @@ bool AccountList::loadV3(const QJsonObject& root)
 bool AccountList::saveList()
 {
     m_last_save_ok = false;
-    if (m_read_only || hasLoadError())
+    if (m_read_only)
     {
         return false;
     }
@@ -941,6 +997,14 @@ bool AccountList::saveList()
         qCCritical(lcAuth) << "Can't save Mojang account list. No file path given and "
                        "no default set.";
         return false;
+    }
+    if (hasLoadError())
+    {
+        if (!backupDamagedListFile(m_listFilePath))
+        {
+            return false;
+        }
+        m_load_error.clear();
     }
 
     // make sure the parent folder exists

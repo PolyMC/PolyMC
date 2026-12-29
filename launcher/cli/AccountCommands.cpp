@@ -94,8 +94,10 @@ AccountList* resolveAccountList(const Context& context,
     }
     if (accounts->hasLoadError())
     {
-        context.m_output->writeError(ExitCode::GeneralFailure,
-                                     accounts->loadError());
+        context.m_output->writeError(
+            ExitCode::GeneralFailure,
+            u"%1 Rename or move the account file to start over."_s.arg(
+                accounts->loadError()));
         return nullptr;
     }
     return accounts;

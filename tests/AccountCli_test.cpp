@@ -1027,14 +1027,17 @@ private Q_SLOTS:
             {
                 const RunResult res = runAccountCommand(damaged, argv);
                 QCOMPARE(res.m_code, Cli::ExitCode::GeneralFailure);
+                const QString msg = QJsonDocument::fromJson(res.m_stdout)
+                                        .object()
+                                        .value(u"error"_s)
+                                        .toObject()
+                                        .value(u"message"_s)
+                                        .toString();
+                QVERIFY(msg.contains(u"Rename"_s, Qt::CaseInsensitive));
                 QFile check(path);
                 QVERIFY(check.open(QIODevice::ReadOnly));
                 QCOMPARE(check.readAll(), original);
             }
-            QVERIFY(!damaged.saveList());
-            QFile check(path);
-            QVERIFY(check.open(QIODevice::ReadOnly));
-            QCOMPARE(check.readAll(), original);
         }
     }
 

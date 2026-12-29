@@ -36,11 +36,13 @@
 
 #include <cstring>
 
+#include <Application.h>
 #include <minecraft/auth/AccountList.h>
 #include <minecraft/auth/MSAOAuth.h>
 #include <minecraft/auth/MinecraftAccount.h>
 #include <minecraft/auth/Parsers.h>
 #include <minecraft/services/ProfileServices.h>
+#include <ui/MainWindow.h>
 #include <ui/dialogs/LoginDialog.h>
 #include <ui/dialogs/MSALoginDialog.h>
 #include <ui/dialogs/SkinUploadDialog.h>
@@ -473,6 +475,7 @@ private Q_SLOTS:
     void testSkinUploadDialogValidationOffscreen();
     void testMsaDeviceCodeOfflineVsHttpError();
     void testAuthDebugLogsNeverContainTokens();
+    void testDamagedAccountListRecoveryAndBackupPermissions();
 };
 
 class OfflineLoginDialogDriver : public QObject
@@ -884,15 +887,302 @@ void AccountTest::testAuthDebugLogsNeverContainTokens()
     QVERIFY(!joined.contains(u"END9876"_s));
 }
 
+void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
+{
+    struct DamagedCase
+    {
+        const char* name;
+        QByteArray content;
+        bool has_surviving_msa;
+        QFileDevice::Permissions initial_perms;
+    };
+
+    const QList<DamagedCase> cases = {
+        {"empty", QByteArray(), false,
+         QFile::ReadOwner | QFile::WriteOwner},
+        {"empty_obj", QByteArray("{}\n"), false,
+         QFile::ReadOwner | QFile::WriteOwner},
+        {"format_v2", QByteArray("{\"formatVersion\":2,\"accounts\":[]}\n"),
+         false,
+         QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup |
+             QFile::ReadOther},
+        {"v3_legacy_mojang",
+         QByteArray("{\"formatVersion\":3,\"accounts\":["
+                    "{\"active\":true,\"type\":\"MSA\","
+                    "\"profile\":{\"capes\":[],"
+                    "\"id\":\"069a79f444e94726a5befca90e38aaf5\","
+                    "\"name\":\"KeepMe\","
+                    "\"skin\":{\"id\":\"\",\"url\":\"\",\"variant\":\"CLASSIC\"}}},"
+                    "{\"type\":\"Mojang\",\"username\":\"old@example.com\"}"
+                    "]}\n"),
+         true, QFile::ReadOwner | QFile::WriteOwner},
+    };
+
+    for (const DamagedCase& c : cases)
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString path = temp_dir.filePath(u"accounts.json"_s);
+        const QString backup_path =
+            temp_dir.filePath(u"accounts-damaged.json"_s);
+
+        {
+            QFile f(path);
+            QVERIFY2(f.open(QIODevice::WriteOnly), c.name);
+            QCOMPARE(f.write(c.content), c.content.size());
+        }
+#ifndef Q_OS_WIN
+        QVERIFY2(QFile::setPermissions(path, c.initial_perms), c.name);
+#endif
+
+        // Read-only list must never rename or modify the damaged file.
+        {
+            AccountList ro;
+            ro.setReadOnly(true);
+            ro.setListFilePath(path, false);
+            QVERIFY2(!ro.loadList(), c.name);
+            QVERIFY2(ro.hasLoadError(), c.name);
+            QVERIFY2(!ro.saveList(), c.name);
+            QVERIFY2(!QFileInfo::exists(backup_path), c.name);
+            QFile check(path);
+            QVERIFY(check.open(QIODevice::ReadOnly));
+            QCOMPARE(check.readAll(), c.content);
+        }
+
+        // GUI-style list with autosave renames damaged file to a free backup
+        // name, saves the new account, and survives a reload.
+        {
+            AccountList gui_list;
+            gui_list.setListFilePath(path, true);
+            QVERIFY2(!gui_list.loadList(), c.name);
+            QVERIFY2(gui_list.hasLoadError(), c.name);
+
+            const auto added =
+                gui_list.addOfflineAccount(u"NewGuiUser"_s, false);
+            QVERIFY2(added.hasValue(), c.name);
+            QVERIFY2(gui_list.lastSaveSucceeded(), c.name);
+            QVERIFY2(!gui_list.hasLoadError(), c.name);
+        }
+
+        // Backup exists, matches original bytes, and is no more readable to
+        // group/other users than the original.
+        {
+            QFile backup(backup_path);
+            QVERIFY2(backup.exists(), c.name);
+            QVERIFY2(backup.open(QIODevice::ReadOnly), c.name);
+            QCOMPARE(backup.readAll(), c.content);
+#ifndef Q_OS_WIN
+            const QFileDevice::Permissions backup_perms =
+                QFileInfo(backup_path).permissions();
+            const QFileDevice::Permissions group_other =
+                QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
+                QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+            QCOMPARE(backup_perms & group_other, QFileDevice::Permissions());
+#endif
+        }
+
+        // Fresh reload succeeds and keeps the new account (plus surviving MSA).
+        {
+            AccountList reloaded;
+            reloaded.setListFilePath(path, false);
+            QVERIFY2(reloaded.loadList(), c.name);
+            QVERIFY2(!reloaded.hasLoadError(), c.name);
+            QCOMPARE(reloaded.count(), c.has_surviving_msa ? 2 : 1);
+            QVERIFY2(reloaded.resolveAccount(u"NewGuiUser"_s).hasValue(),
+                     c.name);
+            if (c.has_surviving_msa)
+            {
+                QVERIFY2(reloaded.resolveAccount(u"KeepMe"_s).hasValue(),
+                         c.name);
+            }
+        }
+    }
+
+    // Never overwrite or delete an existing accounts-damaged.json backup.
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString path = temp_dir.filePath(u"accounts.json"_s);
+        const QString first_backup =
+            temp_dir.filePath(u"accounts-damaged.json"_s);
+        const QString second_backup =
+            temp_dir.filePath(u"accounts-damaged-1.json"_s);
+        const QByteArray earlier_bytes = "EARLIER_BACKUP_CONTENT\n";
+        const QByteArray damaged_bytes = "{}\n";
+
+        {
+            QFile f(first_backup);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(earlier_bytes), earlier_bytes.size());
+        }
+        {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(damaged_bytes), damaged_bytes.size());
+        }
+
+        AccountList gui_list;
+        gui_list.setListFilePath(path, true);
+        QVERIFY(!gui_list.loadList());
+        QVERIFY(gui_list.hasLoadError());
+        QVERIFY(gui_list.addOfflineAccount(u"SecondUser"_s, false)
+                    .hasValue());
+        QVERIFY(gui_list.lastSaveSucceeded());
+
+        QFile check_first(first_backup);
+        QVERIFY(check_first.open(QIODevice::ReadOnly));
+        QCOMPARE(check_first.readAll(), earlier_bytes);
+
+        QFile check_second(second_backup);
+        QVERIFY(check_second.open(QIODevice::ReadOnly));
+        QCOMPARE(check_second.readAll(), damaged_bytes);
+    }
+}
+
+namespace
+{
+
+bool testMainWindowAccountLoadWarningOffscreen()
+{
+    // Place temp folder outside QDir::tempPath() so MainWindow does not open
+    // the modal temporary-folder QMessageBox.
+    QTemporaryDir temp_dir(QDir::currentPath() + u"/account-mw-XXXXXX"_s);
+    if (!temp_dir.isValid())
+    {
+        std::fprintf(stderr, "FAIL: could not create temp dir\n");
+        return false;
+    }
+    const QString cfg_path = temp_dir.filePath(u"polymc.cfg"_s);
+    {
+        QFile cfg(cfg_path);
+        if (!cfg.open(QIODevice::WriteOnly))
+        {
+            return false;
+        }
+        cfg.write("[General]\n"
+                  "Language=en\n"
+                  "FlameKeyShouldBeFetchedOnStartup=false\n"
+                  "CheckUpdate=false\n");
+    }
+    const QString accounts_path = temp_dir.filePath(u"accounts.json"_s);
+    const QByteArray damaged_bytes = "{\"formatVersion\":2,\"accounts\":[]}\n";
+    {
+        QFile f(accounts_path);
+        if (!f.open(QIODevice::WriteOnly))
+        {
+            return false;
+        }
+        f.write(damaged_bytes);
+    }
+
+    const QString saved_cwd = QDir::currentPath();
+    QList<QByteArray> storage = {
+        QByteArray("polymc"),
+        QByteArray("-d"),
+        temp_dir.path().toUtf8(),
+    };
+    std::vector<char*> argv_ptrs;
+    argv_ptrs.reserve(static_cast<size_t>(storage.size()) + 1);
+    for (QByteArray& s : storage)
+    {
+        argv_ptrs.push_back(s.data());
+    }
+    argv_ptrs.push_back(nullptr);
+    int argc = storage.size();
+
+    bool ok = false;
+    {
+        Application app(argc, argv_ptrs.data());
+        QMetaObject::invokeMethod(&app, &Application::start,
+                                  Qt::QueuedConnection);
+        QCoreApplication::processEvents();
+
+        MainWindow* mw = nullptr;
+        for (QWidget* w : QApplication::topLevelWidgets())
+        {
+            if (auto* candidate = qobject_cast<MainWindow*>(w))
+            {
+                mw = candidate;
+                break;
+            }
+        }
+        if (!mw || !app.accounts() || !app.accounts()->hasLoadError())
+        {
+            std::fprintf(stderr,
+                         "FAIL: MainWindow or account load error missing\n");
+        }
+        else
+        {
+            mw->checkAccountLoadProblems();
+            const QList<QMessageBox*> boxes = mw->findChildren<QMessageBox*>();
+            if (boxes.size() != 1)
+            {
+                std::fprintf(stderr,
+                             "FAIL: expected 1 warning QMessageBox, got %lld\n",
+                             static_cast<long long>(boxes.size()));
+            }
+            else
+            {
+                const QString text = boxes.first()->text();
+                const QString load_err = app.accounts()->loadError();
+                const bool has_err = text.contains(load_err);
+                const bool has_backup_note =
+                    text.contains(u"new name"_s, Qt::CaseInsensitive) &&
+                    text.contains(u"next save"_s, Qt::CaseInsensitive);
+                boxes.first()->accept();
+                QCoreApplication::processEvents();
+                if (!has_err || !has_backup_note)
+                {
+                    std::fprintf(stderr,
+                                 "FAIL: warning text missing expected info: %s\n",
+                                 qPrintable(text));
+                }
+                else
+                {
+                    const auto added =
+                        app.accounts()->addOfflineAccount(u"GuiSaved"_s, false);
+                    ok = added.hasValue() && app.accounts()->lastSaveSucceeded() &&
+                         !app.accounts()->hasLoadError();
+                }
+            }
+        }
+    }
+    QDir::setCurrent(saved_cwd);
+    if (ok)
+    {
+        QFile backup(temp_dir.filePath(u"accounts-damaged.json"_s));
+        AccountList reloaded;
+        reloaded.setListFilePath(accounts_path, false);
+        ok = backup.open(QIODevice::ReadOnly) &&
+             backup.readAll() == damaged_bytes && reloaded.loadList() &&
+             reloaded.resolveAccount(u"GuiSaved"_s).hasValue();
+    }
+    return ok;
+}
+
+}  // namespace
+
 int main(int argc, char* argv[])
 {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
     {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
-    QApplication app(argc, argv);
-    AccountTest tc;
-    return QTest::qExec(&tc, argc, argv);
+    int rc = 0;
+    {
+        QApplication app(argc, argv);
+        AccountTest tc;
+        rc = QTest::qExec(&tc, argc, argv);
+    }
+    if (rc != 0)
+    {
+        return rc;
+    }
+    if (!testMainWindowAccountLoadWarningOffscreen())
+    {
+        return 1;
+    }
+    return 0;
 }
 
 #include "Account_test.moc"
