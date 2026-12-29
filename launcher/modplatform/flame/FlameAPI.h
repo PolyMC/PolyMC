@@ -16,10 +16,8 @@
 class FlameAPI : public NetworkModAPI
 {
 public:
-    NetJob::Ptr matchFingerprints(const QList<uint>& fingerprints,
-                                  QByteArray* response) const;
-    NetJob::Ptr getModDescription(const QString& addon,
-                                  QByteArray* response) const;
+    NetJob::Ptr matchFingerprints(const QList<uint>& fingerprints) const;
+    NetJob::Ptr getModDescription(const QString& addon) const;
 
     QString getLatestVersionURL(VersionSearchArgs& args) const
     {
@@ -31,14 +29,11 @@ public:
     [[nodiscard]] static Result<QString> parseModFileChangelog(
         const QByteArray& response);
 
-    NetJob::Ptr getProjects(QStringList addons,
-                            QByteArray* response) const override;
-    NetJob::Ptr searchModpacks(const QString& query,
-                               QByteArray* response) const;
+    NetJob::Ptr getProjects(QStringList addons) const override;
+    NetJob::Ptr searchModpacks(const QString& query) const;
 
     bool supportsModLoader(ModLoaderType type) const noexcept override;
-    NetJob::Ptr getCategories(ResourceType type,
-                              QByteArray* response) const override;
+    NetJob::Ptr getCategories(ResourceType type) const override;
     [[nodiscard]] Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const override;
 

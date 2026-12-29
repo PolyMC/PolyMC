@@ -37,16 +37,13 @@ public:
     explicit ModrinthAPI(Modrinth::Source source);
 
     NetJob::Ptr currentVersions(const QStringList& hashes,
-                                const QString& format,
-                                QByteArray* response) const;
+                                const QString& format) const;
 
     NetJob::Ptr latestVersions(const QStringList& hashes, const QString& format,
                                const std::list<Version>& versions,
-                               ModLoaderTypes loaders,
-                               QByteArray* response) const;
+                               ModLoaderTypes loaders) const;
 
-    NetJob::Ptr getProjects(QStringList ids,
-                            QByteArray* response) const override;
+    NetJob::Ptr getProjects(QStringList ids) const override;
 
     bool supportsExtendedFilters() const noexcept override
     {
@@ -54,18 +51,16 @@ public:
     }
     bool supportsModLoader(ModLoaderType type) const noexcept override;
 
-    NetJob::Ptr getCategories(ResourceType type,
-                              QByteArray* response) const override;
+    NetJob::Ptr getCategories(ResourceType type) const override;
     [[nodiscard]] Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const override;
 
-    NetJob::Ptr getVersion(const QString& id, QByteArray* response) const;
+    NetJob::Ptr getVersion(const QString& id) const;
 
     // The user the token is for, needs one
-    NetJob::Ptr getCurrentUser(QByteArray* response) const;
+    NetJob::Ptr getCurrentUser() const;
     // With the private ones when it's the user the token is for
-    NetJob::Ptr getUserProjects(const QString& user,
-                                QByteArray* response) const;
+    NetJob::Ptr getUserProjects(const QString& user) const;
 
     // The project a link to this source, or an ID or slug, names. Empty
     // if the text isn't one.

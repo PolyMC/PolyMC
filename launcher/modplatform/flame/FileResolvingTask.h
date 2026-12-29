@@ -7,8 +7,6 @@
 #include <QNetworkAccessManager>
 #include <QUrl>
 
-#include <deque>
-
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
 #include "net/NetJob.h"
@@ -57,7 +55,6 @@ private: /* data */
     Flame::Manifest m_toProcess;
     bool m_resolve_modrinth_fallback = true;
     int m_stage = 0;
-    std::deque<QByteArray> m_stage_responses;
     NetJob::Ptr m_dljob;
 };
 }  // namespace Flame

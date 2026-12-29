@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QIcon>
 #include <QList>
 #include <QString>
@@ -65,7 +64,6 @@ private:
         Finished
     } searchState = None;
     NetJob::Ptr jobPtr;
-    QByteArray response;
 };
 
 }  // namespace Flame

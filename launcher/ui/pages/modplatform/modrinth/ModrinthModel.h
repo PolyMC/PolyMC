@@ -36,7 +36,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
@@ -133,8 +132,6 @@ protected:
     } searchState = None;
 
     NetJob::Ptr jobPtr;
-
-    QByteArray m_all_response;
 
     int m_modpacks_per_page = 20;
 

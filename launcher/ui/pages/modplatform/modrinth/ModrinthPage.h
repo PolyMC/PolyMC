@@ -44,7 +44,6 @@
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "net/NetJob.h"
 
-#include <QByteArray>
 #include <QIcon>
 #include <QModelIndex>
 #include <QPersistentModelIndex>
@@ -136,10 +135,8 @@ private:
     QString selectedVersion;
 
     NetJob::Ptr m_info_job;
-    QByteArray m_info_response;
     QPersistentModelIndex m_info_index;
 
     NetJob::Ptr m_versions_job;
-    QByteArray m_versions_response;
     QPersistentModelIndex m_versions_index;
 };

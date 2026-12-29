@@ -343,7 +343,6 @@ void UpdateModpackDialog::startFetch()
     m_loaded = false;
     m_versions.clear();
     m_current_index = -1;
-    m_versions_response.clear();
 
     const QString pack_id = effectivePackId();
     const QString status = tr("Checking %1 for available versions...")
@@ -372,8 +371,7 @@ void UpdateModpackDialog::startFetch()
             const ModrinthAPI api(*source);
             ModAPI::VersionSearchArgs args;
             args.addonId = pack_id;
-            m_versions_job =
-                api.getVersions(std::move(args), &m_versions_response);
+            m_versions_job = api.getVersions(std::move(args));
             break;
         }
 
@@ -388,8 +386,7 @@ void UpdateModpackDialog::startFetch()
             const FlameAPI api;
             ModAPI::VersionSearchArgs args;
             args.addonId = pack_id;
-            m_versions_job =
-                api.getVersions(std::move(args), &m_versions_response);
+            m_versions_job = api.getVersions(std::move(args));
             break;
         }
 
@@ -406,8 +403,7 @@ void UpdateModpackDialog::startFetch()
                 APPLICATION->network()));
             m_versions_job->addNetAction(Net::Download::makeByteArray(
                 QUrl(QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
-                         .arg(pack_id)),
-                &m_versions_response));
+                         .arg(pack_id))));
             break;
         }
 
@@ -418,8 +414,7 @@ void UpdateModpackDialog::startFetch()
                                             APPLICATION->network()));
             m_versions_job->addNetAction(Net::Download::makeByteArray(
                 QUrl(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                     u"launcher/json/packsnew.json"_s),
-                &m_versions_response));
+                     u"launcher/json/packsnew.json"_s)));
             break;
         }
 
@@ -468,12 +463,10 @@ void UpdateModpackDialog::startFlameAutoMatch()
     }
 
     m_flame_matches.clear();
-    m_flame_search_response.clear();
     beginFetch(tr("Looking up '%1' on CurseForge...").arg(query),
                tr("Searching CurseForge..."));
 
-    m_flame_search_job =
-        FlameAPI{}.searchModpacks(query, &m_flame_search_response);
+    m_flame_search_job = FlameAPI{}.searchModpacks(query);
     connect(m_flame_search_job.get(), &NetJob::finished, this,
             &UpdateModpackDialog::onFlameSearchFinished);
     m_flame_search_job->start();
@@ -490,7 +483,7 @@ void UpdateModpackDialog::onFlameSearchFinished()
         return;
     }
 
-    const QJsonDocument doc = QJsonDocument::fromJson(m_flame_search_response);
+    const QJsonDocument doc = QJsonDocument::fromJson(job->response());
     const auto entries = Json::ensureArray(doc.object(), "data");
     m_flame_matches.clear();
     for (const auto& entry : entries)
@@ -577,19 +570,22 @@ void UpdateModpackDialog::onVersionsJobFinished()
         return;
     }
 
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     switch (platform())
     {
         case Platform::Modrinth:
-            parseModrinthVersions();
+            parseModrinthVersions(response);
             return;
         case Platform::Flame:
-            parseFlameVersions();
+            parseFlameVersions(response);
             return;
         case Platform::FTB:
-            parseFtbVersions();
+            parseFtbVersions(response);
             return;
         case Platform::ATLauncher:
-            parseAtlVersions();
+            parseAtlVersions(response);
             return;
         case Platform::GTNH:
         case Platform::Unknown:
@@ -599,11 +595,10 @@ void UpdateModpackDialog::onVersionsJobFinished()
     }
 }
 
-void UpdateModpackDialog::parseModrinthVersions()
+void UpdateModpackDialog::parseModrinthVersions(const QByteArray& response)
 {
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !doc.isArray())
     {
         setFailState(tr("Failed to parse available versions from %1.")
@@ -638,11 +633,10 @@ void UpdateModpackDialog::parseModrinthVersions()
     populateVersions();
 }
 
-void UpdateModpackDialog::parseFlameVersions()
+void UpdateModpackDialog::parseFlameVersions(const QByteArray& response)
 {
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
     {
         setFailState(tr("Failed to parse available versions from CurseForge."));
@@ -683,11 +677,10 @@ void UpdateModpackDialog::parseFlameVersions()
     populateVersions();
 }
 
-void UpdateModpackDialog::parseFtbVersions()
+void UpdateModpackDialog::parseFtbVersions(const QByteArray& response)
 {
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
     {
         setFailState(tr("Failed to parse available versions from FTB."));
@@ -719,11 +712,10 @@ void UpdateModpackDialog::parseFtbVersions()
     populateVersions();
 }
 
-void UpdateModpackDialog::parseAtlVersions()
+void UpdateModpackDialog::parseAtlVersions(const QByteArray& response)
 {
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !doc.isArray())
     {
         setFailState(
@@ -1052,13 +1044,11 @@ void UpdateModpackDialog::onVersionChanged(int index)
 void UpdateModpackDialog::fetchChangelog(int64_t id, const QUrl& url)
 {
     m_changelog_id = id;
-    m_changelog_response.clear();
     ui->changelogTextBrowser->setText(tr("Fetching changelog..."));
 
     m_changelog_job.reset(new NetJob(
         u"UpdateModpack::Changelog(%1)"_s.arg(id), APPLICATION->network()));
-    m_changelog_job->addNetAction(
-        Net::Download::makeByteArray(url, &m_changelog_response));
+    m_changelog_job->addNetAction(Net::Download::makeByteArray(url));
     connect(m_changelog_job.get(), &NetJob::finished, this,
             &UpdateModpackDialog::onChangelogJobFinished);
     m_changelog_job->start();
@@ -1074,12 +1064,12 @@ void UpdateModpackDialog::onChangelogJobFinished()
         return;
     }
 
+    const QByteArray& response = job->response();
     const Platform kind = platform();
     QString content;
     if (kind == Platform::Flame)
     {
-        if (auto changelog_res =
-                FlameAPI::parseModFileChangelog(m_changelog_response);
+        if (auto changelog_res = FlameAPI::parseModFileChangelog(response);
             changelog_res)
         {
             content = std::move(changelog_res).value();
@@ -1092,7 +1082,7 @@ void UpdateModpackDialog::onChangelogJobFinished()
     }
     else
     {
-        const QJsonDocument doc = QJsonDocument::fromJson(m_changelog_response);
+        const QJsonDocument doc = QJsonDocument::fromJson(response);
         content = Json::ensureString(doc.object(), "content");
     }
     m_changelog_cache.insert(m_changelog_id, content);

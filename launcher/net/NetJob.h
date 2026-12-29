@@ -67,7 +67,13 @@ public:
     int size() const;
 
     bool canAbort() const override;
-    bool addNetAction(NetAction::Ptr action);
+    NetAction* addNetAction(NetAction::Ptr action);
+    const QList<NetAction*>& actions() const noexcept
+    {
+        return m_actions;
+    }
+    [[nodiscard]] const QByteArray& response() const noexcept;
+    [[nodiscard]] QByteArray takeResponse() noexcept;
 
     QList<NetAction*> getFailedActions() const;
     QList<QString> getFailedFiles() const;
@@ -83,6 +89,7 @@ protected:
 
 private:
     QNetworkAccessManager* m_network = nullptr;
+    QList<NetAction*> m_actions;
 
     int m_try = 1;
 };

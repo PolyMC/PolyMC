@@ -35,7 +35,6 @@
 
 #pragma once
 
-#include <QByteArray>
 #include <QIcon>
 #include <QModelIndex>
 #include <QString>
@@ -107,5 +106,4 @@ private:
     QString selectedVersion;
 
     NetJob::Ptr jobPtr;
-    QByteArray response;
 };

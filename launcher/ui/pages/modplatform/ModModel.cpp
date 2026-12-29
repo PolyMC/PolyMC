@@ -173,8 +173,7 @@ void ListModel::requestModVersions(const ModPlatform::IndexedPack& current,
     m_versions_index = index;
     m_versions_job = m_parent->apiProvider()->getVersions(
         {m_versions_addon.toString(), filter.versions, filter.loaders,
-         m_parent->resourceType()},
-        &m_versions_response);
+         m_parent->resourceType()});
     connect(m_versions_job.get(), &NetJob::succeeded, this,
             &ListModel::versionRequestSucceeded);
     connect(m_versions_job.get(), &NetJob::failed, this,
@@ -200,8 +199,8 @@ void ListModel::performPaginatedSearch()
     args.category_ids = filter.category_ids;
     args.open_source = filter.open_source;
 
-    jobPtr = m_parent->apiProvider()->searchMods(
-        std::move(args), &m_search_response, debugName());
+    jobPtr =
+        m_parent->apiProvider()->searchMods(std::move(args), debugName());
     connect(jobPtr.get(), &NetJob::succeeded, this,
             &ListModel::searchRequestSucceeded);
     connect(jobPtr.get(), &NetJob::failed, this,
@@ -278,11 +277,10 @@ void ListModel::addExtraPacks(const QList<ModPlatform::IndexedPack>& packs)
     endInsertRows();
 }
 
-NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
-                                     QByteArray* response) const
+NetJob::Ptr ListModel::createInfoJob(
+    const ModPlatform::IndexedPack& current) const
 {
-    return m_parent->apiProvider()->getProject(current.addonId.toString(),
-                                               response);
+    return m_parent->apiProvider()->getProject(current.addonId.toString());
 }
 
 void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
@@ -292,7 +290,7 @@ void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
 
     m_info_addon = current.addonId;
     m_info_index = index;
-    m_info_job = createInfoJob(current, &m_info_response);
+    m_info_job = createInfoJob(current);
     connect(m_info_job.get(), &NetJob::succeeded, this,
             &ListModel::infoRequestSucceeded);
     m_info_job->start();
@@ -364,16 +362,18 @@ void ListModel::onLogoLoaded(const QString& logo)
 
 void ListModel::searchRequestSucceeded()
 {
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     QJsonParseError parse_error{};
-    QJsonDocument doc =
-        QJsonDocument::fromJson(m_search_response, &parse_error);
+    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from " << debugName()
                    << " at " << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_search_response;
-        jobPtr.reset();
+        qCWarning(lcModPlatform) << response;
         searchState = Finished;
         return;
     }
@@ -383,7 +383,6 @@ void ListModel::searchRequestSucceeded()
 
 void ListModel::searchRequestFinished(QJsonDocument& doc)
 {
-    jobPtr.reset();
 
     QList<ModPlatform::IndexedPack> new_packs;
     const auto packs = documentToArray(doc);
@@ -529,17 +528,18 @@ void ListModel::searchRequestAborted()
 
 void ListModel::infoRequestSucceeded()
 {
-    m_info_job.reset();
+    auto job = std::move(m_info_job);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_info_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response for mod info at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_info_response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -588,18 +588,19 @@ void ListModel::infoRequestSucceeded()
 
 void ListModel::versionRequestSucceeded()
 {
-    m_versions_job.reset();
+    auto job = std::move(m_versions_job);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response for "
                       "getting versions at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_versions_response;
+        qCWarning(lcModPlatform) << response;
         if (m_versions_addon == m_parent->getCurrent().addonId)
         {
             m_parent->updateModVersions();

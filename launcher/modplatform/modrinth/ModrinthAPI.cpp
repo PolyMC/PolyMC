@@ -293,13 +293,12 @@ bool ModrinthAPI::validateModLoaders(ModLoaderTypes loaders) const
     return false;
 }
 
-NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/,
-                                       QByteArray* response) const
+NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetCategories"_s,
                                                 APPLICATION->network());
-    net_job->addNetAction(Net::Download::makeByteArray(
-        QUrl(apiRoot() + u"/tag/category"_s), response));
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(apiRoot() + u"/tag/category"_s)));
     return net_job;
 }
 
@@ -342,8 +341,7 @@ Result<QList<ModPlatform::Category>> ModrinthAPI::parseCategories(
 }
 
 NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
-                                         const QString& format,
-                                         QByteArray* response) const
+                                         const QString& format) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetCurrentVersions"_s, APPLICATION->network());
@@ -357,7 +355,7 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
     const auto body_raw = body.toJson();
 
     net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(apiRoot() + u"/version_files"_s), response, body_raw));
+        QUrl(apiRoot() + u"/version_files"_s), body_raw));
 
     return net_job;
 }
@@ -365,8 +363,7 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
 NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
                                         const QString& format,
                                         const std::list<Version>& versions,
-                                        ModLoaderTypes loaders,
-                                        QByteArray* response) const
+                                        ModLoaderTypes loaders) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
@@ -396,43 +393,41 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     const auto body_raw = body.toJson();
 
     net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(apiRoot() + u"/version_files/update"_s), response, body_raw));
+        QUrl(apiRoot() + u"/version_files/update"_s), body_raw));
 
     return net_job;
 }
 
-NetJob::Ptr ModrinthAPI::getVersion(const QString& id,
-                                    QByteArray* response) const
+NetJob::Ptr ModrinthAPI::getVersion(const QString& id) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetVersion(%1)"_s.arg(id), APPLICATION->network());
 
-    net_job->addNetAction(Net::Download::makeByteArray(
-        QUrl(apiRoot() + u"/version/"_s + id), response));
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(apiRoot() + u"/version/"_s + id)));
 
     return net_job;
 }
 
-NetJob::Ptr ModrinthAPI::getCurrentUser(QByteArray* response) const
+NetJob::Ptr ModrinthAPI::getCurrentUser() const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetCurrentUser"_s, APPLICATION->network());
 
     net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(apiRoot() + u"/user"_s), response));
+        Net::Download::makeByteArray(QUrl(apiRoot() + u"/user"_s)));
 
     return net_job;
 }
 
-NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user,
-                                         QByteArray* response) const
+NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetUserProjects(%1)"_s.arg(user),
         APPLICATION->network());
 
     net_job->addNetAction(Net::Download::makeByteArray(
-        QUrl(apiRoot() + u"/user/"_s + user + u"/projects"_s), response));
+        QUrl(apiRoot() + u"/user/"_s + user + u"/projects"_s)));
 
     return net_job;
 }
@@ -487,15 +482,13 @@ QString ModrinthAPI::projectReference(const QString& text) const
     return slug.matchView(trimmed).hasMatch() ? trimmed.toString() : QString();
 }
 
-NetJob::Ptr ModrinthAPI::getProjects(QStringList ids,
-                                     QByteArray* response) const
+NetJob::Ptr ModrinthAPI::getProjects(QStringList ids) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetProjects"_s,
                                                 APPLICATION->network());
     const auto search_url = getMultipleModInfoURL(ids);
 
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
 
     return net_job;
 }

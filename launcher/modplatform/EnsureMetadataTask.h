@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QByteArray>
 #include <QDir>
 #include <QHash>
 #include <QList>
@@ -101,6 +100,5 @@ private:
     QHash<QString, ModPlatform::IndexedVersion> m_temp_versions;
     unique_qobject_ptr<ConcurrentTask> m_hashing_task;
     NetJob::Ptr m_current_task;
-    QByteArray m_response;
     QMultiHash<QString, QString> m_addon_ids;
 };

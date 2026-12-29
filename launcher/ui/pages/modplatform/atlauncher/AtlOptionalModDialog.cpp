@@ -226,8 +226,7 @@ void AtlOptionalModListModel::useShareCode(const QString& code)
     const QString url =
         BuildConfig.ATL_API_BASE_URL + u"share-codes/"_s +
         QString::fromUtf8(QUrl::toPercentEncoding(code.trimmed()));
-    m_jobPtr->addNetAction(
-        Net::Download::makeByteArray(QUrl(url), &m_response));
+    m_jobPtr->addNetAction(Net::Download::makeByteArray(QUrl(url)));
 
     connect(m_jobPtr.get(), &NetJob::succeeded, this,
             &AtlOptionalModListModel::shareCodeSuccess);
@@ -239,15 +238,16 @@ void AtlOptionalModListModel::useShareCode(const QString& code)
 
 void AtlOptionalModListModel::shareCodeSuccess()
 {
-    m_jobPtr.reset();
+    auto job = std::move(m_jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
-    auto doc_res =
-        Json::requireDocument(m_response, u"ATLauncher share code"_s);
+    auto doc_res = Json::requireDocument(response, u"ATLauncher share code"_s);
     if (!doc_res)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from ATL:" << doc_res.error();
-        qCWarning(lcModPlatform) << m_response;
+        qCWarning(lcModPlatform) << response;
         Q_EMIT shareCodeFailed(doc_res.error());
         return;
     }
@@ -265,7 +265,7 @@ void AtlOptionalModListModel::shareCodeSuccess()
     auto share_code_res = ATLauncher::loadShareCode(object_res.value());
     if (!share_code_res)
     {
-        qCDebug(lcModPlatform) << QString::fromUtf8(m_response);
+        qCDebug(lcModPlatform) << QString::fromUtf8(response);
         qCWarning(lcModPlatform)
             << "Error while reading share code from ATLauncher:"
             << share_code_res.error();

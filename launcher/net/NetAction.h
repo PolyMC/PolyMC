@@ -76,6 +76,8 @@ public:
     {
         return m_error_string;
     }
+    [[nodiscard]] const QByteArray& response() const noexcept;
+    [[nodiscard]] QByteArray takeResponse() noexcept;
     bool shouldRetry() const noexcept
     {
         return m_http_status != 404 && m_http_status != 410 &&

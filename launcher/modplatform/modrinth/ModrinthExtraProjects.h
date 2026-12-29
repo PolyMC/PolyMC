@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <QByteArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -58,7 +57,4 @@ private:
     NetJob::Ptr m_project_job;
     NetJob::Ptr m_user_job;
     NetJob::Ptr m_projects_job;
-    QByteArray m_project_response;
-    QByteArray m_user_response;
-    QByteArray m_projects_response;
 };

@@ -36,7 +36,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QList>
 #include <QModelIndex>
 #include <QString>
@@ -90,7 +89,6 @@ private:
         Single,
     } searchMode = List;
     NetJob::Ptr jobPtr;
-    QByteArray response;
 };
 
 }  // namespace Technic

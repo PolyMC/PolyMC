@@ -102,8 +102,6 @@ Flame::FileResolvingTask::~FileResolvingTask()
         disconnect(m_dljob.get(), nullptr, this, nullptr);
         m_dljob->abort();
     }
-    m_dljob.reset();
-    m_stage_responses.clear();
 }
 
 bool Flame::FileResolvingTask::abort()
@@ -117,7 +115,6 @@ void Flame::FileResolvingTask::startBatchPost(
     void (FileResolvingTask::*on_finished)())
 {
     m_dljob.reset(new NetJob(job_name, m_network));
-    m_stage_responses.clear();
 
     for (qsizetype offset = 0; offset < items.size(); offset += limit)
     {
@@ -133,9 +130,8 @@ void Flame::FileResolvingTask::startBatchPost(
         QJsonObject body = extra_fields;
         body[array_key] = chunk;
 
-        QByteArray& response = m_stage_responses.emplace_back();
         m_dljob->addNetAction(
-            Net::Upload::makeByteArray(url, &response, Json::toText(body)));
+            Net::Upload::makeByteArray(url, Json::toText(body)));
     }
 
     connect(m_dljob.get(), &NetJob::finished, this, on_finished);
@@ -148,7 +144,6 @@ void Flame::FileResolvingTask::startBatchPost(
 void Flame::FileResolvingTask::executeTask()
 {
     m_stage = 0;
-    m_stage_responses.clear();
 
     if (m_toProcess.files.isEmpty())
     {
@@ -195,7 +190,6 @@ bool Flame::FileResolvingTask::stageAborted()
     if (m_dljob && m_dljob->getState() == Task::State::AbortedByUser)
     {
         m_dljob.reset();
-        m_stage_responses.clear();
         emitAborted();
         return true;
     }
@@ -208,13 +202,12 @@ void Flame::FileResolvingTask::netJobFinished()
     {
         return;
     }
-    if (!m_dljob || !m_dljob->wasSuccessful())
+    auto job = std::move(m_dljob);
+    if (!job || !job->wasSuccessful())
     {
         const QString reason =
-            m_dljob ? m_dljob->failReason()
-                    : tr("Failed to resolve CurseForge file IDs.");
-        m_dljob.reset();
-        m_stage_responses.clear();
+            job ? job->failReason()
+                : tr("Failed to resolve CurseForge file IDs.");
         emitFailed(reason);
         return;
     }
@@ -222,15 +215,11 @@ void Flame::FileResolvingTask::netJobFinished()
     m_stage = 1;
     setProgress(333, 1000);
 
-    m_dljob.reset();
-    const auto responses = std::move(m_stage_responses);
-    m_stage_responses.clear();
-
     QStringList blocked_hashes;
-    for (const QByteArray& chunk : responses)
+    for (const NetAction* action : job->actions())
     {
         const auto res = Flame::applyFilesMetadata(
-            m_toProcess, chunk, m_resolve_modrinth_fallback,
+            m_toProcess, action->response(), m_resolve_modrinth_fallback,
             m_resolve_modrinth_fallback ? &blocked_hashes : nullptr);
         if (!res)
         {
@@ -270,16 +259,12 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         return;
     }
 
-    const bool succeeded = m_dljob && m_dljob->wasSuccessful();
-    m_dljob.reset();
-    const auto responses = std::move(m_stage_responses);
-    m_stage_responses.clear();
-
-    if (succeeded)
+    auto job = std::move(m_dljob);
+    if (job && job->wasSuccessful())
     {
-        for (const QByteArray& chunk : responses)
+        for (const NetAction* action : job->actions())
         {
-            applyModrinthFallbackBatch(m_toProcess, chunk);
+            applyModrinthFallbackBatch(m_toProcess, action->response());
         }
     }
     else
@@ -329,15 +314,12 @@ void Flame::FileResolvingTask::onProjectsJobFinished()
         return;
     }
 
-    const bool succeeded = m_dljob && m_dljob->wasSuccessful();
-    m_dljob.reset();
-    const auto responses = std::move(m_stage_responses);
-    m_stage_responses.clear();
-
-    if (succeeded)
+    auto job = std::move(m_dljob);
+    if (job && job->wasSuccessful())
     {
-        for (const QByteArray& chunk : responses)
+        for (const NetAction* action : job->actions())
         {
+            const QByteArray& chunk = action->response();
             if (chunk.isEmpty())
             {
                 continue;

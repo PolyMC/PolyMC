@@ -59,7 +59,6 @@ private:
         const QByteArray& response, const QHash<QString, Resource*>& mappings,
         const QString& format, const Modrinth::Source& source);
 
-    QByteArray m_response;
     Task::Ptr m_current_task;
     QList<QPair<Resource*, Hashing::Hasher*>> m_hashers;
     QHash<QString, Resource*> m_mappings;

@@ -133,6 +133,24 @@ void NetAction::setSink(std::unique_ptr<Net::Sink> sink)
     m_sink = std::move(sink);
 }
 
+const QByteArray& NetAction::response() const noexcept
+{
+    static const QByteArray empty;
+    if (m_sink)
+    {
+        if (const QByteArray* data = m_sink->outputData())
+        {
+            return *data;
+        }
+    }
+    return empty;
+}
+
+QByteArray NetAction::takeResponse() noexcept
+{
+    return m_sink ? m_sink->takeOutputData() : QByteArray();
+}
+
 QNetworkAccessManager* NetAction::network() const
 {
     return m_network != nullptr ? m_network : APPLICATION->network();

@@ -32,7 +32,6 @@ public:
 private:
     struct PrivatePackJob
     {
-        QByteArray m_data;
         NetJob::Ptr m_job;
         QString m_code;
     };
@@ -40,9 +39,6 @@ private:
     QNetworkAccessManager* m_network = nullptr;
     NetJob::Ptr jobPtr;
     std::unordered_map<QObject*, PrivatePackJob> m_private_jobs;
-
-    QByteArray publicModpacksXmlFileData;
-    QByteArray thirdPartyModpacksXmlFileData;
 
     [[nodiscard]] Result<ModpackList> parsePacks(const QByteArray& data,
                                                  PackType type) const;

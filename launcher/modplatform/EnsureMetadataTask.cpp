@@ -169,7 +169,6 @@ bool EnsureMetadataTask::abort()
     m_mods.clear();
     m_temp_versions.clear();
     m_addon_ids.clear();
-    m_response.clear();
 
     emitAborted();
     return true;
@@ -354,8 +353,8 @@ NetJob::Ptr EnsureMetadataTask::modrinthVersionsTask()
                                ModPlatform::Provider::MODRINTH)
                                .first();
 
-    auto version_task = ModrinthAPI(m_source).currentVersions(
-        m_mods.keys(), hash_type, &m_response);
+    auto version_task =
+        ModrinthAPI(m_source).currentVersions(m_mods.keys(), hash_type);
 
     connect(version_task.get(), &NetJob::succeeded, this,
             &EnsureMetadataTask::onModrinthVersionsReceived);
@@ -365,15 +364,20 @@ NetJob::Ptr EnsureMetadataTask::modrinthVersionsTask()
 
 void EnsureMetadataTask::onModrinthVersionsReceived()
 {
+    if (!m_current_task)
+    {
+        return;
+    }
+    const QByteArray& response = m_current_task->response();
     QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
                       "Modrinth::CurrentVersions at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_response;
+        qCWarning(lcModPlatform) << response;
 
         // The mods we couldn't get information about are marked as
         // failed when the task finishes, emitting failed() here would
@@ -431,7 +435,7 @@ NetJob::Ptr EnsureMetadataTask::flameVersionsTask()
         fingerprints.push_back(murmur.toUInt());
     }
 
-    auto version_task = FlameAPI{}.matchFingerprints(fingerprints, &m_response);
+    auto version_task = FlameAPI{}.matchFingerprints(fingerprints);
 
     connect(version_task.get(), &Task::succeeded, this,
             &EnsureMetadataTask::onFlameVersionsReceived);
@@ -441,15 +445,20 @@ NetJob::Ptr EnsureMetadataTask::flameVersionsTask()
 
 void EnsureMetadataTask::onFlameVersionsReceived()
 {
+    if (!m_current_task)
+    {
+        return;
+    }
+    const QByteArray& response = m_current_task->response();
     QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
                       "Flame::MatchFingerprints at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_response;
+        qCWarning(lcModPlatform) << response;
 
         // The mods we couldn't get information about are marked as
         // failed when the task finishes, emitting failed() here would
@@ -550,16 +559,14 @@ NetJob::Ptr EnsureMetadataTask::projectsTask()
     if (m_provider == ModPlatform::Provider::MODRINTH)
     {
         const ModrinthAPI api(m_source);
-        project_task = unique_ids.size() == 1
-                           ? api.getProject(unique_ids.first(), &m_response)
-                           : api.getProjects(unique_ids, &m_response);
+        project_task = unique_ids.size() == 1 ? api.getProject(unique_ids.first())
+                                              : api.getProjects(unique_ids);
     }
     else
     {
         const FlameAPI api;
-        project_task = unique_ids.size() == 1
-                           ? api.getProject(unique_ids.first(), &m_response)
-                           : api.getProjects(unique_ids, &m_response);
+        project_task = unique_ids.size() == 1 ? api.getProject(unique_ids.first())
+                                              : api.getProjects(unique_ids);
     }
 
     if (!project_task)
@@ -609,14 +616,19 @@ bool EnsureMetadataTask::applyResolvedPack(ModPlatform::IndexedPack& pack,
 
 void EnsureMetadataTask::onProjectsReceived()
 {
+    if (!m_current_task)
+    {
+        return;
+    }
+    const QByteArray& response = m_current_task->response();
     QJsonParseError parse_error{};
-    const auto doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const auto doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from projects task at"
             << parse_error.offset << "reason:" << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 

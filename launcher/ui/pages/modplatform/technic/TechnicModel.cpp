@@ -309,8 +309,7 @@ void Technic::ListModel::performSearch()
                 QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)));
         searchMode = List;
     }
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), &response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
     jobPtr.reset(net_job);
     jobPtr->start();
     QObject::connect(net_job, &NetJob::succeeded, this,
@@ -323,7 +322,9 @@ void Technic::ListModel::performSearch()
 
 void Technic::ListModel::searchRequestFinished()
 {
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error;
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);

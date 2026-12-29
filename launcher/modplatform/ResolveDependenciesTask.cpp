@@ -115,7 +115,6 @@ bool ResolveDependenciesTask::abort()
         aborted = job->abort();
     }
     m_pending.clear();
-    m_response.clear();
 
     if (aborted)
     {
@@ -143,7 +142,6 @@ void ResolveDependenciesTask::executeTask()
     m_known.clear();
     m_resolved.clear();
     m_unresolved.clear();
-    m_response.clear();
     m_processed_count = 0;
 
     setStatus(tr("Resolving dependencies"));
@@ -325,7 +323,7 @@ void ResolveDependenciesTask::processNext()
             !m_active_target.version.isEmpty())
         {
             const ModrinthAPI api(m_active_target.source);
-            startJob(api.getVersion(m_active_target.version, &m_response),
+            startJob(api.getVersion(m_active_target.version),
                      &ResolveDependenciesTask::onVersionFetched);
             return;
         }
@@ -346,13 +344,13 @@ void ResolveDependenciesTask::fetchProject()
     if (m_active_target.provider == ModPlatform::Provider::FLAME)
     {
         const FlameAPI api;
-        startJob(api.getProject(m_active_target.project, &m_response),
+        startJob(api.getProject(m_active_target.project),
                  &ResolveDependenciesTask::onProjectFetched);
     }
     else
     {
         const ModrinthAPI api(m_active_target.source);
-        startJob(api.getProject(m_active_target.project, &m_response),
+        startJob(api.getProject(m_active_target.project),
                  &ResolveDependenciesTask::onProjectFetched);
     }
 }
@@ -366,13 +364,13 @@ void ResolveDependenciesTask::fetchVersions()
     if (m_active_target.provider == ModPlatform::Provider::FLAME)
     {
         const FlameAPI api;
-        startJob(api.getVersions(std::move(args), &m_response),
+        startJob(api.getVersions(std::move(args)),
                  &ResolveDependenciesTask::onVersionsFetched);
     }
     else
     {
         const ModrinthAPI api(m_active_target.source);
-        startJob(api.getVersions(std::move(args), &m_response),
+        startJob(api.getVersions(std::move(args)),
                  &ResolveDependenciesTask::onVersionsFetched);
     }
 }
@@ -384,37 +382,38 @@ QString ResolveDependenciesTask::activePlatform() const
                : m_active_target.source.displayName();
 }
 
-bool ResolveDependenciesTask::takeSucceededJob(const QString& error)
+NetJob::Ptr ResolveDependenciesTask::takeSucceededJob(const QString& error)
 {
-    const auto job = std::move(m_current_job);
+    auto job = std::move(m_current_job);
     if (!isRunning())
     {
-        return false;
+        return {};
     }
     if (job && job->getState() == Task::State::AbortedByUser)
     {
         emitAborted();
-        return false;
+        return {};
     }
     if (!job || !job->wasSuccessful())
     {
         finishCurrent(error);
-        return false;
+        return {};
     }
-    return true;
+    return job;
 }
 
 void ResolveDependenciesTask::onVersionFetched()
 {
     const auto platform = activePlatform();
-    if (!takeSucceededJob(
-            tr("Failed to fetch the required version from %1.").arg(platform)))
+    auto job = takeSucceededJob(
+        tr("Failed to fetch the required version from %1.").arg(platform));
+    if (!job)
     {
         return;
     }
 
     auto version_object_res =
-        Json::requireObject(QJsonDocument::fromJson(m_response));
+        Json::requireObject(QJsonDocument::fromJson(job->response()));
     if (!version_object_res)
     {
         qCWarning(lcModPlatform) << "Couldn't read a dependency from"
@@ -461,14 +460,16 @@ void ResolveDependenciesTask::onVersionFetched()
 void ResolveDependenciesTask::onProjectFetched()
 {
     const auto platform = activePlatform();
-    if (!takeSucceededJob(tr("The project was not found on %1.").arg(platform)))
+    auto job =
+        takeSucceededJob(tr("The project was not found on %1.").arg(platform));
+    if (!job)
     {
         return;
     }
 
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
-    const auto doc = QJsonDocument::fromJson(m_response);
+    const auto doc = QJsonDocument::fromJson(job->response());
     Result<> load_res;
     if (is_flame)
     {
@@ -526,15 +527,16 @@ void ResolveDependenciesTask::onProjectFetched()
 void ResolveDependenciesTask::onVersionsFetched()
 {
     const auto platform = activePlatform();
-    if (!takeSucceededJob(tr("Failed to fetch the project's versions from %1.")
-                              .arg(platform)))
+    auto job = takeSucceededJob(
+        tr("Failed to fetch the project's versions from %1.").arg(platform));
+    if (!job)
     {
         return;
     }
 
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
-    const auto doc = QJsonDocument::fromJson(m_response);
+    const auto doc = QJsonDocument::fromJson(job->response());
     if (const auto load_res = parseVersionsPayload(doc, is_flame, m_active_pack,
                                                    m_instance.data());
         !load_res)
@@ -622,7 +624,6 @@ void ResolveDependenciesTask::finishCurrent(const QString& error)
 void ResolveDependenciesTask::startJob(
     NetJob::Ptr job, void (ResolveDependenciesTask::*callback)())
 {
-    m_response.clear();
     m_current_job = std::move(job);
     connect(m_current_job.get(), &Task::finished, this, callback);
     connect(m_current_job.get(), &Task::details, this, &Task::details);

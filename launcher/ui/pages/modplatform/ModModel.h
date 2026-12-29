@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -101,8 +100,8 @@ protected Q_SLOTS:
     void performPaginatedSearch();
 
 protected:
-    virtual NetJob::Ptr createInfoJob(const ModPlatform::IndexedPack& current,
-                                      QByteArray* response) const;
+    virtual NetJob::Ptr createInfoJob(
+        const ModPlatform::IndexedPack& current) const;
     // Called when a new search starts, to look for packs the search can't
     // find, added with addExtraPacks()
     virtual void searchExtra()
@@ -142,15 +141,12 @@ protected:
     } searchState = None;
 
     NetJob::Ptr jobPtr;
-    QByteArray m_search_response;
 
     NetJob::Ptr m_info_job;
-    QByteArray m_info_response;
     QVariant m_info_addon;
     QPersistentModelIndex m_info_index;
 
     NetJob::Ptr m_versions_job;
-    QByteArray m_versions_response;
     QVariant m_versions_addon;
     QPersistentModelIndex m_versions_index;
 };

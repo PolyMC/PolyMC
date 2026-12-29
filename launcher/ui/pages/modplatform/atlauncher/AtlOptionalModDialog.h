@@ -37,7 +37,6 @@
 
 #include <QDialog>
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QMap>
 #include <QString>
 #include <QVariant>
@@ -100,7 +99,6 @@ private:
 
 private:
     NetJob::Ptr m_jobPtr;
-    QByteArray m_response;
 
     ATLauncher::PackVersion m_version;
     QVector<ATLauncher::VersionMod> m_mods;

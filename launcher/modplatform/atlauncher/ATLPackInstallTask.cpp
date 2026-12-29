@@ -486,8 +486,7 @@ void PackInstallTask::executeTask()
                                        u"packs/%1/versions/%2/Configs.json"_s)
                                    .arg(m_pack_safe_name)
                                    .arg(m_version_name);
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), &response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
     jobPtr = std::move(net_job);
 
     QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
@@ -511,7 +510,9 @@ void PackInstallTask::onDownloadSucceeded()
     abortable = false;
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadSucceeded: "
                            << QThread::currentThreadId();
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);

@@ -4,8 +4,8 @@
 #include <QList>
 #include <QString>
 
-#include <deque>
 #include <list>
+#include <vector>
 
 #include "Version.h"
 #include "minecraft/mod/Resource.h"
@@ -42,7 +42,6 @@ private:
     struct VersionCheck
     {
         Resource* mod;
-        QByteArray m_response;
         Net::Download* download;
     };
 
@@ -50,7 +49,6 @@ private:
     {
         Resource* mod;
         ModPlatform::IndexedVersion version;
-        QByteArray m_response;
         Net::Download* download;
     };
 
@@ -59,8 +57,6 @@ private:
         Resource* mod;
         ModPlatform::IndexedVersion version;
         QString old_version;
-        QByteArray m_changelog;
-        QByteArray m_file_info;
         Net::Download* changelog_download;
         Net::Download* file_info_download;
     };
@@ -71,8 +67,8 @@ private:
     void onDetailsFinished();
     void finishUpdates();
 
-    std::deque<VersionCheck> m_checks;
-    std::deque<BlockedMod> m_blocked;
-    std::deque<Update> m_updates;
     NetJob::Ptr m_net_job;
+    std::vector<VersionCheck> m_checks;
+    std::vector<BlockedMod> m_blocked;
+    std::vector<Update> m_updates;
 };

@@ -68,6 +68,15 @@ public:
 
     virtual bool hasLocalData() = 0;
 
+    [[nodiscard]] virtual const QByteArray* outputData() const noexcept
+    {
+        return nullptr;
+    }
+    [[nodiscard]] virtual QByteArray takeOutputData() noexcept
+    {
+        return {};
+    }
+
     void addValidator(std::unique_ptr<Validator> validator)
     {
         if (validator)

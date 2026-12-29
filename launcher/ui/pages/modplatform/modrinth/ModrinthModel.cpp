@@ -212,8 +212,7 @@ void ModpackListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  currentSort);
 
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), &m_all_response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
 
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ModpackListModel::onSearchSucceeded);
@@ -280,16 +279,19 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
 
 void ModpackListModel::onSearchSucceeded()
 {
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     QJsonParseError parse_error{};
 
-    QJsonDocument doc = QJsonDocument::fromJson(m_all_response, &parse_error);
+    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from " << debugName()
                    << " at " << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_all_response;
-        jobPtr.reset();
+        qCWarning(lcModPlatform) << response;
         searchState = Finished;
         return;
     }

@@ -669,7 +669,7 @@ void JavaMetadataTask::startProviderDownload(const QString& jobname,
 {
     setStatus(status);
     m_job.reset(new NetJob(jobname, APPLICATION->network()));
-    m_job->addNetAction(Net::Download::makeByteArray(url, &m_data));
+    m_job->addNetAction(Net::Download::makeByteArray(url));
     connect(m_job.get(), &Task::succeeded, this,
             &JavaMetadataTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &JavaMetadataTask::jobFailed);
@@ -680,8 +680,8 @@ void JavaMetadataTask::startProviderDownload(const QString& jobname,
 
 void JavaMetadataTask::jobSucceeded()
 {
-    m_job.reset();
-    if (const auto res = parseProviderData(m_data); !res)
+    auto job = std::move(m_job);
+    if (const auto res = parseProviderData(job->response()); !res)
     {
         emitFailed(res.error());
         return;
@@ -988,23 +988,13 @@ bool InstallTask::abort()
 void InstallTask::runJob(NetJob::Ptr job, void (InstallTask::*next)())
 {
     m_job = std::move(job);
-    m_afterJob = next;
-    connect(m_job.get(), &Task::succeeded, this, &InstallTask::jobSucceeded);
+    connect(m_job.get(), &Task::succeeded, this, next);
     connect(m_job.get(), &Task::failed, this, &InstallTask::jobFailed);
     connect(m_job.get(), &Task::status, this, &Task::setStatus);
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
     connect(m_job.get(), &Task::progressFormat, this, &Task::setProgressFormat);
     connect(m_job.get(), &Task::details, this, &Task::details);
     m_job->start();
-}
-
-void InstallTask::jobSucceeded()
-{
-    m_job.reset();
-    if (!m_aborted)
-    {
-        (this->*m_afterJob)();
-    }
 }
 
 void InstallTask::jobFailed(QString reason)
@@ -1119,9 +1109,7 @@ void InstallTask::download()
     if (m_release.manifest)
     {
         setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
-        m_data.clear();
-        auto action =
-            Net::Download::makeByteArray(QUrl(m_release.url), &m_data);
+        auto action = Net::Download::makeByteArray(QUrl(m_release.url));
         if (!m_release.sha1.isEmpty())
         {
             action->addValidator(new Net::ChecksumValidator(
@@ -1172,6 +1160,11 @@ Result<> InstallTask::extractArchive(
 
 void InstallTask::extract()
 {
+    m_job.reset();
+    if (m_aborted)
+    {
+        return;
+    }
     const QString prefix = tr("Extracting Java %1").arg(m_release.version);
     setStatus(prefix);
     setProgressFormat(QString());
@@ -1202,8 +1195,13 @@ void InstallTask::extractFinished()
 
 void InstallTask::downloadMojangFiles()
 {
-    const auto doc_res =
-        Json::requireDocument(m_data, u"Mojang Java manifest"_s);
+    auto manifest_job = std::move(m_job);
+    if (m_aborted)
+    {
+        return;
+    }
+    const auto doc_res = Json::requireDocument(manifest_job->response(),
+                                               u"Mojang Java manifest"_s);
     if (!doc_res)
     {
         emitFailed(doc_res.error());
@@ -1309,12 +1307,7 @@ void InstallTask::downloadMojangFiles()
     job->setStatusSubject(
         tr("Downloading Mojang Java %1").arg(m_release.version), tr("file"),
         tr("files"));
-    runJob(std::move(job), &InstallTask::finishMojangFiles);
-}
-
-void InstallTask::finishMojangFiles()
-{
-    install();
+    runJob(std::move(job), &InstallTask::install);
 }
 
 Result<InstalledRuntime> InstallTask::installRuntimeFiles(
@@ -1410,6 +1403,11 @@ Result<InstalledRuntime> InstallTask::installRuntimeFiles(
 
 void InstallTask::install()
 {
+    m_job.reset();
+    if (m_aborted)
+    {
+        return;
+    }
     setStatus(tr("Installing Java %1").arg(m_release.version));
     setProgressFormat(QString());
     setProgress(0, 0);

@@ -193,8 +193,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
             u"Modrinth::PackInformation(%1)"_s.arg(current.name),
             APPLICATION->network()));
         m_info_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(u"%1/project/%2"_s.arg(m_api.apiRoot(), current.id)),
-            &m_info_response));
+            QUrl(u"%1/project/%2"_s.arg(m_api.apiRoot(), current.id))));
 
         connect(m_info_job.get(), &NetJob::succeeded, this,
                 &ModrinthPage::onInfoLoaded);
@@ -215,8 +214,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
                        APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
             QUrl(u"%1/project/%2/version"_s
-                     .arg(m_api.apiRoot(), current.id)),
-            &m_versions_response));
+                     .arg(m_api.apiRoot(), current.id))));
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
                 &ModrinthPage::onVersionsLoaded);
@@ -245,22 +243,25 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
 
 void ModrinthPage::onInfoLoaded()
 {
+    auto job = std::move(m_info_job);
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     QJsonParseError parse_error;
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_info_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_info_response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
     const auto object_res = Json::requireObject(doc);
     if (!object_res)
     {
-        qCDebug(lcModPlatform) << m_info_response;
+        qCDebug(lcModPlatform) << response;
         qCWarning(lcModPlatform)
             << "Error while reading modrinth modpack version: "
             << object_res.error();
@@ -271,7 +272,7 @@ void ModrinthPage::onInfoLoaded()
             Modrinth::loadIndexedInfo(current, object_res.value(), &m_api);
         if (!info_res)
         {
-            qCDebug(lcModPlatform) << m_info_response;
+            qCDebug(lcModPlatform) << response;
             qCWarning(lcModPlatform)
                 << "Error while reading modrinth modpack version: "
                 << info_res.error();
@@ -301,22 +302,25 @@ void ModrinthPage::onInfoLoaded()
 
 void ModrinthPage::onVersionsLoaded()
 {
+    auto job = std::move(m_versions_job);
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     QJsonParseError parse_error;
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_versions_response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
     const auto versions_res = Modrinth::loadIndexedVersions(current, doc);
     if (!versions_res)
     {
-        qCDebug(lcModPlatform) << m_versions_response;
+        qCDebug(lcModPlatform) << response;
         qCWarning(lcModPlatform)
             << "Error while reading modrinth modpack version: "
             << versions_res.error();

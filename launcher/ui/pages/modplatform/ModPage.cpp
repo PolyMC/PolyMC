@@ -170,9 +170,7 @@ void ModPage::loadCategories()
         return;
     }
 
-    m_categories_response.clear();
-    m_categories_job =
-        api->getCategories(m_resourceType, &m_categories_response);
+    m_categories_job = api->getCategories(m_resourceType);
     if (!m_categories_job)
     {
         return;
@@ -187,11 +185,11 @@ void ModPage::loadCategories()
 
 void ModPage::onCategoriesLoaded()
 {
-    m_categories_job.reset();
-    if (api)
+    auto job = std::move(m_categories_job);
+    if (api && job)
     {
         auto categories_res =
-            api->parseCategories(m_categories_response, m_resourceType);
+            api->parseCategories(job->response(), m_resourceType);
         if (categories_res)
         {
             m_categories_loaded = true;
@@ -205,7 +203,6 @@ void ModPage::onCategoriesLoaded()
             m_categories.clear();
         }
     }
-    m_categories_response.clear();
     if (m_active_filter_dialog != nullptr)
     {
         m_active_filter_dialog->setCategories(m_categories);
@@ -218,7 +215,6 @@ void ModPage::onCategoriesFailed(QString reason)
     qCWarning(lcModPlatform)
         << "Failed to fetch" << debugName() << "categories:" << reason;
     m_categories_job.reset();
-    m_categories_response.clear();
     if (m_active_filter_dialog != nullptr)
     {
         m_active_filter_dialog->setCategories({});

@@ -36,7 +36,6 @@
 #pragma once
 
 #include <QWidget>
-#include <QByteArray>
 #include <QIcon>
 #include <QModelIndex>
 #include <QPersistentModelIndex>
@@ -107,6 +106,5 @@ private:
     int selectedVersionFileId = -1;
 
     NetJob::Ptr m_versions_job;
-    QByteArray m_versions_response;
     QPersistentModelIndex m_versions_index;
 };

@@ -118,8 +118,6 @@ ListModel::~ListModel()
         m_job_ptr->abort();
     }
     m_job_ptr.reset();
-    m_pack_responses.clear();
-    m_pack_buffers.clear();
     m_pendingLogos.clear();
     m_pendingLogoTasks.clear();
     for (auto& [id, logo] : m_logoMap)
@@ -217,12 +215,10 @@ void ListModel::request()
     endResetModel();
 
     m_job_ptr.reset();
-    m_pack_responses.clear();
-    m_pack_buffers.clear();
 
     auto* net_job = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
     const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
     m_job_ptr.reset(net_job);
     m_job_ptr->start();
 
@@ -233,7 +229,8 @@ void ListModel::request()
 
 void ListModel::requestFinished()
 {
-    m_job_ptr.reset();
+    auto job = std::move(m_job_ptr);
+    const QByteArray response = job ? job->takeResponse() : QByteArray();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
@@ -252,22 +249,15 @@ void ListModel::requestFinished()
         return;
     }
 
-    m_pack_responses.clear();
-    m_pack_buffers.clear();
     auto* net_job = new NetJob(u"Ftb::Packs"_s, APPLICATION->network());
     for (const auto pack : packs)
     {
         const QString pack_url =
             QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
                 .arg(pack.toInteger());
-        QByteArray& pack_response = m_pack_buffers.emplace_back();
-        auto download =
-            Net::Download::makeByteArray(QUrl(pack_url), &pack_response);
-        m_pack_responses.insert(download.get(), &pack_response);
+        auto download = Net::Download::makeByteArray(QUrl(pack_url));
         QObject::connect(download.get(), &Net::Download::succeeded, this,
                          &ListModel::onPackRequestFinished);
-        QObject::connect(download.get(), &QObject::destroyed, this,
-                         &ListModel::onPackDownloadDestroyed);
         net_job->addNetAction(std::move(download));
     }
     m_job_ptr.reset(net_job);
@@ -280,32 +270,21 @@ void ListModel::requestFinished()
 void ListModel::onPacksJobFinished()
 {
     m_job_ptr.reset();
-    m_pack_responses.clear();
-    m_pack_buffers.clear();
 }
 
 void ListModel::requestFailed(QString /*reason*/)
 {
     m_job_ptr.reset();
-    m_pack_responses.clear();
-    m_pack_buffers.clear();
 }
 
 void ListModel::onPackRequestFinished()
 {
-    auto it = m_pack_responses.find(sender());
-    if (it == m_pack_responses.end())
+    auto* download = qobject_cast<NetAction*>(sender());
+    if (!download)
     {
         return;
     }
-    QByteArray* body = it.value();
-    m_pack_responses.erase(it);
-    packRequestFinished(std::move(*body));
-}
-
-void ListModel::onPackDownloadDestroyed(QObject* object)
-{
-    m_pack_responses.remove(object);
+    packRequestFinished(download->takeResponse());
 }
 
 void ListModel::packRequestFinished(QByteArray data)

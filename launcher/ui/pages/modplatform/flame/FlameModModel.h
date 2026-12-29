@@ -2,7 +2,6 @@
 
 #include "FlameModPage.h"
 
-#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -25,8 +24,8 @@ public:
     ~ListModel() override = default;
 
 private:
-    NetJob::Ptr createInfoJob(const ModPlatform::IndexedPack& current,
-                              QByteArray* response) const override;
+    NetJob::Ptr createInfoJob(
+        const ModPlatform::IndexedPack& current) const override;
     [[nodiscard]] Result<> loadIndexedPack(ModPlatform::IndexedPack& m,
                                            QJsonObject& obj) noexcept override;
     [[nodiscard]] Result<> loadExtraPackInfo(

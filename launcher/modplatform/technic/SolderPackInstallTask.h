@@ -41,7 +41,6 @@
 #include <net/NetJob.h>
 #include "tasks/TransferProgress.h"
 
-#include <QByteArray>
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QNetworkAccessManager>
@@ -90,7 +89,6 @@ private:
     QString m_pack;
     QString m_version;
     QString m_minecraftVersion;
-    QByteArray m_response;
     QTemporaryDir m_outputDir;
     int m_modCount = 0;
     QFuture<Result<>> m_extractFuture;

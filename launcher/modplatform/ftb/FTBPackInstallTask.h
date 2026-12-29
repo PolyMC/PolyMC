@@ -105,9 +105,7 @@ private:
 
     QList<int> m_file_id_map;
 
-    QByteArray m_response;
     QByteArray m_version_json;
-    QByteArray m_old_version_response;
 
     Modpack m_pack;
     QString m_version_name;

@@ -105,7 +105,7 @@ void ListModel::request()
     auto* net_job = new NetJob(u"Atl::Request"_s, APPLICATION->network());
     const QString url =
         BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
     jobPtr.reset(net_job);
     jobPtr->start();
 
@@ -116,7 +116,9 @@ void ListModel::request()
 
 void ListModel::requestFinished()
 {
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error;
     const QJsonDocument document =

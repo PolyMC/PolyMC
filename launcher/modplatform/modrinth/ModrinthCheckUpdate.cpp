@@ -36,7 +36,6 @@ void ModrinthCheckUpdate::clearState()
     m_hashers.clear();
     m_mappings.clear();
     m_pending_sources.clear();
-    m_response.clear();
     m_errors.clear();
     m_had_hashing = false;
     m_total_sources = 0;
@@ -253,10 +252,9 @@ void ModrinthCheckUpdate::checkNextSource()
     }
 
     const auto& batch = m_pending_sources.first();
-    m_response.clear();
     auto job = ModrinthAPI(batch.source)
                    .latestVersions(batch.mappings.keys(), m_hash_format,
-                                   m_game_versions, m_loaders, &m_response);
+                                   m_game_versions, m_loaders);
 
     setStatus(
         tr("Waiting for API response from %1").arg(batch.source.displayName()));
@@ -273,8 +271,6 @@ void ModrinthCheckUpdate::checkNextSource()
 void ModrinthCheckUpdate::onSourceJobFinished()
 {
     auto job = std::move(m_current_task);
-    const QByteArray response = std::move(m_response);
-    m_response.clear();
     if (!isRunning() || m_pending_sources.isEmpty())
     {
         return;
@@ -292,6 +288,8 @@ void ModrinthCheckUpdate::onSourceJobFinished()
     }
     else if (job && job->wasSuccessful())
     {
+        const QByteArray response =
+            static_cast<NetJob*>(job.get())->takeResponse();
         if (const auto res = parseLatestVersions(response, batch.mappings,
                                                  m_hash_format, batch.source);
             !res)

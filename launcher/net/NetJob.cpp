@@ -41,17 +41,18 @@
 
 using namespace Qt::StringLiterals;
 
-bool NetJob::addNetAction(NetAction::Ptr action)
+NetAction* NetJob::addNetAction(NetAction::Ptr action)
 {
     if (!action)
     {
-        return false;
+        return nullptr;
     }
     action->setNetwork(m_network);
-    Task* const raw_task = action.release();
-    raw_task->setParent(this);
-    m_queue.append(raw_task);
-    return true;
+    NetAction* const raw_action = action.release();
+    raw_action->setParent(this);
+    m_actions.append(raw_action);
+    m_queue.append(raw_action);
+    return raw_action;
 }
 
 void NetJob::addRunningAction(NetAction::Ptr action)
@@ -61,7 +62,20 @@ void NetJob::addRunningAction(NetAction::Ptr action)
         return;
     }
     action->setNetwork(m_network);
+    m_actions.append(action.get());
     addRunningTask(std::move(action));
+}
+
+const QByteArray& NetJob::response() const noexcept
+{
+    static const QByteArray empty;
+    return m_actions.isEmpty() ? empty : m_actions.constFirst()->response();
+}
+
+QByteArray NetJob::takeResponse() noexcept
+{
+    return m_actions.isEmpty() ? QByteArray()
+                               : m_actions.constFirst()->takeResponse();
 }
 
 void NetJob::executeTask()

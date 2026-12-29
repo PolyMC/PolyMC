@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QByteArray>
 #include <QIcon>
 #include <QList>
 #include <QModelIndex>
@@ -146,7 +145,6 @@ protected:
     std::unique_ptr<ModAPI> api;
 
     NetJob::Ptr m_categories_job;
-    QByteArray m_categories_response;
     bool m_categories_loaded = false;
 
     ModAPI::ResourceType m_resourceType;

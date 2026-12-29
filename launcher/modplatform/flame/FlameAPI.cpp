@@ -104,8 +104,7 @@ Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
 
 }  // namespace
 
-NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints,
-                                        QByteArray* response) const
+NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints) const
 {
     auto* net_job =
         new NetJob(u"Flame::MatchFingerprints"_s, APPLICATION->network());
@@ -123,8 +122,7 @@ NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints,
     const auto body_raw = body.toJson();
 
     net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(u"https://api.curseforge.com/v1/fingerprints"_s), response,
-        body_raw));
+        QUrl(u"https://api.curseforge.com/v1/fingerprints"_s), body_raw));
 
     return NetJob::Ptr(net_job);
 }
@@ -156,15 +154,13 @@ Result<QString> FlameAPI::parseModFileChangelog(const QByteArray& response)
     return Json::ensureString(obj_res.value(), "data");
 }
 
-NetJob::Ptr FlameAPI::getModDescription(const QString& addon,
-                                        QByteArray* response) const
+NetJob::Ptr FlameAPI::getModDescription(const QString& addon) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDescription"_s,
                                                 APPLICATION->network());
     net_job->addNetAction(Net::Download::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods/%1/description"_s
-                 .arg(addon)),
-        response));
+                 .arg(addon))));
     return net_job;
 }
 
@@ -206,8 +202,7 @@ Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
     return std::move(version_res).value();
 }
 
-NetJob::Ptr FlameAPI::getProjects(QStringList addons,
-                                  QByteArray* response) const
+NetJob::Ptr FlameAPI::getProjects(QStringList addons) const
 {
     auto* net_job =
         new NetJob(u"Flame::GetProjects"_s, APPLICATION->network());
@@ -234,7 +229,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons,
     const auto body_raw = body.toJson();
 
     net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(u"https://api.curseforge.com/v1/mods"_s), response, body_raw));
+        QUrl(u"https://api.curseforge.com/v1/mods"_s), body_raw));
 
     auto* logger = new RequestBodyLogger(body_raw, net_job);
     QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
@@ -242,8 +237,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons,
     return NetJob::Ptr(net_job);
 }
 
-NetJob::Ptr FlameAPI::searchModpacks(const QString& query,
-                                     QByteArray* response) const
+NetJob::Ptr FlameAPI::searchModpacks(const QString& query) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::SearchModpacks"_s,
                                                 APPLICATION->network());
@@ -252,7 +246,7 @@ NetJob::Ptr FlameAPI::searchModpacks(const QString& query,
         "gameId=432&classId=4471&index=0&pageSize=15&"
         "searchFilter=%1&sortField=2&sortOrder=desc"_s.arg(
             QString::fromUtf8(QUrl::toPercentEncoding(query)));
-    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
     return net_job;
 }
 
@@ -406,15 +400,13 @@ QString FlameAPI::getVersionsURL(VersionSearchArgs& args) const
            params.join(u'&');
 }
 
-NetJob::Ptr FlameAPI::getCategories(ResourceType type,
-                                    QByteArray* response) const
+NetJob::Ptr FlameAPI::getCategories(ResourceType type) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::GetCategories"_s,
                                                 APPLICATION->network());
     net_job->addNetAction(Net::Download::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/categories?gameId=432&classId=%1"_s
-                 .arg(getClassId(type))),
-        response));
+                 .arg(getClassId(type)))));
     return net_job;
 }
 

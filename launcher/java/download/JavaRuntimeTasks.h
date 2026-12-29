@@ -93,7 +93,6 @@ protected:
     Provider m_provider;
     NetJob::Ptr m_job;
     QPointer<Task> m_metaTask;
-    QByteArray m_data;
 
 private Q_SLOTS:
     void jobSucceeded();
@@ -183,7 +182,6 @@ protected:
     void executeTask() override;
 
 private Q_SLOTS:
-    void jobSucceeded();
     void jobFailed(QString reason);
     void releaseListFinished();
     void extractFinished();
@@ -208,7 +206,6 @@ private:
     void downloadArchive();
     void extract();
     void downloadMojangFiles();
-    void finishMojangFiles();
     void install();
 
     /** Runs a download job and calls next once it succeeds. */
@@ -222,8 +219,6 @@ private:
 
     Release m_release;
     NetJob::Ptr m_job;
-    void (InstallTask::*m_afterJob)() = nullptr;
-    QByteArray m_data;
     std::shared_ptr<QTemporaryDir> m_tempDir;
     QList<Link> m_links;
     QStringList m_executables;

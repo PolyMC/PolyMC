@@ -17,11 +17,11 @@ Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
     return FlameMod::loadIndexedPack(m, obj);
 }
 
-NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
-                                     QByteArray* response) const
+NetJob::Ptr ListModel::createInfoJob(
+    const ModPlatform::IndexedPack& current) const
 {
     auto* api = static_cast<const FlameAPI*>(m_parent->apiProvider());
-    return api->getModDescription(current.addonId.toString(), response);
+    return api->getModDescription(current.addonId.toString());
 }
 
 // We already deal with the URLs when initializing the pack, due to the API

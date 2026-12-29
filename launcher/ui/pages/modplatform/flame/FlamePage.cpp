@@ -198,8 +198,7 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
                        APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
             QUrl(u"https://api.curseforge.com/v1/mods/%1/files"_s.arg(
-                current.addonId)),
-            &m_versions_response));
+                current.addonId))));
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
                 &FlamePage::onVersionsLoaded);
@@ -250,16 +249,19 @@ void FlamePage::updateAmbientAccent()
 
 void FlamePage::onVersionsLoaded()
 {
+    auto job = std::move(m_versions_job);
+    const QByteArray response = job->takeResponse();
+    job.reset();
+
     QJsonParseError parse_error;
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(m_versions_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from "
                "CurseForge at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_versions_response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
     auto versions_array = Json::ensureArray(doc.object(), "data");
@@ -267,7 +269,7 @@ void FlamePage::onVersionsLoaded()
         Flame::loadIndexedPackVersions(current, versions_array);
     if (!versions_res)
     {
-        qCDebug(lcModPlatform) << m_versions_response;
+        qCDebug(lcModPlatform) << response;
         qCWarning(lcModPlatform)
             << "Error while reading flame modpack version: "
             << versions_res.error();

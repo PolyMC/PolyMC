@@ -187,8 +187,7 @@ void ListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  QString::number(currentSort + 1));
 
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), &response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
     jobPtr.reset(net_job);
     jobPtr->start();
     QObject::connect(net_job, &NetJob::succeeded, this,
@@ -234,7 +233,9 @@ void ListModel::searchWithTerm(const QString& term, int sort)
 
 void ListModel::searchRequestFinished()
 {
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error;
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);

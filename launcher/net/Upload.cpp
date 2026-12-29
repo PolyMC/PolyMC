@@ -71,11 +71,10 @@ QNetworkReply* Upload::sendRequest(QNetworkAccessManager& network,
     return network.post(request, m_post_data);
 }
 
-Upload::Ptr Upload::makeByteArray(QUrl url, QByteArray* output,
-                                  QByteArray postdata)
+Upload::Ptr Upload::makeByteArray(QUrl url, QByteArray postdata)
 {
     auto* up = new Upload(std::move(url), std::move(postdata));
-    up->setSink(std::make_unique<ByteArraySink>(output));
+    up->setSink(std::make_unique<ByteArraySink>());
     return Upload::Ptr(up);
 }
 

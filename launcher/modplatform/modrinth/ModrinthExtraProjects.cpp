@@ -54,9 +54,6 @@ void ModrinthExtraProjects::stop()
     stopExtraProjectsJob(m_project_job, this);
     stopExtraProjectsJob(m_user_job, this);
     stopExtraProjectsJob(m_projects_job, this);
-    m_project_response.clear();
-    m_user_response.clear();
-    m_projects_response.clear();
 }
 
 QString ModrinthExtraProjects::statusLabel(const QJsonObject& project)
@@ -93,7 +90,7 @@ void ModrinthExtraProjects::search(const ModrinthAPI& api, const QString& term,
     auto reference = m_api.projectReference(m_term);
     if (!reference.isEmpty())
     {
-        m_project_job = m_api.getProject(reference, &m_project_response);
+        m_project_job = m_api.getProject(reference);
         connect(m_project_job.get(), &NetJob::finished, this,
                 &ModrinthExtraProjects::onProjectLoaded);
         m_project_job->start();
@@ -102,7 +99,7 @@ void ModrinthExtraProjects::search(const ModrinthAPI& api, const QString& term,
     // Without a token there are no projects of the user to find
     if (!Modrinth::tokenFor(QUrl(m_api.apiRoot() + u"/user"_s)).isEmpty())
     {
-        m_user_job = m_api.getCurrentUser(&m_user_response);
+        m_user_job = m_api.getCurrentUser();
         connect(m_user_job.get(), &NetJob::finished, this,
                 &ModrinthExtraProjects::onUserLoaded);
         m_user_job->start();
@@ -158,8 +155,6 @@ bool ModrinthExtraProjects::matchesTerm(const QJsonObject& project) const
 void ModrinthExtraProjects::onProjectLoaded()
 {
     auto job = std::move(m_project_job);
-    auto response = std::move(m_project_response);
-    m_project_response.clear();
     if (!job || !job->wasSuccessful())
     {
         return;
@@ -168,7 +163,7 @@ void ModrinthExtraProjects::onProjectLoaded()
     // Asked for by name, so only its type has to match: its versions are
     // filtered when picking one. Labrinth only knows the type once a version
     // is processed, until then it's "project".
-    auto project = QJsonDocument::fromJson(response).object();
+    auto project = QJsonDocument::fromJson(job->response()).object();
     auto type = project.value("project_type"_L1).toString();
     if (project.isEmpty() ||
         (!m_filter.project_type.isEmpty() && type != m_filter.project_type &&
@@ -182,21 +177,19 @@ void ModrinthExtraProjects::onProjectLoaded()
 void ModrinthExtraProjects::onUserLoaded()
 {
     auto job = std::move(m_user_job);
-    auto response = std::move(m_user_response);
-    m_user_response.clear();
     if (!job || !job->wasSuccessful())
     {
         return;
     }
 
-    auto user = QJsonDocument::fromJson(response).object();
+    auto user = QJsonDocument::fromJson(job->response()).object();
     auto id = user.value("id"_L1).toString();
     if (id.isEmpty())
     {
         return;
     }
 
-    m_projects_job = m_api.getUserProjects(id, &m_projects_response);
+    m_projects_job = m_api.getUserProjects(id);
     connect(m_projects_job.get(), &NetJob::finished, this,
             &ModrinthExtraProjects::onUserProjectsLoaded);
     m_projects_job->start();
@@ -205,15 +198,13 @@ void ModrinthExtraProjects::onUserLoaded()
 void ModrinthExtraProjects::onUserProjectsLoaded()
 {
     auto job = std::move(m_projects_job);
-    auto response = std::move(m_projects_response);
-    m_projects_response.clear();
     if (!job || !job->wasSuccessful())
     {
         return;
     }
 
     QList<QJsonObject> found;
-    const auto projects = QJsonDocument::fromJson(response).array();
+    const auto projects = QJsonDocument::fromJson(job->response()).array();
     for (const auto& value : projects)
     {
         auto project = value.toObject();

@@ -125,8 +125,7 @@ void Technic::SolderPackInstallTask::executeTask()
     m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
     const QString source_url = u"%1/modpack/%2/%3"_s.arg(
         m_solderUrl.toString(), m_pack, m_version);
-    m_filesNetJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(source_url), &m_response));
+    m_filesNetJob->addNetAction(Net::Download::makeByteArray(QUrl(source_url)));
 
     auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
@@ -147,16 +146,19 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     m_abortable = false;
     setStatus(tr("Downloading mods"));
 
+    auto files_job = std::move(m_filesNetJob);
+    const QByteArray response = files_job->takeResponse();
+    files_job.reset();
+
     QJsonParseError parse_error{};
     const QJsonDocument document =
-        QJsonDocument::fromJson(m_response, &parse_error);
+        QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from Solder at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_response;
-        m_filesNetJob.reset();
+        qCWarning(lcModPlatform) << response;
         emitFailed(parse_error.errorString());
         return;
     }
@@ -168,7 +170,6 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     {
         emitFailed(tr("Could not understand pack manifest:\n%1")
                        .arg(build_res.error()));
-        m_filesNetJob.reset();
         return;
     }
 
@@ -179,7 +180,6 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
 
     if (!m_outputDir.isValid())
     {
-        m_filesNetJob.reset();
         emitFailed(
             tr("Failed to create temporary directory for modpack "
                "downloads."));

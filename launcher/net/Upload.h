@@ -52,8 +52,7 @@ class Upload : public NetAction
     Q_DISABLE_COPY_MOVE(Upload)
 
 public:
-    static Upload::Ptr makeByteArray(QUrl url, QByteArray* output,
-                                     QByteArray postdata);
+    static Upload::Ptr makeByteArray(QUrl url, QByteArray postdata);
 
 protected:
     Upload(QUrl url, QByteArray postdata);

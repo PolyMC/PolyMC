@@ -37,39 +37,40 @@
 
 #include <QByteArray>
 
+#include <utility>
+
 #include "Sink.h"
 
 namespace Net
 {
 
 /*
- * Sink object for downloads that writes into an external QByteArray.
+ * Sink object for downloads that owns its target QByteArray.
  */
 class ByteArraySink : public Sink
 {
 public:
-    explicit ByteArraySink(QByteArray* output) : m_output(output) {};
-
-    virtual ~ByteArraySink() = default;
+    ByteArraySink() = default;
+    ~ByteArraySink() override = default;
 
 public:
     Result<InitStatus> init(QNetworkRequest& /*request*/) override
     {
-        m_output->clear();
+        m_output.clear();
         initAllValidators();
         return InitStatus::Running;
     }
 
     Result<> write(const QByteArray& data) override
     {
-        m_output->append(data);
+        m_output.append(data);
         writeAllValidators(data);
         return {};
     }
 
     void abort() override
     {
-        m_output->clear();
+        m_output.clear();
         failAllValidators();
     }
 
@@ -83,7 +84,17 @@ public:
         return false;
     }
 
+    const QByteArray* outputData() const noexcept override
+    {
+        return &m_output;
+    }
+
+    QByteArray takeOutputData() noexcept override
+    {
+        return std::move(m_output);
+    }
+
 private:
-    QByteArray* m_output;
+    QByteArray m_output;
 };
 }  // namespace Net

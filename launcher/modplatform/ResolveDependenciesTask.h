@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <QByteArray>
 #include <QList>
 #include <QPointer>
 #include <QSet>
@@ -108,7 +107,7 @@ private:
     void finishCurrent(const QString& error);
     void startJob(NetJob::Ptr job,
                   void (ResolveDependenciesTask::*callback)());
-    bool takeSucceededJob(const QString& error);
+    NetJob::Ptr takeSucceededJob(const QString& error);
     QString activePlatform() const;
     bool isCompatible(const ModPlatform::IndexedVersion& version) const;
     void addUnresolved(const Pending& pending, const QString& reason);
@@ -134,7 +133,6 @@ private:
     Target m_active_target;
     ModPlatform::IndexedPack m_active_pack;
     ModPlatform::IndexedVersion m_active_version;
-    QByteArray m_response;
     NetJob::Ptr m_current_job;
     int m_processed_count = 0;
 };

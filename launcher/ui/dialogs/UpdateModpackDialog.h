@@ -100,10 +100,10 @@ private:
     void startFetch();
     void startFlameAutoMatch();
 
-    void parseModrinthVersions();
-    void parseFlameVersions();
-    void parseFtbVersions();
-    void parseAtlVersions();
+    void parseModrinthVersions(const QByteArray& response);
+    void parseFlameVersions(const QByteArray& response);
+    void parseFtbVersions(const QByteArray& response);
+    void parseAtlVersions(const QByteArray& response);
     void showGtnhVersion(int index);
 
     void populateVersions();
@@ -131,12 +131,9 @@ private:
     QPointer<Task> m_meta_task;
 
     NetJob::Ptr m_versions_job;
-    QByteArray m_versions_response;
 
     NetJob::Ptr m_changelog_job;
-    QByteArray m_changelog_response;
     int64_t m_changelog_id = 0;
 
     NetJob::Ptr m_flame_search_job;
-    QByteArray m_flame_search_response;
 };

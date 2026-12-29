@@ -48,7 +48,6 @@
 #include "tasks/Task.h"
 #include "tasks/TransferProgress.h"
 
-#include <QByteArray>
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QList>
@@ -168,7 +167,6 @@ private:
     bool abortable = false;
 
     NetJob::Ptr jobPtr;
-    QByteArray response;
     QList<QPointer<Task>> m_meta_tasks;
     int m_meta_tasks_total = 0;
     QList<QPair<QString, QString>> m_meta_versions_to_load;

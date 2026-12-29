@@ -201,8 +201,7 @@ void TechnicPage::suggestCurrent()
     net_job->addNetAction(Net::Download::makeByteArray(
         QUrl(u"%1modpack/%2?build=%3"_s
                  .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
-                      BuildConfig.TECHNIC_API_BUILD)),
-        &response));
+                      BuildConfig.TECHNIC_API_BUILD))));
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &TechnicPage::onPackMetaReceived);
 
@@ -217,7 +216,9 @@ void TechnicPage::suggestCurrent()
 
 void TechnicPage::onPackMetaReceived()
 {
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
@@ -335,8 +336,7 @@ void TechnicPage::metadataLoaded()
                            APPLICATION->network());
             const QString url =
                 u"%1/modpack/%2"_s.arg(current.url, current.slug);
-            net_job->addNetAction(
-                Net::Download::makeByteArray(QUrl(url), &response));
+            net_job->addNetAction(Net::Download::makeByteArray(QUrl(url)));
 
             // Use finished, so a failed request also ends up using the fallback
             // version list
@@ -387,9 +387,16 @@ void TechnicPage::selectVersion()
 
 void TechnicPage::onSolderLoaded()
 {
-    jobPtr.reset();
-
+    auto job = std::move(jobPtr);
     current.versions.clear();
+    if (!job || !job->wasSuccessful())
+    {
+        useFallbackVersions();
+        return;
+    }
+
+    const QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);

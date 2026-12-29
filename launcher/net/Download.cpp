@@ -60,11 +60,10 @@ Download::Ptr Download::makeCached(QUrl url, MetaEntryPtr entry,
     return dl;
 }
 
-Download::Ptr Download::makeByteArray(QUrl url, QByteArray* output,
-                                      Options options)
+Download::Ptr Download::makeByteArray(QUrl url, Options options)
 {
     Download::Ptr dl(new Download(std::move(url), options));
-    dl->setSink(std::make_unique<ByteArraySink>(output));
+    dl->setSink(std::make_unique<ByteArraySink>());
     return dl;
 }
 

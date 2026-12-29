@@ -17,7 +17,6 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QByteArray>
 #include <QList>
 #include <QString>
 #include <QVariant>
@@ -59,7 +58,6 @@ private:
     LogoCache* m_logos;
 
     NetJob::Ptr jobPtr;
-    QByteArray response;
 };
 
 }  // namespace Atl

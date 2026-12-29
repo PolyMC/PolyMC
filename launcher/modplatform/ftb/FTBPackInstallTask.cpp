@@ -219,8 +219,7 @@ void PackInstallTask::executeTask()
         QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(version.id);
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(search_url), &m_response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(search_url)));
 
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &PackInstallTask::onManifestDownloadSucceeded);
@@ -239,17 +238,19 @@ void PackInstallTask::executeTask()
 
 void PackInstallTask::onManifestDownloadSucceeded()
 {
-    m_net_job.reset();
+    auto job = std::move(m_net_job);
+    QByteArray response = job->takeResponse();
+    job.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument document =
-        QJsonDocument::fromJson(m_response, &parse_error);
+        QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from FTB at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << m_response;
+        qCWarning(lcModPlatform) << response;
         emitFailed(parse_error.errorString());
         return;
     }
@@ -272,7 +273,7 @@ void PackInstallTask::onManifestDownloadSucceeded()
     }
 
     m_version = version;
-    m_version_json = m_response;
+    m_version_json = std::move(response);
 
     if (m_target_instance)
     {
@@ -317,15 +318,13 @@ void PackInstallTask::prepareUpdateDiff()
     setProgressFormat(QString());
     setProgress(0, 0);
 
-    m_old_version_response.clear();
     auto* net_job =
         new NetJob(u"FTB::PreviousVersionFetch"_s, APPLICATION->network());
     const QString old_url =
         QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(old_version_id);
-    net_job->addNetAction(
-        Net::Download::makeByteArray(QUrl(old_url), &m_old_version_response));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(old_url)));
     QObject::connect(net_job, &NetJob::finished, this,
                      &PackInstallTask::onOldManifestDownloadFinished);
     QObject::connect(net_job, &NetJob::progress, this,
@@ -350,10 +349,9 @@ void PackInstallTask::onOldManifestDownloadFinished()
         return;
     }
 
-    if (job && job->wasSuccessful() && !m_old_version_response.isEmpty())
+    if (job && job->wasSuccessful() && !job->response().isEmpty())
     {
-        const QJsonDocument old_doc =
-            QJsonDocument::fromJson(m_old_version_response);
+        const QJsonDocument old_doc = QJsonDocument::fromJson(job->response());
         if (old_doc.isObject())
         {
             FTB::Version old_version;
@@ -363,7 +361,6 @@ void PackInstallTask::onOldManifestDownloadFinished()
             }
         }
     }
-    m_old_version_response.clear();
     resolveMods();
 }
 

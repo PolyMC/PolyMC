@@ -78,15 +78,13 @@ void PackFetchTask::fetch()
                                 u"static/modpacks.xml"_s);
     qCDebug(lcModPlatform) << "Downloading public version info from"
              << public_packs_url.toString();
-    jobPtr->addNetAction(Net::Download::makeByteArray(
-        public_packs_url, &publicModpacksXmlFileData));
+    jobPtr->addNetAction(Net::Download::makeByteArray(public_packs_url));
 
     const QUrl third_party_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
                                u"static/thirdparty.xml"_s);
     qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
              << third_party_url.toString();
-    jobPtr->addNetAction(Net::Download::makeByteArray(
-        third_party_url, &thirdPartyModpacksXmlFileData));
+    jobPtr->addNetAction(Net::Download::makeByteArray(third_party_url));
 
     QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
                      &PackFetchTask::fileDownloadFinished);
@@ -107,15 +105,11 @@ void PackFetchTask::fetchPrivate(const QStringList& codes)
     {
         auto job = makeUniqueQObjectPtr<NetJob>(
             u"LegacyFTB::PrivatePackFetch"_s, m_network);
+        job->addNetAction(Net::Download::makeByteArray(
+            QUrl(private_pack_base_url.arg(pack_code))));
         auto* job_ptr = job.get();
-        const auto slot_it =
-            m_private_jobs
-                .emplace(job_ptr,
-                         PrivatePackJob{{}, std::move(job), pack_code})
-                .first;
-        slot_it->second.m_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(private_pack_base_url.arg(pack_code)),
-            &slot_it->second.m_data));
+        m_private_jobs.emplace(job_ptr,
+                               PrivatePackJob{std::move(job), pack_code});
         QObject::connect(job_ptr, &NetJob::finished, this,
                          &PackFetchTask::onPrivatePackFinished);
 
@@ -135,7 +129,7 @@ void PackFetchTask::onPrivatePackFinished()
 
     if (entry.m_job->wasSuccessful())
     {
-        auto packs_res = parsePacks(entry.m_data, PackType::Private);
+        auto packs_res = parsePacks(entry.m_job->response(), PackType::Private);
         if (!packs_res)
         {
             Q_EMIT privateFileDownloadFailed(packs_res.error(), entry.m_code);
@@ -160,29 +154,27 @@ void PackFetchTask::onPrivatePackFinished()
 
 void PackFetchTask::fileDownloadFinished()
 {
-    jobPtr.reset();
+    auto job = std::move(jobPtr);
+    const auto& actions = job->actions();
 
     QStringList failed_lists;
 
-    if (auto res = parsePacks(publicModpacksXmlFileData, PackType::Public); res)
+    if (auto res = parsePacks(actions.at(0)->response(), PackType::Public); res)
     {
         publicPacks = std::move(res).value();
     }
     else
     {
-        publicModpacksXmlFileData.clear();
         failed_lists.append(tr("Public Packs: %1").arg(res.error()));
     }
 
-    if (auto res =
-            parsePacks(thirdPartyModpacksXmlFileData, PackType::ThirdParty);
+    if (auto res = parsePacks(actions.at(1)->response(), PackType::ThirdParty);
         res)
     {
         thirdPartyPacks = std::move(res).value();
     }
     else
     {
-        thirdPartyModpacksXmlFileData.clear();
         failed_lists.append(tr("Third Party Packs: %1").arg(res.error()));
     }
 

@@ -72,12 +72,11 @@ public:
         bool open_source = false;
     };
 
-    virtual NetJob::Ptr searchMods(SearchArgs&& args, QByteArray* response,
+    virtual NetJob::Ptr searchMods(SearchArgs&& args,
                                    const QString& caller) const = 0;
 
-    virtual NetJob::Ptr getProject(QString id, QByteArray* response) const = 0;
-    virtual NetJob::Ptr getProjects(QStringList ids,
-                                    QByteArray* response) const = 0;
+    virtual NetJob::Ptr getProject(QString id) const = 0;
+    virtual NetJob::Ptr getProjects(QStringList ids) const = 0;
 
     virtual bool supportsExtendedFilters() const noexcept
     {
@@ -85,8 +84,7 @@ public:
     }
     virtual bool supportsModLoader(ModLoaderType type) const noexcept = 0;
 
-    virtual NetJob::Ptr getCategories(ResourceType type,
-                                      QByteArray* response) const = 0;
+    virtual NetJob::Ptr getCategories(ResourceType type) const = 0;
     [[nodiscard]] virtual Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const = 0;
 
@@ -98,8 +96,7 @@ public:
         ResourceType type = Mod;
     };
 
-    virtual NetJob::Ptr getVersions(VersionSearchArgs&& args,
-                                    QByteArray* response) const = 0;
+    virtual NetJob::Ptr getVersions(VersionSearchArgs&& args) const = 0;
 
     static constexpr std::array<ModLoaderType, 10> allModLoaders() noexcept
     {
