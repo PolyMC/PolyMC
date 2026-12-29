@@ -271,7 +271,7 @@ void MinecraftAccount::authAborted()
     {
         data->accountState = AccountState::Unchecked;
     }
-    authFailed(tr("Aborted"));
+    authFailed({});
 }
 
 void MinecraftAccount::authFailed(QString /*reason*/)

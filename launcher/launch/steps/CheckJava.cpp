@@ -80,11 +80,11 @@ void CheckJava::executeTask()
 
     if (JavaUtils::getJavaCheckPath().isEmpty())
     {
-        const char* reason = QT_TR_NOOP(
-            "Java checker library could not be found. Please check your "
-            "installation.");
-        Q_EMIT logLine(tr(reason), MessageLevel::Fatal);
-        emitFailed(tr(reason));
+        const QString reason =
+            u"Java checker library could not be found. Please check your "
+            "installation."_s;
+        Q_EMIT logLine(reason, MessageLevel::Fatal);
+        emitFailed(reason);
         return;
     }
 

@@ -42,8 +42,8 @@ protected:
      */
     virtual void startCreation()
     {
-        finishCreation(
-            Unexpected(tr("Instance creation is not implemented.")));
+        finishCreation(Unexpected(
+            QStringLiteral("Instance creation is not implemented.")));
     }
 
     void finishUpdate(Result<UpdateOutcome> outcome);

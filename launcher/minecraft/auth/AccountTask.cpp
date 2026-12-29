@@ -159,8 +159,44 @@ void AccountTask::executeTask()
     {
         return;
     }
-    changeState(AccountTaskState::STATE_WORKING, tr("Initializing"));
+    changeState(AccountTaskState::STATE_WORKING);
     nextStage();
+}
+
+const char* AccountTask::stageName(Stage stage) noexcept
+{
+    switch (stage)
+    {
+        case Stage::MSALogin:
+            return "MSALogin";
+        case Stage::MSARefresh:
+            return "MSARefresh";
+        case Stage::XboxUser:
+            return "XboxUser";
+        case Stage::XboxAuthLive:
+            return "XboxAuthLive";
+        case Stage::XboxAuthMojang:
+            return "XboxAuthMojang";
+        case Stage::LauncherLogin:
+            return "LauncherLogin";
+        case Stage::Entitlements:
+            return "Entitlements";
+        case Stage::MinecraftProfile:
+            return "MinecraftProfile";
+        case Stage::AuthlibDiscover:
+            return "AuthlibDiscover";
+        case Stage::YggdrasilAuth:
+            return "YggdrasilAuth";
+        case Stage::MojangProfile:
+            return "MojangProfile";
+        case Stage::GetSkin:
+            return "GetSkin";
+        case Stage::OfflineComplete:
+            return "OfflineComplete";
+        case Stage::None:
+            return "None";
+    }
+    return "None";
 }
 
 QString AccountTask::describeStage(Stage stage) const
@@ -289,15 +325,14 @@ void AccountTask::nextStage()
     {
         m_current_stage = Stage::None;
         m_data->validity_ = Validity::Certain;
-        changeState(AccountTaskState::STATE_SUCCEEDED,
-                    tr("Finished all authentication steps"));
+        changeState(AccountTaskState::STATE_SUCCEEDED);
         return;
     }
 
     m_current_stage = m_stages.front();
     m_stages.pop_front();
     setStatus(describeStage(m_current_stage));
-    qCDebug(lcAuth) << "AccountTask:" << describeStage(m_current_stage);
+    qCDebug(lcAuth) << "AccountTask:" << stageName(m_current_stage);
     startStage(m_current_stage);
 }
 
@@ -357,8 +392,7 @@ void AccountTask::startStage(Stage stage)
             startGetSkin();
             return;
         case Stage::OfflineComplete:
-            finishStage(AccountTaskState::STATE_WORKING,
-                        tr("Created offline account."));
+            finishStage(AccountTaskState::STATE_WORKING);
             return;
         case Stage::None:
             return;
@@ -419,12 +453,11 @@ void AccountTask::onRequestDone(QNetworkReply::NetworkError error,
             return;
         case Stage::XboxAuthLive:
             handleXboxAuth(error, data, error_string, m_data->xboxApiToken,
-                           u"Xbox"_s, u"http://xboxlive.com"_s);
+                           u"Xbox"_s);
             return;
         case Stage::XboxAuthMojang:
             handleXboxAuth(error, data, error_string,
-                           m_data->mojangservicesToken, u"Mojang"_s,
-                           u"rp://api.minecraftservices.com/"_s);
+                           m_data->mojangservicesToken, u"Mojang"_s);
             return;
         case Stage::LauncherLogin:
             handleLauncherLogin(error, data, error_string);
@@ -502,7 +535,7 @@ void AccountTask::handleXboxUser(QNetworkReply::NetworkError error,
         return;
     }
     m_data->userToken = std::move(parsed).value();
-    finishStage(AccountTaskState::STATE_WORKING, tr("Got Xbox user token"));
+    finishStage(AccountTaskState::STATE_WORKING);
 }
 
 void AccountTask::startXboxAuth(const QString& party)
@@ -593,7 +626,7 @@ bool AccountTask::handleXboxStsError(QNetworkReply::NetworkError error,
 void AccountTask::handleXboxAuth(QNetworkReply::NetworkError error,
                                  const QByteArray& data,
                                  const QString& errorstring, Token& target,
-                                 const QString& kind, const QString& party)
+                                 const QString& kind)
 {
     if (error != QNetworkReply::NoError)
     {
@@ -637,8 +670,7 @@ void AccountTask::handleXboxAuth(QNetworkReply::NetworkError error,
         return;
     }
     target = token;
-    finishStage(AccountTaskState::STATE_WORKING,
-                tr("Got authorization to access %1").arg(party));
+    finishStage(AccountTaskState::STATE_WORKING);
 }
 
 void AccountTask::startLauncherLogin()
@@ -711,21 +743,19 @@ void AccountTask::handleEntitlements(QNetworkReply::NetworkError error,
     {
         qCWarning(lcAuth) << "Error getting entitlements:" << error
                           << errorstring;
-        finishStage(AccountTaskState::STATE_WORKING,
-                    tr("Couldn't get entitlements"));
+        finishStage(AccountTaskState::STATE_WORKING);
         return;
     }
 
     if (auto parsed = Parsers::parseMinecraftEntitlements(data); parsed)
     {
         m_data->minecraftEntitlement = std::move(parsed).value();
-        finishStage(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+        finishStage(AccountTaskState::STATE_WORKING);
     }
     else
     {
         qCWarning(lcAuth) << parsed.error();
-        finishStage(AccountTaskState::STATE_WORKING,
-                    tr("Couldn't parse entitlements"));
+        finishStage(AccountTaskState::STATE_WORKING);
     }
 }
 
@@ -764,8 +794,7 @@ void AccountTask::handleMinecraftProfile(QNetworkReply::NetworkError error,
     {
         // Succeed even without a Minecraft profile (valid account state).
         m_data->minecraftProfile = MinecraftProfile();
-        finishStage(AccountTaskState::STATE_SUCCEEDED,
-                    tr("Account has no Minecraft profile."));
+        finishStage(AccountTaskState::STATE_SUCCEEDED);
         return;
     }
     if (error != QNetworkReply::NoError)
@@ -795,8 +824,7 @@ void AccountTask::handleMinecraftProfile(QNetworkReply::NetworkError error,
     }
     m_data->minecraftProfile = std::move(parsed).value();
 
-    finishStage(AccountTaskState::STATE_WORKING,
-                tr("Minecraft Java profile acquisition succeeded."));
+    finishStage(AccountTaskState::STATE_WORKING);
 }
 
 void AccountTask::startAuthlibDiscover()
@@ -870,15 +898,12 @@ void AccountTask::handleAuthlibDiscover(
             stripTrailingSlashes(resolved.toString());
         qCDebug(lcAuth) << "Authlib injector API URL:"
                         << m_data->authlibInjectorApiLocation;
-        finishStage(AccountTaskState::STATE_WORKING,
-                    tr("Fetched authlib injector API URL"));
+        finishStage(AccountTaskState::STATE_WORKING);
         return;
     }
 
     qCDebug(lcAuth) << "Authlib injector API URL not found, using base URL";
-    finishStage(AccountTaskState::STATE_WORKING,
-                tr("Authlib injector API URL not found, defaulting to "
-                   "the supplied base URL"));
+    finishStage(AccountTaskState::STATE_WORKING);
 }
 
 void AccountTask::startYggdrasilAuth()
@@ -1052,8 +1077,7 @@ void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
             return;
         }
 
-        finishStage(AccountTaskState::STATE_WORKING,
-                    tr("Logged in with %1").arg(m_data->authlibInjectorBaseUrl));
+        finishStage(AccountTaskState::STATE_WORKING);
         return;
     }
 
@@ -1093,7 +1117,7 @@ void AccountTask::handleGetSkin(QNetworkReply::NetworkError error,
     {
         m_data->minecraftProfile.skin.data = data;
     }
-    finishStage(AccountTaskState::STATE_WORKING, tr("Got skin"));
+    finishStage(AccountTaskState::STATE_WORKING);
 }
 
 #include "moc_AccountTask.cpp"

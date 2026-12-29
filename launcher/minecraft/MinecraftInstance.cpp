@@ -812,12 +812,6 @@ QString MinecraftInstance::getStatusbarDescription()
         return tr("Unknown instance type");
     }
 
-    QStringList desc_traits;
-    if (hasVersionBroken())
-    {
-        desc_traits.append(tr("broken"));
-    }
-
     if (const auto res = m_components->ensureLoaded(); !res)
     {
         qCWarning(lcMinecraft) << res.error();

@@ -137,11 +137,11 @@ void LaunchGameStep::executeTask()
         const QString jar_path = APPLICATION->getJarPath(u"NewLaunch.jar"_s);
         if (jar_path.isEmpty())
         {
-            const char* reason = QT_TR_NOOP(
-                "Launcher library could not be found. Please check your "
-                "installation.");
-            Q_EMIT logLine(tr(reason), MessageLevel::Fatal);
-            emitFailed(tr(reason));
+            const QString reason =
+                u"Launcher library could not be found. Please check your "
+                "installation."_s;
+            Q_EMIT logLine(reason, MessageLevel::Fatal);
+            emitFailed(reason);
             return;
         }
         m_launch_script =
@@ -192,11 +192,11 @@ void LaunchGameStep::executeTask()
             wrapper_args.isEmpty() ? QString() : wrapper_args.takeFirst();
         if (QStandardPaths::findExecutable(wrapper_command).isEmpty())
         {
-            const char* reason =
-                QT_TR_NOOP("The wrapper command \"%1\" couldn't be found.");
-            Q_EMIT logLine(QString::fromUtf8(reason).arg(wrapper_command),
-                           MessageLevel::Fatal);
-            emitFailed(tr(reason).arg(wrapper_command));
+            const QString reason =
+                u"The wrapper command \"%1\" couldn't be found."_s.arg(
+                    wrapper_command);
+            Q_EMIT logLine(reason, MessageLevel::Fatal);
+            emitFailed(reason);
             return;
         }
         Q_EMIT logLine(
@@ -229,10 +229,9 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
     {
         case LoggedProcess::FailedToStart:
         {
-            //: Error message displayed if instance can't start
-            const char* reason = QT_TR_NOOP("Could not launch Minecraft!");
-            Q_EMIT logLine(QString::fromUtf8(reason), MessageLevel::Fatal);
-            emitFailed(tr(reason));
+            const QString reason = u"Could not launch Minecraft!"_s;
+            Q_EMIT logLine(reason, MessageLevel::Fatal);
+            emitFailed(reason);
             return;
         }
         case LoggedProcess::Aborted:
@@ -248,7 +247,7 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
             m_parent->setPid(-1);
             m_parent->setExitCode(
                 state == LoggedProcess::Aborted ? -1 : m_process.exitCode());
-            emitFailed(tr("Game crashed."));
+            emitFailed(u"Game crashed."_s);
             return;
         }
         case LoggedProcess::Finished:
@@ -265,7 +264,7 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
             m_parent->setExitCode(exit_code);
             if (exit_code != 0)
             {
-                emitFailed(tr("Game crashed."));
+                emitFailed(u"Game crashed."_s);
                 return;
             }
             emitSucceeded();

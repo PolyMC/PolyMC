@@ -72,8 +72,8 @@ void LaunchCommandStep::executeTask()
 
     const QString message =
         m_phase == Phase::Pre
-            ? tr("Running Pre-Launch command: %1").arg(args.join(u' '))
-            : tr("Running Post-Launch command: %1").arg(args.join(u' '));
+            ? u"Running Pre-Launch command: %1"_s.arg(args.join(u' '))
+            : u"Running Post-Launch command: %1"_s.arg(args.join(u' '));
     Q_EMIT logLine(message, MessageLevel::Launcher);
 
     const QString program = args.takeFirst();
@@ -88,27 +88,27 @@ void LaunchCommandStep::onStateChanged(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         {
             const QString error =
-                is_pre ? tr("Pre-Launch command was aborted.\n\n")
-                       : tr("Post-Launch command was aborted.\n\n");
-            Q_EMIT logLine(error, MessageLevel::Fatal);
+                is_pre ? u"Pre-Launch command was aborted."_s
+                       : u"Post-Launch command was aborted."_s;
+            Q_EMIT logLine(error + u"\n\n"_s, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::Crashed:
         {
             const QString error =
-                is_pre ? tr("Pre-Launch command crashed.\n\n")
-                       : tr("Post-Launch command crashed.\n\n");
-            Q_EMIT logLine(error, MessageLevel::Fatal);
+                is_pre ? u"Pre-Launch command crashed."_s
+                       : u"Post-Launch command crashed."_s;
+            Q_EMIT logLine(error + u"\n\n"_s, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::FailedToStart:
         {
             const QString error =
-                is_pre ? tr("Pre-Launch command failed to start.\n\n")
-                       : tr("Post-Launch command failed to start.\n\n");
-            Q_EMIT logLine(error, MessageLevel::Fatal);
+                is_pre ? u"Pre-Launch command failed to start."_s
+                       : u"Post-Launch command failed to start."_s;
+            Q_EMIT logLine(error + u"\n\n"_s, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
@@ -117,18 +117,18 @@ void LaunchCommandStep::onStateChanged(LoggedProcess::State state)
             if (m_process.exitCode() != 0)
             {
                 const QString error =
-                    is_pre ? tr("Pre-Launch command failed with code %1.\n\n")
+                    is_pre ? u"Pre-Launch command failed with code %1."_s
                                  .arg(m_process.exitCode())
-                           : tr("Post-Launch command failed with code %1.\n\n")
+                           : u"Post-Launch command failed with code %1."_s
                                  .arg(m_process.exitCode());
-                Q_EMIT logLine(error, MessageLevel::Fatal);
+                Q_EMIT logLine(error + u"\n\n"_s, MessageLevel::Fatal);
                 emitFailed(error);
             }
             else
             {
                 const QString ok =
-                    is_pre ? tr("Pre-Launch command ran successfully.\n\n")
-                           : tr("Post-Launch command ran successfully.\n\n");
+                    is_pre ? u"Pre-Launch command ran successfully.\n\n"_s
+                           : u"Post-Launch command ran successfully.\n\n"_s;
                 Q_EMIT logLine(ok, MessageLevel::Launcher);
                 emitSucceeded();
             }

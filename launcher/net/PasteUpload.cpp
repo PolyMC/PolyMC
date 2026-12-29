@@ -148,7 +148,7 @@ QNetworkReply* PasteUpload::sendRequest(QNetworkAccessManager& network,
             return network.post(request, QJsonDocument(obj).toJson());
         }
         default:
-            emitFailed(tr("Unknown paste type."));
+            emitFailed(u"Unknown paste type."_s);
             return nullptr;
     }
 }

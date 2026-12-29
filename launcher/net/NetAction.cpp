@@ -269,7 +269,7 @@ void NetAction::startRequest()
             m_sink->abort();
         }
         m_transfer_state = State::Failed;
-        emitFailed(tr("No network manager available."));
+        emitFailed(u"No network manager available."_s);
         return;
     }
 

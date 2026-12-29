@@ -202,8 +202,7 @@ const QMap<QString, QString>& liteLoaderMap()
             qCWarning(lcModPlatform) << u"Unsupported mod type: "_s + raw;
             return QString{};
         case ModType::Unknown:
-            return Unexpected(
-                PackInstallTask::tr("Unknown mod type: %1").arg(raw));
+            return Unexpected(u"Unknown mod type: %1"_s.arg(raw));
     }
 
     return QString{};
@@ -552,7 +551,7 @@ void PackInstallTask::onDownloadSucceeded()
             break;
 
         default:
-            emitFailed(tr("Unsupported installation mode"));
+            emitFailed(u"Unsupported installation mode"_s);
             return;
     }
 

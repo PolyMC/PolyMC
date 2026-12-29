@@ -116,15 +116,15 @@ void NewsChecker::rssDownloadFinished()
 
     if (!m_entry)
     {
-        fail(tr("Failed to load news RSS feed."));
+        fail(u"Failed to load news RSS feed."_s);
         return;
     }
 
     QFile feed_file(m_entry->getFullPath());
     if (!feed_file.open(QIODevice::ReadOnly))
     {
-        fail(tr("Failed to open cached news RSS feed:\n%1")
-                 .arg(feed_file.errorString()));
+        fail(u"Failed to open cached news RSS feed:\n%1"_s.arg(
+            feed_file.errorString()));
         return;
     }
 
@@ -161,7 +161,7 @@ void NewsChecker::rssDownloadFinished()
 void NewsChecker::rssDownloadFailed(QString reason)
 {
     // Set an error message and fail.
-    fail(tr("Failed to load news RSS feed:\n%1").arg(reason));
+    fail(u"Failed to load news RSS feed:\n%1"_s.arg(reason));
 }
 
 QList<NewsEntry> NewsChecker::getNewsEntries() const

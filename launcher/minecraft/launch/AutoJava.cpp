@@ -45,9 +45,10 @@ void AutoJava::executeTask()
     auto majors = profile->getCompatibleJavaMajors();
     if (majors.isEmpty())
     {
-        Q_EMIT logLine(tr("This instance does not say which Java it needs, using "
-                        "the Java from the settings.\n"),
-                     MessageLevel::Launcher);
+        Q_EMIT logLine(
+            u"This instance does not say which Java it needs, using the Java "
+            "from the settings.\n"_s,
+            MessageLevel::Launcher);
         emitSucceeded();
         return;
     }
@@ -62,11 +63,11 @@ void AutoJava::executeTask()
         return;
     }
 
-    Q_EMIT logLine(tr("No installed Java fits this instance, downloading Java %1 "
-                    "from %2.\n")
-                     .arg(majors.first())
-                     .arg(JavaRuntime::providerName(provider)),
-                 MessageLevel::Launcher);
+    Q_EMIT logLine(
+        u"No installed Java fits this instance, downloading Java %1 from %2.\n"_s
+            .arg(majors.first())
+            .arg(JavaRuntime::providerName(provider)),
+        MessageLevel::Launcher);
     m_installTask.reset(new JavaRuntime::InstallTask(provider, majors));
     connect(m_installTask.get(), &Task::finished, this,
             &AutoJava::installFinished);
@@ -89,12 +90,12 @@ void AutoJava::installFinished()
 
     if (task->getState() == Task::State::AbortedByUser)
     {
-        emitFailed(tr("Java download aborted."));
+        emitFailed(u"Java download aborted."_s);
         return;
     }
     if (!task->wasSuccessful())
     {
-        fallBack(tr("Could not download Java: %1").arg(task->failReason()));
+        fallBack(u"Could not download Java: %1"_s.arg(task->failReason()));
         return;
     }
     use(task->result());
@@ -104,10 +105,10 @@ void AutoJava::installFinished()
 void AutoJava::use(const JavaRuntime::InstalledRuntime& runtime)
 {
     m_parent->instance()->setRuntimeJavaPath(runtime.javaPath);
-    Q_EMIT logLine(tr("Using %1 (Java %2), selected automatically.\n")
-                     .arg(runtime.displayName())
-                     .arg(runtime.major),
-                 MessageLevel::Launcher);
+    Q_EMIT logLine(u"Using %1 (Java %2), selected automatically.\n"_s
+                       .arg(runtime.displayName())
+                       .arg(runtime.major),
+                   MessageLevel::Launcher);
 }
 
 void AutoJava::fallBack(const QString& reason)
@@ -117,15 +118,17 @@ void AutoJava::fallBack(const QString& reason)
     auto configured = APPLICATION->settings()->get(u"JavaPath"_s).toString();
     if (!configured.isEmpty() && !FS::resolveExecutable(configured).isEmpty())
     {
-        Q_EMIT logLine(tr("Falling back to the Java from the settings: %1\n")
-                         .arg(configured),
-                     MessageLevel::Warning);
+        Q_EMIT logLine(
+            u"Falling back to the Java from the settings: %1\n"_s.arg(
+                configured),
+            MessageLevel::Warning);
         emitSucceeded();
         return;
     }
-    Q_EMIT logLine(tr("Set up Java in the settings, or turn off automatic Java "
-                    "there and choose one yourself.\n"),
-                 MessageLevel::Launcher);
+    Q_EMIT logLine(
+        u"Set up Java in the settings, or turn off automatic Java there and "
+        "choose one yourself.\n"_s,
+        MessageLevel::Launcher);
     emitFailed(reason);
 }
 

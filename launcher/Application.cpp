@@ -2101,7 +2101,7 @@ void Application::controllerSucceeded()
 
 void Application::controllerAborted()
 {
-    controllerFailed(tr("Aborted"));
+    controllerFailed({});
 }
 
 void Application::controllerFailed(const QString& /*error*/)

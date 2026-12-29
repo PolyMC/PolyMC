@@ -785,8 +785,9 @@ void FlameCreationTask::setupDownloadJob()
             case Flame::File::Type::Cmod2:
             case Flame::File::Type::Ctoc:
             case Flame::File::Type::Unknown:
-                logWarning(tr("Unrecognized/unhandled PackageType for: %1")
-                               .arg(relative_path));
+                qCWarning(lcModPlatform)
+                    << "Unrecognized/unhandled PackageType for:"
+                    << relative_path;
                 break;
         }
     }

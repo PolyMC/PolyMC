@@ -215,25 +215,17 @@ QMap<QString, QString> createCensorFilterFromSession(AuthSessionPtr session)
     QMap<QString, QString> filter;
     if (session_ref.session != "-"_L1)
     {
-        addToFilter(filter, session_ref.session,
-                    QCoreApplication::translate("MinecraftInstance",
-                                                "<SESSION ID>"));
+        addToFilter(filter, session_ref.session, u"<SESSION ID>"_s);
     }
     if (session_ref.access_token != "offline"_L1)
     {
-        addToFilter(filter, session_ref.access_token,
-                    QCoreApplication::translate("MinecraftInstance",
-                                                "<ACCESS TOKEN>"));
+        addToFilter(filter, session_ref.access_token, u"<ACCESS TOKEN>"_s);
     }
     if (session_ref.client_token.size())
     {
-        addToFilter(filter, session_ref.client_token,
-                    QCoreApplication::translate("MinecraftInstance",
-                                                "<CLIENT TOKEN>"));
+        addToFilter(filter, session_ref.client_token, u"<CLIENT TOKEN>"_s);
     }
-    addToFilter(
-        filter, session_ref.uuid,
-        QCoreApplication::translate("MinecraftInstance", "<PROFILE ID>"));
+    addToFilter(filter, session_ref.uuid, u"<PROFILE ID>"_s);
     return filter;
 }
 

@@ -150,13 +150,12 @@ bool isSafeComponentPathPart(const QString& value)
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
     {
-        return Unexpected(QObject::tr("Invalid component uid: %1").arg(uid));
+        return Unexpected(u"Invalid component uid: %1"_s.arg(uid));
     }
     const auto version = Json::ensureString(obj.value("version"_L1));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
-        return Unexpected(
-            QObject::tr("Invalid component version: %1").arg(version));
+        return Unexpected(u"Invalid component version: %1"_s.arg(version));
     }
     ComponentPtr component(new Component(parent, uid));
     component->m_version = version;
@@ -230,9 +229,8 @@ bool savePackProfile(const QString& filename,
     }
     if (version.value() != g_current_components_file_version)
     {
-        return Unexpected(
-            QObject::tr("Invalid component file version, expected %1")
-                .arg(g_current_components_file_version));
+        return Unexpected(u"Invalid component file version, expected %1"_s.arg(
+            g_current_components_file_version));
     }
     auto components_res =
         Json::requireArray(obj.value().value("components"_L1));
@@ -269,7 +267,7 @@ bool savePackProfile(const QString& filename,
     if (!QFileInfo::exists(filename))
     {
         return Unexpected(
-            QObject::tr("Components file does not exist: %1").arg(filename));
+            u"Components file does not exist: %1"_s.arg(filename));
     }
     const auto raw = FS::read(filename);
     if (!raw)
@@ -281,15 +279,15 @@ bool savePackProfile(const QString& filename,
     const QJsonDocument doc = QJsonDocument::fromJson(raw.value(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        return Unexpected(QObject::tr("Couldn't parse %1: %2")
-                              .arg(filename, error.errorString()));
+        return Unexpected(
+            u"Couldn't parse %1: %2"_s.arg(filename, error.errorString()));
     }
 
     auto parsed = parsePackProfile(parent, doc, pattern);
     if (!parsed)
     {
         return Unexpected(
-            QObject::tr("Couldn't parse %1: %2").arg(filename, parsed.error()));
+            u"Couldn't parse %1: %2"_s.arg(filename, parsed.error()));
     }
     return parsed;
 }
@@ -496,7 +494,7 @@ void PackProfile::updateSucceeded()
 
 void PackProfile::updateAborted()
 {
-    updateFailed(tr("Aborted"));
+    updateFailed(u"Aborted"_s);
 }
 
 void PackProfile::updateFailed(const QString& error)

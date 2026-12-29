@@ -311,14 +311,14 @@ Result<MetadataVersion> parseFormatVersion(const QJsonObject& obj,
     {
         if (required)
         {
-            return Unexpected(QObject::tr("Missing formatVersion field."));
+            return Unexpected(u"Missing formatVersion field."_s);
         }
         return MetadataVersion::InitialRelease;
     }
     const QJsonValue format_version = obj.value("formatVersion"_L1);
     if (!format_version.isDouble())
     {
-        return Unexpected(QObject::tr("formatVersion must be a number."));
+        return Unexpected(u"formatVersion must be a number."_s);
     }
     const int version_num = format_version.toInt();
     switch (version_num)
@@ -328,7 +328,7 @@ Result<MetadataVersion> parseFormatVersion(const QJsonObject& obj,
             return MetadataVersion::InitialRelease;
         default:
             return Unexpected(
-                QObject::tr("Unknown format version %1!").arg(version_num));
+                u"Unknown format version %1!"_s.arg(version_num));
     }
 }
 

@@ -417,7 +417,7 @@ void MSAOAuth::onPollReplyFinished()
 
     storeMsaTokens(m_data->msaToken, obj, access_token, false);
     Q_EMIT hideVerificationUriAndCode();
-    Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got MSA token"));
+    Q_EMIT finished(AccountTaskState::STATE_WORKING, {});
 }
 
 void MSAOAuth::onPollExpired()
@@ -459,7 +459,7 @@ void MSAOAuth::onRefreshFinished()
 
         storeMsaTokens(m_data->msaToken, obj, access_token, true);
         Q_EMIT hideVerificationUriAndCode();
-        Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got MSA token"));
+        Q_EMIT finished(AccountTaskState::STATE_WORKING, {});
         return;
     }
 

@@ -430,7 +430,7 @@ void ConcurrentTask::onSubTaskAborted()
     {
         return;
     }
-    subTaskFailed(task, tr("Aborted"));
+    subTaskFailed(task, {});
 }
 
 void ConcurrentTask::onSubTaskDetails(const QString& details)

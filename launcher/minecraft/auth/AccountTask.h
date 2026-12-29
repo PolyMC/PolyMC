@@ -119,6 +119,7 @@ private:
 
     [[nodiscard]] QString stateMessage() const;
     [[nodiscard]] QString describeStage(Stage stage) const;
+    [[nodiscard]] static const char* stageName(Stage stage) noexcept;
     bool changeState(AccountTaskState state, QString reason = {});
     void finishStage(AccountTaskState state, QString message = {});
     void nextStage();
@@ -142,8 +143,7 @@ private:
                         const QByteArray& data, const QString& errorstring);
     void handleXboxAuth(QNetworkReply::NetworkError error,
                         const QByteArray& data, const QString& errorstring,
-                        Token& target, const QString& kind,
-                        const QString& party);
+                        Token& target, const QString& kind);
     bool handleXboxStsError(QNetworkReply::NetworkError error,
                             const QByteArray& data, const QString& kind);
     void handleLauncherLogin(QNetworkReply::NetworkError error,

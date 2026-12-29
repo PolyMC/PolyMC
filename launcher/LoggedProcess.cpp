@@ -39,6 +39,8 @@
 #include <QChar>
 #include <QDebug>
 
+using namespace Qt::StringLiterals;
+
 LoggedProcess::LoggedProcess(QObject* parent) : QProcess(parent)
 {
     // QProcess has a strange interface... let's map a lot of those into a few.
@@ -131,21 +133,19 @@ void LoggedProcess::on_exit(int code, QProcess::ExitStatus status)
     {
         if (status == QProcess::NormalExit)
         {
-            //: Message displayed on instance exit
-            Q_EMIT log({tr("Process exited with code %1.").arg(code)},
-                     MessageLevel::Launcher);
+            Q_EMIT log({u"Process exited with code %1."_s.arg(code)},
+                       MessageLevel::Launcher);
             changeState(LoggedProcess::Finished);
         }
         else
         {
-            //: Message displayed on instance crashed
             if (code == -1)
             {
-                Q_EMIT log({tr("Process crashed.")}, MessageLevel::Launcher);
+                Q_EMIT log({u"Process crashed."_s}, MessageLevel::Launcher);
             }
             else
             {
-                Q_EMIT log({tr("Process crashed with exitcode %1.").arg(code)},
+                Q_EMIT log({u"Process crashed with exitcode %1."_s.arg(code)},
                            MessageLevel::Launcher);
             }
             changeState(LoggedProcess::Crashed);
@@ -153,8 +153,7 @@ void LoggedProcess::on_exit(int code, QProcess::ExitStatus status)
     }
     else
     {
-        //: Message displayed after the instance exits due to kill request
-        Q_EMIT log({tr("Process was killed by user.")}, MessageLevel::Error);
+        Q_EMIT log({u"Process was killed by user."_s}, MessageLevel::Error);
         changeState(LoggedProcess::Aborted);
     }
 }
@@ -165,7 +164,7 @@ void LoggedProcess::on_error(QProcess::ProcessError error)
     {
         case QProcess::FailedToStart:
         {
-            Q_EMIT log({tr("The process failed to start.")}, MessageLevel::Fatal);
+            Q_EMIT log({u"The process failed to start."_s}, MessageLevel::Fatal);
             changeState(LoggedProcess::FailedToStart);
             break;
         }
@@ -203,10 +202,10 @@ bool LoggedProcess::suspend()
 {
     if (!m_suspender.suspend())
     {
-        Q_EMIT log({tr("Couldn't pause the process.")}, MessageLevel::Error);
+        Q_EMIT log({u"Couldn't pause the process."_s}, MessageLevel::Error);
         return false;
     }
-    Q_EMIT log({tr("Process paused.")}, MessageLevel::Launcher);
+    Q_EMIT log({u"Process paused."_s}, MessageLevel::Launcher);
     Q_EMIT suspendStateChanged();
     return true;
 }
@@ -219,10 +218,10 @@ bool LoggedProcess::resume()
     }
     if (!m_suspender.resume())
     {
-        Q_EMIT log({tr("Couldn't resume the process.")}, MessageLevel::Error);
+        Q_EMIT log({u"Couldn't resume the process."_s}, MessageLevel::Error);
         return false;
     }
-    Q_EMIT log({tr("Process resumed.")}, MessageLevel::Launcher);
+    Q_EMIT log({u"Process resumed."_s}, MessageLevel::Launcher);
     Q_EMIT suspendStateChanged();
     return true;
 }

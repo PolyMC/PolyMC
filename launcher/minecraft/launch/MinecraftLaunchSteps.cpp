@@ -188,11 +188,9 @@ Result<> createGameFolders(LaunchTask& task)
     const auto instance = task.instance();
     if (!FS::ensureFolderPathExists(instance->gameRoot()))
     {
-        task.onLogLine(u"Couldn't create the main game folder"_s,
-                       MessageLevel::Error);
-        return Unexpected(
-            QCoreApplication::translate("CreateGameFolders",
-                                        "Couldn't create the main game folder"));
+        const QString reason = u"Couldn't create the main game folder"_s;
+        task.onLogLine(reason, MessageLevel::Error);
+        return Unexpected(reason);
     }
 
     // Workaround for MCL-3732: ensure 'server-resource-packs' exists
@@ -227,28 +225,24 @@ Result<> modMinecraftJar(LaunchTask& task)
 
     if (!FS::ensureFolderPathExists(instance->binRoot()))
     {
-        return Unexpected(QCoreApplication::translate(
-            "ModMinecraftJar",
-            "Couldn't create the bin folder for Minecraft.jar"));
+        return Unexpected(
+            u"Couldn't create the bin folder for Minecraft.jar"_s);
     }
 
     const QString final_jar_path =
         QDir(instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     if (!removeModdedJar(*instance))
     {
-        return Unexpected(QCoreApplication::translate(
-                              "ModMinecraftJar",
-                              "Couldn't remove stale jar file: %1")
-                              .arg(final_jar_path));
+        return Unexpected(
+            u"Couldn't remove stale jar file: %1"_s.arg(final_jar_path));
     }
 
     const auto profile = instance->getPackProfile()->getProfile();
     const auto main_jar = profile->getMainJar();
     if (!main_jar)
     {
-        return Unexpected(QCoreApplication::translate(
-            "ModMinecraftJar",
-            "Couldn't find the Minecraft jar file to add the jar mods to."));
+        return Unexpected(
+            u"Couldn't find the Minecraft jar file to add the jar mods to."_s);
     }
 
     QStringList jars;
@@ -260,9 +254,8 @@ Result<> modMinecraftJar(LaunchTask& task)
                                  instance->getLocalLibraryPath());
     if (jars.isEmpty())
     {
-        return Unexpected(QCoreApplication::translate(
-            "ModMinecraftJar",
-            "Couldn't find the Minecraft jar file to add the jar mods to."));
+        return Unexpected(
+            u"Couldn't find the Minecraft jar file to add the jar mods to."_s);
     }
 
     if (const auto res =
@@ -271,10 +264,8 @@ Result<> modMinecraftJar(LaunchTask& task)
     {
         qCCritical(lcLaunch) << res.error();
         return Unexpected(
-            QCoreApplication::translate(
-                "ModMinecraftJar",
-                "Failed to create the custom Minecraft jar file: %1")
-                .arg(res.error()));
+            u"Failed to create the custom Minecraft jar file: %1"_s.arg(
+                res.error()));
     }
     return {};
 }
@@ -307,15 +298,11 @@ Result<> extractNatives(LaunchTask& task)
                                native_openal, native_glfw, native_sdl);
             !res)
         {
-            const char* reason = QT_TRANSLATE_NOOP(
-                "ExtractNatives",
-                "Couldn't extract native jar '%1' to destination '%2': %3");
-            task.onLogLine(
-                QString::fromUtf8(reason).arg(source, output_path, res.error()),
-                MessageLevel::Fatal);
-            return Unexpected(
-                QCoreApplication::translate("ExtractNatives", reason)
-                    .arg(source, output_path, res.error()));
+            const QString reason =
+                u"Couldn't extract native jar '%1' to destination '%2': %3"_s
+                    .arg(source, output_path, res.error());
+            task.onLogLine(reason, MessageLevel::Fatal);
+            return Unexpected(reason);
         }
     }
     return {};
@@ -365,27 +352,19 @@ Result<> verifyJavaInstall(LaunchTask& task)
     if (ignore_compatibility)
     {
         task.onLogLine(
-            QCoreApplication::translate(
-                "VerifyJavaInstall",
-                "Java major version is incompatible. Things might break."),
+            u"Java major version is incompatible. Things might break."_s,
             MessageLevel::Warning);
         return {};
     }
 
     task.onLogLine(
-        QCoreApplication::translate(
-            "VerifyJavaInstall",
-            "This instance is not compatible with Java version %1.\n"
-            "Please switch to one of the following Java versions for "
-            "this instance:")
-            .arg(java_version.major()),
+        u"This instance is not compatible with Java version %1.\n"
+        "Please switch to one of the following Java versions for "
+        "this instance:"_s.arg(java_version.major()),
         MessageLevel::Error);
     for (const auto major : std::as_const(compatible_majors))
     {
-        task.onLogLine(QCoreApplication::translate("VerifyJavaInstall",
-                                                   "Java version %1")
-                           .arg(major),
-                       MessageLevel::Error);
+        task.onLogLine(u"Java version %1"_s.arg(major), MessageLevel::Error);
     }
     return Unexpected(u"Incompatible Java major version"_s);
 }

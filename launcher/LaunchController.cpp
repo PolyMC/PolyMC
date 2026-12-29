@@ -191,7 +191,7 @@ void LaunchController::executeTask()
 {
     if (!m_instance)
     {
-        emitFailed(tr("No instance specified!"));
+        emitFailed(u"No instance specified!"_s);
         return;
     }
 
@@ -199,7 +199,7 @@ void LaunchController::executeTask()
             m_instance->settings()->get(u"JvmArgs"_s).toString(), m_parentWidget))
     {
         emitFailed(
-            tr("Invalid Java arguments specified. Please fix this first."));
+            u"Invalid Java arguments specified. Please fix this first."_s);
         return;
     }
 
@@ -289,7 +289,7 @@ void LaunchController::login()
     // if no account is selected, we bail
     if (!m_accountToUse)
     {
-        emitFailed(tr("No account selected for launch."));
+        emitFailed(u"No account selected for launch."_s);
         return;
     }
 
@@ -385,8 +385,8 @@ void LaunchController::login()
                         else
                         {
                             emitFailed(
-                                tr("Received undetermined session status "
-                                   "during login."));
+                                u"Received undetermined session status "
+                                "during login."_s);
                             return;
                         }
                     }
@@ -421,8 +421,8 @@ void LaunchController::login()
                     else
                     {
                         emitFailed(
-                            tr("Launch cancelled - account does not own "
-                               "Minecraft."));
+                            u"Launch cancelled - account does not own "
+                            "Minecraft."_s);
                     }
                 }
                 return;
@@ -492,7 +492,7 @@ void LaunchController::login()
             }
         }
     }
-    emitFailed(tr("Failed to launch."));
+    emitFailed(u"Failed to launch."_s);
 }
 
 void LaunchController::launchInstance()
@@ -504,14 +504,14 @@ void LaunchController::launchInstance()
     {
         QMessageBox::critical(m_parentWidget, tr("Error!"),
                               tr("Couldn't load the instance profile."));
-        emitFailed(tr("Couldn't load the instance profile."));
+        emitFailed(u"Couldn't load the instance profile."_s);
         return;
     }
 
     m_launcher = m_instance->createLaunchTask(m_session, m_serverToJoin);
     if (!m_launcher)
     {
-        emitFailed(tr("Couldn't instantiate a launcher."));
+        emitFailed(u"Couldn't instantiate a launcher."_s);
         return;
     }
 

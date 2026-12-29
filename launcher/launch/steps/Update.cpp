@@ -21,7 +21,7 @@ void Update::executeTask()
 {
     if (m_aborted)
     {
-        emitFailed(tr("Task aborted."));
+        emitFailed(QStringLiteral("Task aborted."));
         return;
     }
     m_update_task = std::move(m_task);
@@ -58,10 +58,11 @@ void Update::updateFinished()
     }
     else
     {
-        const QString reason = tr("Instance update failed because: %1\n\n")
-                                   .arg(m_update_task->failReason());
+        const QString reason =
+            QStringLiteral("Instance update failed because: %1")
+                .arg(m_update_task->failReason());
         m_update_task.reset();
-        Q_EMIT logLine(reason, MessageLevel::Fatal);
+        Q_EMIT logLine(reason + QStringLiteral("\n\n"), MessageLevel::Fatal);
         emitFailed(reason);
     }
 }

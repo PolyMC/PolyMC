@@ -24,7 +24,6 @@
 #include <QFileDevice>
 #include <QFileInfo>
 #include <QList>
-#include <QObject>
 
 #include "ArchiveReader.h"
 #include "FileSystem.h"
@@ -100,7 +99,7 @@ Result<> extract(const QString& archive, const QString& target,
     const QFileInfo archive_info(archive);
     if (!archive_info.isFile())
     {
-        return Unexpected(QObject::tr("Could not open %1").arg(archive));
+        return Unexpected(u"Could not open %1"_s.arg(archive));
     }
 
     Archive::Reader reader;
@@ -108,8 +107,8 @@ Result<> extract(const QString& archive, const QString& target,
             reader.open(archive, Archive::ReadMode::AllSupported);
         !open_res)
     {
-        return Unexpected(QObject::tr("Could not open %1: %2")
-                              .arg(archive, open_res.error()));
+        return Unexpected(
+            u"Could not open %1: %2"_s.arg(archive, open_res.error()));
     }
 
     const int64_t archive_size = archive_info.size();
@@ -121,7 +120,7 @@ Result<> extract(const QString& archive, const QString& target,
 
     if (!FS::ensureFolderPathExists(target))
     {
-        return Unexpected(QObject::tr("Could not create %1").arg(target));
+        return Unexpected(u"Could not create %1"_s.arg(target));
     }
 
     QList<DeferredLink> links;
@@ -132,7 +131,7 @@ Result<> extract(const QString& archive, const QString& target,
         if (!next_res)
         {
             return Unexpected(next_res.error().isEmpty()
-                                  ? QObject::tr("Unexpected end of archive.")
+                                  ? u"Unexpected end of archive."_s
                                   : std::move(next_res).error());
         }
         if (!next_res.value())
@@ -162,9 +161,8 @@ Result<> extract(const QString& archive, const QString& target,
         if (!resolved)
         {
             return Unexpected(
-                QObject::tr(
-                    "Archive entry %1 points outside of the target folder.")
-                    .arg(name));
+                u"Archive entry %1 points outside of the target folder."_s.arg(
+                    name));
         }
         const QString path = *resolved;
 
@@ -188,7 +186,7 @@ Result<> extract(const QString& archive, const QString& target,
         {
             if (!FS::ensureFolderPathExists(path))
             {
-                return Unexpected(QObject::tr("Could not create %1").arg(path));
+                return Unexpected(u"Could not create %1"_s.arg(path));
             }
             if (auto skip_res = reader.skipEntry(); !skip_res)
             {
@@ -235,8 +233,7 @@ Result<> extract(const QString& archive, const QString& target,
             if (!link_valid)
             {
                 return Unexpected(
-                    QObject::tr("Archive link %1 points outside of the target "
-                                "folder.")
+                    u"Archive link %1 points outside of the target folder."_s
                         .arg(name));
             }
             links.append({path, link_target, info.m_is_hardlink});
@@ -260,9 +257,8 @@ Result<> extract(const QString& archive, const QString& target,
         if (!FS::isPathInside(target, link.m_path))
         {
             return Unexpected(
-                QObject::tr(
-                    "Archive link %1 points outside of the target folder.")
-                    .arg(link.m_path));
+                u"Archive link %1 points outside of the target folder."_s.arg(
+                    link.m_path));
         }
         FS::ensureFilePathExists(link.m_path);
         if (link.m_hard)
@@ -270,8 +266,7 @@ Result<> extract(const QString& archive, const QString& target,
             if (!FS::isPathInside(target, link.m_target))
             {
                 return Unexpected(
-                    QObject::tr(
-                        "Archive link %1 points outside of the target folder.")
+                    u"Archive link %1 points outside of the target folder."_s
                         .arg(link.m_path));
             }
         }
@@ -283,8 +278,7 @@ Result<> extract(const QString& archive, const QString& target,
                 !FS::isPathInside(target, link_parent + u'/' + link.m_target))
             {
                 return Unexpected(
-                    QObject::tr(
-                        "Archive link %1 points outside of the target folder.")
+                    u"Archive link %1 points outside of the target folder."_s
                         .arg(link.m_path));
             }
         }
