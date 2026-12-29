@@ -442,8 +442,7 @@ void InstanceSettingsPage::loadSettings()
 
             const QString profile_label = account->profileName();
             const QString profile_id = account->profileId();
-            QString profile_type = account->typeString();
-            profile_type[0] = profile_type[0].toUpper();
+            const QString profile_type = account->typeDisplayName();
             const QPixmap profile_face = account->getFace();
             const QIcon profile_icon =
                 !profile_face.isNull()

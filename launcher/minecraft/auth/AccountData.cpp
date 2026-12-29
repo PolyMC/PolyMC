@@ -513,11 +513,11 @@ QString AccountData::accountDisplayString() const
             {
                 return xboxApiToken.extra[u"gtg"_s].toString();
             }
-            return u"Xbox profile missing"_s;
+            return QObject::tr("Xbox profile missing");
         }
         default:
         {
-            return u"Invalid Account"_s;
+            return QObject::tr("Invalid Account");
         }
     }
 }

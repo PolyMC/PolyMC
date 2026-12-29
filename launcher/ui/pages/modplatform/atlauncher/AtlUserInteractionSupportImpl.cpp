@@ -72,7 +72,7 @@ QVector<QString> AtlUserInteractionSupportImpl::chooseOptionalMods(
 QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
                                                      QString minecraft)
 {
-    VersionSelectDialog version_dialog(vlist.get(), u"Choose Version"_s,
+    VersionSelectDialog version_dialog(vlist.get(), tr("Choose Version"),
                                        m_parent, false);
     if (!minecraft.isEmpty())
     {

@@ -245,8 +245,10 @@ void Page::updateDescription(const Modpack& pack)
 {
     QString mods_list = pack.mods;
     activeTab().m_description->setHtml(
-        u"Pack by <b>"_s + pack.author + u"</b><br>Minecraft "_s +
-        pack.mcVersion + u"<br><br>"_s + pack.description + u"<ul><li>"_s +
+        tr("Pack by %1")
+            .arg(u"<b>"_s + pack.author.toHtmlEscaped() + u"</b>"_s) +
+        u"<br>Minecraft "_s + pack.mcVersion + u"<br><br>"_s +
+        pack.description + u"<ul><li>"_s +
         mods_list.replace(u";"_s, u"</li><li>"_s) + u"</li></ul>"_s);
 }
 

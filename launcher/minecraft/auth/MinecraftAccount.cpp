@@ -97,6 +97,21 @@ MinecraftAccount::MinecraftAccount(QObject* parent)
 
 MinecraftAccount::~MinecraftAccount() = default;
 
+QString MinecraftAccount::typeDisplayName() const
+{
+    switch (data->type)
+    {
+        case AccountType::MSA:
+            return u"MSA"_s;
+        case AccountType::AuthlibInjector:
+            return u"Authlib-Injector"_s;
+        case AccountType::Offline:
+            return tr("Offline", "Account type");
+        default:
+            return tr("Unknown", "Account type");
+    }
+}
+
 MinecraftAccountPtr MinecraftAccount::loadFromJsonV3(const QJsonObject& json)
 {
     auto account = std::make_shared<MinecraftAccount>();

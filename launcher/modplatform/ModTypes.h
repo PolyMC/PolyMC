@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <QCoreApplication>
 #include <QFlags>
 #include <QString>
 #include <QStringView>
@@ -111,11 +112,11 @@ inline QString releaseTypeName(ReleaseType type)
     switch (type)
     {
         case ReleaseType::Release:
-            return QStringLiteral("Release");
+            return QCoreApplication::translate("ModPlatform", "Release");
         case ReleaseType::Beta:
-            return QStringLiteral("Beta");
+            return QCoreApplication::translate("ModPlatform", "Beta");
         case ReleaseType::Alpha:
-            return QStringLiteral("Alpha");
+            return QCoreApplication::translate("ModPlatform", "Alpha");
         case ReleaseType::Unknown:
             break;
     }

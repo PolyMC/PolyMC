@@ -564,7 +564,8 @@ bool ExportInstanceDialog::doExport()
 
     const QString output = QFileDialog::getSaveFileName(
         this, tr("Export %1").arg(m_instance->name()),
-        FS::pathCombine(QDir::homePath(), name + u".zip"_s), u"Zip (*.zip)"_s);
+        FS::pathCombine(QDir::homePath(), name + u".zip"_s),
+        tr("Zip archive (*.zip)"));
     if (output.isEmpty())
     {
         return false;

@@ -196,9 +196,9 @@ QVariant AtlOptionalModListModel::headerData(int section,
             case EnabledColumn:
                 return QString();
             case NameColumn:
-                return u"Name"_s;
+                return tr("Name");
             case DescriptionColumn:
-                return u"Description"_s;
+                return tr("Description");
         }
     }
 

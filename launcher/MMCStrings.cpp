@@ -1,6 +1,7 @@
 #include "MMCStrings.h"
 #include "MinMax.h"
 
+#include <QCoreApplication>
 #include <QStringList>
 #include <QStringView>
 
@@ -192,7 +193,7 @@ QString Strings::formatItemProgress(qint64 done, qint64 total) noexcept
         return {};
     }
     const qint64 clamped = std::clamp<qint64>(done, 0, total);
-    return QStringLiteral("%1 / %2 files")
+    return QCoreApplication::translate("Strings", "%1 / %2 files")
         .arg(formatCount(clamped), formatCount(total));
 }
 
@@ -238,8 +239,9 @@ QString Strings::formatTransferDetails(qint64 done, qint64 total,
         if (total <= 0 && done > 0)
         {
             parts.append(
-                done == 1 ? QStringLiteral("1 file")
-                          : QStringLiteral("%1 files").arg(formatCount(done)));
+                done == 1 ? QCoreApplication::translate("Strings", "1 file")
+                          : QCoreApplication::translate("Strings", "%1 files")
+                                .arg(formatCount(done)));
         }
         if (transferred > 0)
         {
@@ -274,7 +276,8 @@ QString Strings::formatTransferStatus(QStringView prefix, qint64 count,
         {
             text += QStringLiteral(", ");
         }
-        text += QStringLiteral("%1 total").arg(formatByteSize(capacity));
+        text += QCoreApplication::translate("Strings", "%1 total")
+                    .arg(formatByteSize(capacity));
     }
     return text;
 }

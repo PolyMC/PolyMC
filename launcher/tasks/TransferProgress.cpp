@@ -87,24 +87,29 @@ void TransferProgressReporter::onTick()
         QString status = m_status_prefix;
         if (status_items > 0 && status_bytes > 0)
         {
-            status += status_items == 1
-                          ? QStringLiteral(", 1 file")
-                          : QStringLiteral(", %1 files")
-                                .arg(Strings::formatCount(status_items));
-            status += QStringLiteral(", %1 total")
-                          .arg(Strings::formatByteSize(status_bytes));
+            status =
+                status_items == 1
+                    ? tr("%1, 1 file, %2 total")
+                          .arg(m_status_prefix,
+                               Strings::formatByteSize(status_bytes))
+                    : tr("%1, %2 files, %3 total")
+                          .arg(m_status_prefix,
+                               Strings::formatCount(status_items),
+                               Strings::formatByteSize(status_bytes));
         }
         else if (status_items > 0)
         {
-            status += status_items == 1
-                          ? QStringLiteral(", 1 total file")
-                          : QStringLiteral(", %1 total files")
-                                .arg(Strings::formatCount(status_items));
+            status = status_items == 1
+                         ? tr("%1, 1 total file").arg(m_status_prefix)
+                         : tr("%1, %2 total files")
+                               .arg(m_status_prefix,
+                                    Strings::formatCount(status_items));
         }
         else if (status_bytes > 0)
         {
-            status += QStringLiteral(", %1 total")
-                          .arg(Strings::formatByteSize(status_bytes));
+            status = tr("%1, %2 total")
+                         .arg(m_status_prefix,
+                              Strings::formatByteSize(status_bytes));
         }
         m_target->setStatus(status);
     }

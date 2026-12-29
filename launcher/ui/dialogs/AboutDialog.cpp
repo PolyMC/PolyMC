@@ -142,9 +142,12 @@ QString getCreditsHtml()
     stream << "<p>Zeker Zhayard &lt;<a "
               "href='https://twitter.com/zeker_zhayard'>@Zeker_Zhayard</"
               "a>&gt;</p>\n";
-    stream << "<p>Everyone else who <a "
-              "href='https://github.com/PolyMC/PolyMC/graphs/"
-              "contributors'>contributed</a>!</p>\n";
+    stream << u"<p>"_s
+           << AboutDialog::tr(
+                  "Everyone else who <a "
+                  "href='https://github.com/PolyMC/PolyMC/graphs/"
+                  "contributors'>contributed</a>!")
+           << u"</p>\n"_s;
     stream << "<br />\n";
 
     stream << "</center>\n";

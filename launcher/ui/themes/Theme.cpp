@@ -454,7 +454,6 @@ Theme Theme::loadCustom(const Theme& base, const QString& folder)
 {
     Theme theme;
     theme.m_id = folder;
-    theme.m_custom_name = u"Custom"_s;
     theme.m_has_color_scheme = true;
     theme.m_palette = base.colorScheme();
     theme.m_style_sheet = base.appStyleSheet();
@@ -482,7 +481,7 @@ Theme Theme::loadCustom(const Theme& base, const QString& folder)
                              theme.m_fade_color, theme.m_custom_name,
                              theme.m_qt_theme))
     {
-        theme.m_custom_name = u"Custom"_s;
+        theme.m_custom_name.clear();
         theme.m_palette = base.colorScheme();
         theme.m_fade_color = base.fadeColor();
         theme.m_fade_amount = base.fadeAmount();
@@ -492,7 +491,7 @@ Theme Theme::loadCustom(const Theme& base, const QString& folder)
         {
             writeCustomThemeJson(json_path, theme.m_palette,
                                  theme.m_fade_amount, theme.m_fade_color,
-                                 theme.m_custom_name, theme.m_qt_theme);
+                                 u"Custom"_s, theme.m_qt_theme);
         }
     }
     else if (theme.m_fade_color.isValid())
@@ -540,6 +539,10 @@ QString Theme::name() const
     if (m_name_key)
     {
         return QCoreApplication::translate("QObject", m_name_key);
+    }
+    if (m_custom_name.isEmpty())
+    {
+        return QCoreApplication::translate("Theme", "Custom");
     }
     return m_custom_name;
 }

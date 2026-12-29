@@ -183,6 +183,8 @@ public: /* queries */
         }
     }
 
+    QString typeDisplayName() const;
+
     QPixmap getFace() const;
 
     //! Returns the current state of the account

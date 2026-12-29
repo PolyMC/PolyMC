@@ -294,7 +294,7 @@ bool ConcurrentTask::abort()
         {
             // Transition out of Inactive before emitting terminal signals.
             m_state = State::AbortedByUser;
-            m_failReason = u"Aborted."_s;
+            m_failReason = tr("Aborted.");
             Q_EMIT aborted();
             Q_EMIT finished();
         }

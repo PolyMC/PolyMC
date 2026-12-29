@@ -618,9 +618,9 @@ void ModrinthCreationTask::startCreation()
         // Apply the overrides
         if (!FS::mergeFolders(minecraft_path, client_override_path))
         {
-            finishCreation(
-                Unexpected(tr("Could not overwrite / create new files:\n") +
-                           u"client overrides"_s));
+            finishCreation(Unexpected(
+                tr("Could not overwrite or create files from client "
+                   "overrides.")));
             return;
         }
         FS::deletePath(client_override_path);

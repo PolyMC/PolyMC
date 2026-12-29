@@ -395,9 +395,7 @@ QVariant AccountList::data(const QModelIndex& index, int role) const
 
                 case TypeColumn:
                 {
-                    QString type_string = account->typeString();
-                    type_string[0] = type_string[0].toUpper();
-                    return type_string;
+                    return account->typeDisplayName();
                 }
 
                 case StatusColumn:

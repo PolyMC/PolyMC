@@ -2231,12 +2231,19 @@ void MainWindow::on_actionCreateShortcut_triggered()
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
     QString escaped_instance_id = instance_id;
     escaped_instance_id.replace(u'"', QStringLiteral("\\\""));
-    const QString shortcut_path = QDir::toNativeSeparators(FS::pathCombine(
-        desktop, QStringLiteral("Launch %1.lnk").arg(safe_name)));
+    QString shortcut_name =
+        FS::removeInvalidFilenameChars(tr("Launch %1").arg(safe_name));
+    shortcut_name.replace(QStringLiteral(".."), QStringLiteral("_"));
+    if (shortcut_name.isEmpty())
+    {
+        shortcut_name = QStringLiteral("Launch %1").arg(safe_name);
+    }
+    const QString shortcut_path = QDir::toNativeSeparators(
+        FS::pathCombine(desktop, shortcut_name + QStringLiteral(".lnk")));
     createLink(
         QDir::toNativeSeparators(executable_path).toStdWString().c_str(),
         shortcut_path.toStdWString().c_str(),
-        QStringLiteral("Launch instance %1").arg(name).toStdWString().c_str(),
+        tr("Launch instance %1").arg(name).toStdWString().c_str(),
         QStringLiteral("-l \"%1\"")
             .arg(escaped_instance_id)
             .toStdWString()

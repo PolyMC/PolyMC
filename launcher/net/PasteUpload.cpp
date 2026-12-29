@@ -222,18 +222,22 @@ Result<> PasteUpload::handleResponse(QNetworkReply& reply,
             if (json_obj.value("status"_L1).toString() != "success"_L1)
             {
                 const QString err_code = json_obj.value("error"_L1).toString();
-                const QString message =
+                const QString raw_message =
                     json_obj.value("message"_L1).isString()
                         ? json_obj.value("message"_L1).toString()
-                        : u"none"_s;
+                        : QString();
                 qCCritical(lcNet)
                     << m_upload_url << "returned error:" << err_code;
-                qCCritical(lcNet) << "Error message:" << message;
+                qCCritical(lcNet)
+                    << "Error message:"
+                    << (raw_message.isEmpty() ? u"none"_s : raw_message);
                 qCCritical(lcNet) << "Response body:" << body;
+                const QString display_message =
+                    raw_message.isEmpty() ? tr("none") : raw_message;
                 return Unexpected(
                     tr("Error: %1 returned an error code: %2\nError "
                        "message: %3")
-                        .arg(m_upload_url, err_code, message));
+                        .arg(m_upload_url, err_code, display_message));
             }
             m_paste_link = m_base_url + u"/p/anonymous/"_s +
                            json_obj.value("result"_L1)

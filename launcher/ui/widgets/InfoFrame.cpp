@@ -223,8 +223,8 @@ void InfoFrame::updateWithResource(Resource& resource)
     }
     if (!resource.authors().isEmpty())
     {
-        text += QStringLiteral(" by ") +
-                resource.authors().join(QStringLiteral(", ")).toHtmlEscaped();
+        text = tr("%1 by %2").arg(
+            text, resource.authors().join(QStringLiteral(", ")).toHtmlEscaped());
     }
 
     setName(text);

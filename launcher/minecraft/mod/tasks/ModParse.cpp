@@ -467,10 +467,9 @@ std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
                 }
 
                 if (manifest_version.contains(
-                        "task ':jar' property 'archiveVersion'"_L1) ||
-                    manifest_version.isEmpty())
+                        "task ':jar' property 'archiveVersion'"_L1))
                 {
-                    manifest_version = u"NONE"_s;
+                    manifest_version.clear();
                 }
                 details.version = manifest_version;
             }

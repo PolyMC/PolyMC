@@ -728,7 +728,7 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
                 {
                     if (patch->isCustom())
                     {
-                        return u"%1 (Custom)"_s.arg(patch->getVersion());
+                        return tr("%1 (Custom)").arg(patch->getVersion());
                     }
                     else
                     {

@@ -355,7 +355,9 @@ Result<> World::install(const QString& to, const QString& name)
     if (!FS::ensureFolderPathExists(final_path))
     {
         return Unexpected(
-            u"Failed to create world directory %1."_s.arg(final_path));
+            QCoreApplication::translate("World",
+                                        "Failed to create world directory %1.")
+                .arg(final_path));
     }
     if (m_containerFile.isFile())
     {
@@ -373,12 +375,15 @@ Result<> World::install(const QString& to, const QString& name)
         if (!FS::copy(from, final_path).run())
         {
             return Unexpected(
-                u"Failed to copy world from %1 to %2."_s.arg(from, final_path));
+                QCoreApplication::translate(
+                    "World", "Failed to copy world from %1 to %2.")
+                    .arg(from, final_path));
         }
     }
     else
     {
-        return Unexpected(u"World container is neither a file nor a folder."_s);
+        return Unexpected(QCoreApplication::translate(
+            "World", "World container is neither a file nor a folder."));
     }
 
     if (!name.isEmpty() && m_actualName != name)
@@ -397,7 +402,8 @@ Result<> World::rename(const QString& to)
 {
     if (m_containerFile.isFile())
     {
-        return Unexpected(u"Cannot rename a zipped world in place."_s);
+        return Unexpected(QCoreApplication::translate(
+            "World", "Cannot rename a zipped world in place."));
     }
 
     auto raw_data = getLevelDatDataFromFS(m_containerFile);
@@ -414,14 +420,17 @@ Result<> World::rename(const QString& to)
     NBT::Tag* data_tag = world_data.value().find("Data", NBT::TagType::Compound);
     if (!data_tag || !data_tag->asCompound())
     {
-        return Unexpected(u"level.dat is missing its Data compound."_s);
+        return Unexpected(QCoreApplication::translate(
+            "World", "level.dat is missing its Data compound."));
     }
     data_tag->asCompound()->set("LevelName", NBT::Tag::makeString(to));
     auto serialized = serializeLevelDat(world_data.value());
     if (!serialized)
     {
         return Unexpected(
-            u"Unable to serialize level.dat: "_s + serialized.error());
+            QCoreApplication::translate("World",
+                                        "Unable to serialize level.dat: %1")
+                .arg(serialized.error()));
     }
 
     if (auto write_res =
@@ -444,9 +453,10 @@ Result<> World::rename(const QString& to)
         if (!container.rename(new_path))
         {
             return Unexpected(
-                u"Failed to rename world directory %1 to %2: %3"_s.arg(
-                    m_containerFile.absoluteFilePath(), new_path,
-                    container.errorString()));
+                QCoreApplication::translate(
+                    "World", "Failed to rename world directory %1 to %2: %3")
+                    .arg(m_containerFile.absoluteFilePath(), new_path,
+                         container.errorString()));
         }
         m_containerFile = QFileInfo(new_path);
         m_folderName = m_containerFile.fileName();

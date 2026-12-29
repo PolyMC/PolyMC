@@ -294,9 +294,9 @@ void LauncherPage::onDynamicAccentToggled(bool checked)
 void LauncherPage::onCatSettingsChanged()
 {
     const auto settings = APPLICATION->settings();
-    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
+    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentData())
     {
-        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
+        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentData());
     }
     if (settings->get(u"CatPosition"_s) !=
         ui->themeComboBoxCatPosition->currentData())
@@ -352,9 +352,9 @@ void LauncherPage::applySettings()
         settings->set(u"IconTheme"_s, new_icon_theme);
     }
 
-    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
+    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentData())
     {
-        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
+        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentData());
     }
 
     if (settings->get(u"CatPosition"_s) !=
@@ -477,12 +477,11 @@ void LauncherPage::loadSettings()
         ui->dynamicAccentCheckBox->setChecked(
             settings->get(u"DynamicAccentTinting"_s).toBool());
 
-        // TODO: Don't make it hardcoded via strings
         const auto current_cat_style = settings->get(u"CatStyle"_s).toString();
-        ui->themeComboBoxCat->addItem(u"BackgroundCat"_s);
-        ui->themeComboBoxCat->addItem(u"Jinx"_s);
-        ui->themeComboBoxCat->addItem(u"Floppa"_s);
-        ui->themeComboBoxCat->addItem(u"Manul"_s);
+        ui->themeComboBoxCat->addItem(tr("Default"), u"BackgroundCat"_s);
+        ui->themeComboBoxCat->addItem(u"Jinx"_s, u"Jinx"_s);
+        ui->themeComboBoxCat->addItem(u"Floppa"_s, u"Floppa"_s);
+        ui->themeComboBoxCat->addItem(u"Manul"_s, u"Manul"_s);
 
         if (current_cat_style == "Manul"_L1)
         {

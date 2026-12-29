@@ -147,7 +147,7 @@ void Task::emitAborted()
         return;
     }
     m_state = State::AbortedByUser;
-    m_failReason = u"Aborted."_s;
+    m_failReason = tr("Aborted.");
     qCDebug(logCategory()) << "Task" << describe() << "aborted.";
     Q_EMIT aborted();
     Q_EMIT finished();
