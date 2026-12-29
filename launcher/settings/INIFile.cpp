@@ -198,7 +198,7 @@ bool INIFile::loadFile(QByteArrayView data)
         const QString value_text =
             unescape(line.sliced(equals_index + 1).trimmed());
 
-        this->operator[](key) = QVariant(value_text);
+        insert(key, QVariant(value_text));
     }
 
     return true;
@@ -206,14 +206,10 @@ bool INIFile::loadFile(QByteArrayView data)
 
 QVariant INIFile::get(const QString& key, const QVariant& def) const
 {
-    if (!this->contains(key))
-    {
-        return def;
-    }
-    return this->operator[](key);
+    return value(key, def);
 }
 
 void INIFile::set(const QString& key, const QVariant& value)
 {
-    this->operator[](key) = value;
+    insert(key, value);
 }
