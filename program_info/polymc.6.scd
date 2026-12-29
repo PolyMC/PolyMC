@@ -77,9 +77,11 @@ only when a name is ambiguous.
 	another PolyMC process is currently running on that data folder.
 
 *account list* [*-t, --type*=TYPE]
-	List configured accounts (read-only). Optionally filter by account type
-	(*msa*, *offline*, or *authlib-injector*). Tokens and credentials are never
-	printed.
+	List configured accounts (read-only), including each account's list *index*
+	(and *authlibServer* in JSON for *authlib-injector* accounts). Optionally
+	filter by account type (*msa*, *offline*, or *authlib-injector*). Tokens and
+	credentials are never printed. Fails with exit status *1* if an existing
+	*accounts.json* is damaged or contains unreadable entries.
 
 *account add-microsoft* [*--timeout*=SECONDS]
 	Sign in with a Microsoft account using the OAuth device-code flow. The
@@ -87,32 +89,39 @@ only when a name is ambiguous.
 	they are emitted as a single-line JSON object
 	{"event":"device-code","verificationUri":"...","verificationUriComplete":"...","userCode":"...","expiresIn":N}
 	while standard output receives the final account or error JSON document.
-	Supports *--timeout* (1-86400 seconds) and Ctrl+C cancellation. Cannot be
-	combined with *-q/--quiet*.
+	Diagnostic log lines may appear on standard error around the prompt; scripts
+	should scan standard error line by line and skip lines until one parses as a
+	JSON object with "event":"device-code". Supports *--timeout* (1-86400
+	seconds) and Ctrl+C cancellation. Timeout and Ctrl+C exit with status *6*
+	and set *error.details.reason* to *timeout* or *cancelled*; network failures
+	before an HTTP response exit with status *4*. Cannot be combined with
+	*-q/--quiet*.
 
 *account add-offline* USERNAME [*--ignore-username-rules*]
 	Add an offline account with the given username, enforcing standard Minecraft
 	username rules (2-16 ASCII letters, digits, or underscores) unless
-	*--ignore-username-rules* is passed. Follows the same ownership check as the
-	GUI when built with strict DRM.
+	*--ignore-username-rules* is passed. Control characters are always rejected
+	on the CLI. Follows the same ownership check as the GUI when built with
+	strict DRM.
 
-*account remove* ACCOUNT [*-t, --type*=TYPE] *-y, --yes*
+*account remove* ACCOUNT [*-t, --type*=TYPE] [*--index*=N] *-y, --yes*
 	Remove the account matching ACCOUNT (profile ID, profile name, or display
 	name). Fails with exit status *8* unless *-y/--yes* is passed. Ambiguous
-	names fail with exit status *2*; use a profile ID or *--type* to
-	disambiguate.
+	matches fail with exit status *2*; use a profile ID, *--type*, or *--index*
+	(using the *index* from *account list*) to disambiguate.
 
-*account set-default* ACCOUNT [*-t, --type*=TYPE]
+*account set-default* ACCOUNT [*-t, --type*=TYPE] [*--index*=N]
 	Set the default account matching ACCOUNT.
 
 *account clear-default*
 	Clear the default account.
 
-*account upload-skin* FILE [*-a, --account*=ACCOUNT] [*-t, --type*=TYPE] [*-m, --model*=VARIANT]
+*account upload-skin* FILE [*-a, --account*=ACCOUNT] [*-t, --type*=TYPE] [*--index*=N] [*-m, --model*=VARIANT]
 	Upload a PNG skin file (local path or *file://* URL) for a Microsoft account
 	(defaults to the default account). VARIANT may be *classic* (*steve*) or
 	*slim* (*alex*), defaulting to *classic*. Relative paths are resolved from
-	the caller's working directory.
+	the caller's working directory. Ctrl+C cancellation exits with status *1*
+	and sets *error.details.reason* to *cancelled*.
 
 # EXIT STATUS
 
