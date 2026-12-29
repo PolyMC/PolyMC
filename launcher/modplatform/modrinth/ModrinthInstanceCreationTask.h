@@ -114,5 +114,5 @@ private:
     QList<ModpackMetadata::Entry> m_metadata_entries;
     QHash<QObject*, FallbackDownload> m_fallback_downloads;
 
-    std::optional<InstancePtr> m_instance;
+    InstancePtr m_instance;
 };

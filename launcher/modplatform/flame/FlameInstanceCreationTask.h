@@ -13,7 +13,6 @@
 #include <QWidget>
 
 #include <memory>
-#include <optional>
 #include <utility>
 
 #include "QObjectPtr.h"
@@ -79,5 +78,5 @@ private:
     // The mods of the pack, to look up once they're installed
     QList<ModpackMetadata::Entry> m_metadata_entries;
 
-    std::optional<InstancePtr> m_instance;
+    InstancePtr m_instance;
 };

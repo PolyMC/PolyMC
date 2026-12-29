@@ -82,9 +82,9 @@ QString FlameCreationTask::effectiveManagedPackID() const
     {
         return m_managed_id;
     }
-    if (m_instance && m_instance.value()->getManagedPackType() == "flame"_L1)
+    if (m_instance && m_instance->getManagedPackType() == "flame"_L1)
     {
-        return m_instance.value()->getManagedPackID();
+        return m_instance->getManagedPackID();
     }
     return {};
 }
@@ -96,9 +96,8 @@ bool FlameCreationTask::promptForUntrustedMods()
         return true;
     }
 
-    const QString minecraft_path = FS::pathCombine(
-        m_stagingPath,
-        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr));
+    const QString minecraft_path =
+        FS::pathCombine(m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
     const QStringList untrusted_mods =
         UntrustedModsDialog::collectBundledMods(minecraft_path);
     if (untrusted_mods.isEmpty())
@@ -436,8 +435,7 @@ void FlameCreationTask::startCreation()
                                       override_path);
 
             const QString minecraft_path = FS::pathCombine(
-                m_stagingPath, InstanceTask::gameDirName(
-                                   m_instance ? m_instance->get() : nullptr));
+                m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
             if (!FS::move(override_path, minecraft_path))
             {
                 finishCreation(Unexpected(
@@ -488,8 +486,7 @@ void FlameCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    InstanceTask::copyInstanceConfig(m_instance ? m_instance->get() : nullptr,
-                                     m_stagingPath);
+    InstanceTask::copyInstanceConfig(m_instance.get(), m_stagingPath);
     auto instance_settings = std::make_shared<SettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -569,8 +566,7 @@ void FlameCreationTask::startCreation()
         }
 
         const QString jar_mods_path = FS::pathCombine(
-            m_stagingPath,
-            InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr),
+            m_stagingPath, InstanceTask::gameDirName(m_instance.get()),
             u"jarmods"_s);
         const QFileInfo jar_mods_info(jar_mods_path);
         if (jar_mods_info.isDir())
@@ -697,8 +693,7 @@ void FlameCreationTask::setupDownloadJob()
     auto files_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDownload"_s,
                                                   APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString game_dir =
-        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr);
+    const QString game_dir = InstanceTask::gameDirName(m_instance.get());
     const QString minecraft_dir = FS::pathCombine(m_stagingPath, game_dir);
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
@@ -814,9 +809,8 @@ void FlameCreationTask::reclassifyUnclassifiedDownloads()
         return;
     }
 
-    const QString minecraft_dir = FS::pathCombine(
-        m_stagingPath,
-        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr));
+    const QString minecraft_dir =
+        FS::pathCombine(m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
     const auto downloads = std::move(m_unclassified_downloads);
     m_unclassified_downloads.clear();
 
@@ -883,8 +877,7 @@ void FlameCreationTask::onFilesJobFinished()
     {
         m_current_task = ModpackMetadata::createTask(
             QDir(FS::pathCombine(m_stagingPath,
-                                 InstanceTask::gameDirName(
-                                     m_instance ? m_instance->get() : nullptr),
+                                 InstanceTask::gameDirName(m_instance.get()),
                                  u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
@@ -933,29 +926,27 @@ void FlameCreationTask::finalizeCreation()
     // Update information of the already installed instance, if any.
     if (m_instance)
     {
-        auto instance = m_instance.value();
-
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
-        const QString old_version = instance->getManagedPackVersionName();
+        const QString old_version = m_instance->getManagedPackVersionName();
         if (!m_explicit_target && !old_version.isEmpty() &&
-            instance->name().contains(old_version))
+            m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, instance->name(),
+            if (askForChangingInstanceName(m_parent, m_instance->name(),
                                            name()) ==
                 InstanceNameChange::ShouldChange)
             {
-                instance->setName(name());
+                m_instance->setName(name());
             }
         }
 
-        instance->setManagedPack(u"flame"_s, effectiveManagedPackID(),
-                                 m_pack.name, m_managed_version_id,
-                                 m_pack.version);
-        instance->setManagedPackSource({});
-        instance->saveNow();
+        m_instance->setManagedPack(u"flame"_s, effectiveManagedPackID(),
+                                   m_pack.name, m_managed_version_id,
+                                   m_pack.version);
+        m_instance->setManagedPackSource({});
+        m_instance->saveNow();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 

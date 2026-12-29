@@ -39,8 +39,6 @@
 #include <QString>
 #include <QStringView>
 
-#include <optional>
-
 struct GradleSpecifier
 {
     GradleSpecifier() noexcept
@@ -75,7 +73,7 @@ struct GradleSpecifier
         m_artifactId.clear();
         m_version.clear();
         m_classifier.clear();
-        m_extension.reset();
+        m_extension.clear();
 
         static const QRegularExpression matcher(
             QRegularExpression::anchoredPattern(
@@ -110,9 +108,9 @@ struct GradleSpecifier
         {
             result += QStringLiteral(":") + m_classifier;
         }
-        if (m_extension.has_value())
+        if (!m_extension.isEmpty())
         {
-            result += QStringLiteral("@") + *m_extension;
+            result += QStringLiteral("@") + m_extension;
         }
         return result;
     }
@@ -170,7 +168,7 @@ struct GradleSpecifier
     }
     inline QString extension() const noexcept
     {
-        return m_extension ? *m_extension : QStringLiteral("jar");
+        return !m_extension.isEmpty() ? m_extension : QStringLiteral("jar");
     }
     inline QString artifactPrefix() const
     {
@@ -221,7 +219,7 @@ private:
     QString m_artifactId;
     QString m_version;
     QString m_classifier;
-    std::optional<QString> m_extension;
+    QString m_extension;
     bool m_valid = false;
 };
 

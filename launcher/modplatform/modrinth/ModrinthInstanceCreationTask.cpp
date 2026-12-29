@@ -589,8 +589,7 @@ void ModrinthCreationTask::startCreation()
 
     const QString minecraft_path = FS::pathCombine(
         m_stagingPath,
-        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr,
-                                  u".minecraft"));
+        InstanceTask::gameDirName(m_instance.get(), u".minecraft"));
 
     const QString override_path =
         FS::pathCombine(m_stagingPath, u"overrides"_s);
@@ -638,8 +637,7 @@ void ModrinthCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    InstanceTask::copyInstanceConfig(m_instance ? m_instance->get() : nullptr,
-                                     m_stagingPath);
+    InstanceTask::copyInstanceConfig(m_instance.get(), m_stagingPath);
     auto instance_settings = std::make_shared<SettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -790,8 +788,7 @@ void ModrinthCreationTask::onFilesJobFinished()
         m_metadata_task = ModpackMetadata::createTask(
             QDir(FS::pathCombine(
                 m_stagingPath,
-                InstanceTask::gameDirName(
-                    m_instance ? m_instance->get() : nullptr, u".minecraft"),
+                InstanceTask::gameDirName(m_instance.get(), u".minecraft"),
                 u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
@@ -841,29 +838,27 @@ void ModrinthCreationTask::finalizeCreation()
     // Update information of the already installed instance, if any.
     if (m_instance)
     {
-        auto instance = m_instance.value();
-
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
-        const auto old_version = instance->getManagedPackVersionName();
+        const auto old_version = m_instance->getManagedPackVersionName();
         if (!m_explicit_target && !old_version.isEmpty() &&
-            instance->name().contains(old_version))
+            m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, instance->name(),
+            if (askForChangingInstanceName(m_parent, m_instance->name(),
                                            name()) ==
                 InstanceNameChange::ShouldChange)
             {
-                instance->setName(name());
+                m_instance->setName(name());
             }
         }
 
-        instance->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
-                                 m_managed_name, effectiveManagedVersionID(),
-                                 effectiveManagedVersionName());
-        instance->setManagedPackSource(effectiveManagedPackSource());
-        instance->saveNow();
+        m_instance->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
+                                   m_managed_name, effectiveManagedVersionID(),
+                                   effectiveManagedVersionName());
+        m_instance->setManagedPackSource(effectiveManagedPackSource());
+        m_instance->saveNow();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
@@ -1189,9 +1184,9 @@ QString ModrinthCreationTask::effectiveManagedPackID() const
     {
         return id;
     }
-    if (m_instance && m_instance.value()->getManagedPackType() == "modrinth"_L1)
+    if (m_instance && m_instance->getManagedPackType() == "modrinth"_L1)
     {
-        return m_instance.value()->getManagedPackID();
+        return m_instance->getManagedPackID();
     }
     return {};
 }
@@ -1203,9 +1198,9 @@ QString ModrinthCreationTask::effectiveManagedPackSource() const
         return m_pack_source.api_url;
     }
     if (m_project_id.isEmpty() && QUrl(m_source_url).isLocalFile() &&
-        m_instance && m_instance.value()->getManagedPackType() == "modrinth"_L1)
+        m_instance && m_instance->getManagedPackType() == "modrinth"_L1)
     {
-        return m_instance.value()->getManagedPackSource();
+        return m_instance->getManagedPackSource();
     }
     return {};
 }
