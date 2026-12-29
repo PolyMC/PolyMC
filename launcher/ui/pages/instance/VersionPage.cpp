@@ -210,7 +210,10 @@ VersionPage::VersionPage(MinecraftInstance* instance, QWidget* parent)
 
     m_profile = m_inst->getPackProfile();
 
-    m_profile->reload(Net::Mode::Online);
+    if (const auto res = m_profile->reload(Net::Mode::Online); !res)
+    {
+        qCWarning(lcLauncher) << res.error();
+    }
 
     auto* icon_proxy = new IconProxy(ui->packageView);
     icon_proxy->setSourceModel(m_profile);
@@ -391,7 +394,10 @@ void VersionPage::updateButtons(int row)
 
 void VersionPage::on_actionReload_triggered()
 {
-    m_profile->reload(Net::Mode::Online);
+    if (const auto res = m_profile->reload(Net::Mode::Online); !res)
+    {
+        qCWarning(lcLauncher) << res.error();
+    }
     if (m_container)
     {
         m_container->refreshContainer();
@@ -411,7 +417,10 @@ void VersionPage::on_actionRemove_triggered()
         }
     }
     updateButtons();
-    m_profile->reload(Net::Mode::Online);
+    if (const auto res = m_profile->reload(Net::Mode::Online); !res)
+    {
+        qCWarning(lcLauncher) << res.error();
+    }
     if (m_container)
     {
         m_container->refreshContainer();
@@ -518,7 +527,10 @@ void VersionPage::on_actionChange_version_triggered()
     const bool important = (uid == "net.minecraft"_L1);
     m_profile->setComponentVersion(
         uid, version_dialog.selectedVersion()->descriptor(), important);
-    m_profile->resolve(Net::Mode::Online);
+    if (const auto res = m_profile->resolve(Net::Mode::Online); !res)
+    {
+        qCWarning(lcLauncher) << res.error();
+    }
     if (m_container)
     {
         m_container->refreshContainer();
@@ -597,7 +609,10 @@ void VersionPage::installLoader(const QString& uid)
     {
         m_profile->setComponentVersion(
             uid, version_dialog.selectedVersion()->descriptor());
-        m_profile->resolve(Net::Mode::Online);
+        if (const auto res = m_profile->resolve(Net::Mode::Online); !res)
+    {
+        qCWarning(lcLauncher) << res.error();
+    }
         preselect(m_profile->rowCount(QModelIndex()) - 1);
         if (m_container)
         {

@@ -19,6 +19,7 @@
 #include <QMap>
 #include <QUrl>
 #include <QDir>
+#include "Result.h"
 #include "net/NetAction.h"
 #include "net/NetJob.h"
 
@@ -54,12 +55,12 @@ bool isValidAssetsId(const QString& id);
 /// local network.
 bool isLocalMetadataHost(const QString& host);
 
-bool loadAssetsIndexJson(const QString& id, const QString& path,
-                         AssetsIndex& index);
+[[nodiscard]] Result<AssetsIndex> loadAssetsIndexJson(const QString& id,
+                                                      const QString& path);
 
 QDir getAssetsDir(const QString& id, const QString& resources);
 
-/// Reconstruct a virtual assets folder for the given assets ID and return the
-/// folder
-bool reconstructAssets(const QString& id, const QString& resources);
+/// Reconstruct a virtual assets folder for the given assets ID.
+[[nodiscard]] Result<> reconstructAssets(const QString& id,
+                                         const QString& resources);
 }  // namespace AssetsUtils

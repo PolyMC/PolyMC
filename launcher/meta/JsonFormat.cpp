@@ -109,10 +109,11 @@ QString internPooled(const QString& value, QHash<QString, QString>* pool)
     return value;
 }
 
-Result<> parseRequiresPooled(const QJsonObject& obj, RequireSet* ptr,
-                             const QString& key,
-                             QHash<QString, QString>* pool) noexcept
+Result<RequireSet> parseRequiresPooled(const QJsonObject& obj,
+                                       const QString& key,
+                                       QHash<QString, QString>* pool) noexcept
 {
+    RequireSet result;
     if (obj.contains(key))
     {
         auto requires_array_res = requireArray(obj, key);
@@ -121,7 +122,7 @@ Result<> parseRequiresPooled(const QJsonObject& obj, RequireSet* ptr,
             return Unexpected(std::move(requires_array_res).error());
         }
         const QJsonArray requires_array = std::move(requires_array_res).value();
-        ptr->reserve(static_cast<size_t>(requires_array.size()));
+        result.reserve(static_cast<size_t>(requires_array.size()));
         for (const QJsonValue& item : requires_array)
         {
             auto require_object_res = requireObject(item);
@@ -141,10 +142,10 @@ Result<> parseRequiresPooled(const QJsonObject& obj, RequireSet* ptr,
                 internPooled(ensureString(require_object, "equals"), pool);
             const QString suggests =
                 internPooled(ensureString(require_object, "suggests"), pool);
-            ptr->insert({uid, equals, suggests});
+            result.insert({uid, equals, suggests});
         }
     }
-    return {};
+    return result;
 }
 
 struct ParsedVersionList
@@ -218,19 +219,18 @@ static Result<VersionPtr> parseCommonVersion(const QString& uid,
     version->setType(internVersionType(ensureString(obj, "type", QString())));
     version->setRecommended(ensureBoolean(obj, "recommended", false));
     version->setVolatile(ensureBoolean(obj, "volatile", false));
-    RequireSet required;
-    RequireSet conflicts;
-    if (auto res = parseRequiresPooled(obj, &required, u"requires"_s, pool);
-        !res)
+    auto required = parseRequiresPooled(obj, u"requires"_s, pool);
+    if (!required)
     {
-        return Unexpected(std::move(res).error());
+        return Unexpected(std::move(required).error());
     }
-    if (auto res = parseRequiresPooled(obj, &conflicts, u"conflicts"_s, pool);
-        !res)
+    auto conflicts = parseRequiresPooled(obj, u"conflicts"_s, pool);
+    if (!conflicts)
     {
-        return Unexpected(std::move(res).error());
+        return Unexpected(std::move(conflicts).error());
     }
-    version->setRequires(std::move(required), std::move(conflicts));
+    version->setRequires(std::move(required).value(),
+                         std::move(conflicts).value());
     return version;
 }
 
@@ -304,29 +304,31 @@ static Result<ParsedVersionList> parseVersionListInternal(
     return out;
 }
 
-MetadataVersion parseFormatVersion(const QJsonObject& obj,
-                                   bool required) noexcept
+Result<MetadataVersion> parseFormatVersion(const QJsonObject& obj,
+                                           bool required) noexcept
 {
     if (!obj.contains("formatVersion"_L1))
     {
         if (required)
         {
-            return MetadataVersion::Invalid;
+            return Unexpected(QObject::tr("Missing formatVersion field."));
         }
         return MetadataVersion::InitialRelease;
     }
     const QJsonValue format_version = obj.value("formatVersion"_L1);
     if (!format_version.isDouble())
     {
-        return MetadataVersion::Invalid;
+        return Unexpected(QObject::tr("formatVersion must be a number."));
     }
-    switch (format_version.toInt())
+    const int version_num = format_version.toInt();
+    switch (version_num)
     {
         case 0:
         case 1:
             return MetadataVersion::InitialRelease;
         default:
-            return MetadataVersion::Invalid;
+            return Unexpected(
+                QObject::tr("Unknown format version %1!").arg(version_num));
     }
 }
 
@@ -342,65 +344,47 @@ void serializeFormatVersion(QJsonObject& obj,
 
 Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept
 {
-    const MetadataVersion version = parseFormatVersion(obj);
-    switch (version)
+    if (auto version = parseFormatVersion(obj); !version)
     {
-        case MetadataVersion::InitialRelease:
-        {
-            auto parsed = parseIndexInternal(obj);
-            if (!parsed)
-            {
-                return Unexpected(std::move(parsed).error());
-            }
-            ptr->merge(parsed.value());
-            return {};
-        }
-        case MetadataVersion::Invalid:
-            return Unexpected(QObject::tr("Unknown format version!"));
+        return Unexpected(std::move(version).error());
     }
-    return Unexpected(QObject::tr("Unknown format version!"));
+    auto parsed = parseIndexInternal(obj);
+    if (!parsed)
+    {
+        return Unexpected(std::move(parsed).error());
+    }
+    ptr->merge(parsed.value());
+    return {};
 }
 
 Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr) noexcept
 {
-    const MetadataVersion version = parseFormatVersion(obj);
-    switch (version)
+    if (auto version = parseFormatVersion(obj); !version)
     {
-        case MetadataVersion::InitialRelease:
-        {
-            auto parsed = parseVersionListInternal(obj);
-            if (!parsed)
-            {
-                return Unexpected(std::move(parsed).error());
-            }
-            ptr->mergeParsed(parsed.value().m_name, parsed.value().m_versions);
-            return {};
-        }
-        case MetadataVersion::Invalid:
-            return Unexpected(QObject::tr("Unknown format version!"));
+        return Unexpected(std::move(version).error());
     }
-    return Unexpected(QObject::tr("Unknown format version!"));
+    auto parsed = parseVersionListInternal(obj);
+    if (!parsed)
+    {
+        return Unexpected(std::move(parsed).error());
+    }
+    ptr->mergeParsed(parsed.value().m_name, parsed.value().m_versions);
+    return {};
 }
 
 Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
 {
-    const MetadataVersion version = parseFormatVersion(obj);
-    switch (version)
+    if (auto version = parseFormatVersion(obj); !version)
     {
-        case MetadataVersion::InitialRelease:
-        {
-            auto parsed = parseVersionInternal(obj);
-            if (!parsed)
-            {
-                return Unexpected(std::move(parsed).error());
-            }
-            ptr->merge(parsed.value());
-            return {};
-        }
-        case MetadataVersion::Invalid:
-            return Unexpected(QObject::tr("Unknown format version!"));
+        return Unexpected(std::move(version).error());
     }
-    return Unexpected(QObject::tr("Unknown format version!"));
+    auto parsed = parseVersionInternal(obj);
+    if (!parsed)
+    {
+        return Unexpected(std::move(parsed).error());
+    }
+    ptr->merge(parsed.value());
+    return {};
 }
 
 /*
@@ -408,10 +392,10 @@ Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
 {"uid":"foo", "equals":"version"}
 ]
 */
-Result<> parseRequires(const QJsonObject& obj, RequireSet* ptr,
-                       const QString& key) noexcept
+Result<RequireSet> parseRequires(const QJsonObject& obj,
+                                 const QString& key) noexcept
 {
-    return parseRequiresPooled(obj, ptr, key, nullptr);
+    return parseRequiresPooled(obj, key, nullptr);
 }
 
 void serializeRequires(QJsonObject& obj, const RequireSet* ptr,

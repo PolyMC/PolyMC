@@ -540,7 +540,11 @@ void WorldListPage::on_actionCopy_triggered()
 
     if (self && ok && name.length() > 0)
     {
-        world.install(m_worlds->dir().absolutePath(), name);
+        if (const auto res = world.install(m_worlds->dir().absolutePath(), name);
+            !res)
+        {
+            QMessageBox::warning(this, tr("Copy World"), res.error());
+        }
     }
 }
 
@@ -578,7 +582,10 @@ void WorldListPage::on_actionRename_triggered()
 
     if (self && ok && name.length() > 0)
     {
-        world.rename(name);
+        if (const auto res = world.rename(name); !res)
+        {
+            QMessageBox::warning(this, tr("Rename World"), res.error());
+        }
     }
 }
 

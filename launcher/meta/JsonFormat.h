@@ -172,13 +172,12 @@ private:
 [[nodiscard]] Result<> parseVersionList(const QJsonObject& obj,
                                         VersionList* ptr) noexcept;
 
-MetadataVersion parseFormatVersion(const QJsonObject& obj,
-                                   bool required = true) noexcept;
+[[nodiscard]] Result<MetadataVersion> parseFormatVersion(
+    const QJsonObject& obj, bool required = true) noexcept;
 void serializeFormatVersion(QJsonObject& obj, MetadataVersion version) noexcept;
 
-// FIXME: this has a different shape than the others...FIX IT!?
-[[nodiscard]] Result<> parseRequires(
-    const QJsonObject& obj, RequireSet* ptr,
+[[nodiscard]] Result<RequireSet> parseRequires(
+    const QJsonObject& obj,
     const QString& key = QStringLiteral("requires")) noexcept;
 void serializeRequires(
     QJsonObject& obj, const RequireSet* ptr,

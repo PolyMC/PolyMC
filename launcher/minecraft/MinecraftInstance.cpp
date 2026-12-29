@@ -501,7 +501,10 @@ bool MinecraftInstance::supportsDemo() const
     {
         return false;
     }
-    m_components->ensureLoaded();
+    if (const auto res = m_components->ensureLoaded(); !res)
+    {
+        qCWarning(lcMinecraft) << res.error();
+    }
     const Version instance_version{
         m_components->getComponentVersion(u"net.minecraft"_s)};
     return instance_version >= Version(u"1.3.1"_s);
@@ -815,7 +818,10 @@ QString MinecraftInstance::getStatusbarDescription()
         desc_traits.append(tr("broken"));
     }
 
-    m_components->ensureLoaded();
+    if (const auto res = m_components->ensureLoaded(); !res)
+    {
+        qCWarning(lcMinecraft) << res.error();
+    }
     const QString minecraft_version =
         m_components->getComponentVersion(u"net.minecraft"_s);
 

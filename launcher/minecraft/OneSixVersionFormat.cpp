@@ -186,17 +186,12 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 
     const QJsonObject root = doc.object();
 
-    const Meta::MetadataVersion format_version =
-        Meta::parseFormatVersion(root, false);
-    switch (format_version)
+    if (const auto format_version = Meta::parseFormatVersion(root, false);
+        !format_version)
     {
-        case Meta::MetadataVersion::InitialRelease:
-            break;
-        case Meta::MetadataVersion::Invalid:
-            return Unexpected(
-                filename +
-                u" does not contain a recognizable "
-                "version of the metadata format."_s);
+        return Unexpected(
+            u"%1 does not contain a recognizable version of the metadata "
+            "format: %2"_s.arg(filename, format_version.error()));
     }
 
     if (ordered)
@@ -525,10 +520,12 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 
     if (root.contains("requires"_L1))
     {
-        if (auto res = Meta::parseRequires(root, &out->required); !res)
+        auto res = Meta::parseRequires(root);
+        if (!res)
         {
             return Unexpected(std::move(res).error());
         }
+        out->required = std::move(res).value();
     }
     const QString depends_on_minecraft_version =
         root.value("mcVersion"_L1).toString();
@@ -544,12 +541,12 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     }
     if (root.contains("conflicts"_L1))
     {
-        if (auto res = Meta::parseRequires(root, &out->conflicts,
-                                           u"conflicts"_s);
-            !res)
+        auto res = Meta::parseRequires(root, u"conflicts"_s);
+        if (!res)
         {
             return Unexpected(std::move(res).error());
         }
+        out->conflicts = std::move(res).value();
     }
     if (root.contains("volatile"_L1))
     {

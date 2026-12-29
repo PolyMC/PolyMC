@@ -24,14 +24,17 @@ namespace
 {
 const QString g_yggdrasil_last_agent_file = u"last-agent.txt"_s;
 
-QJsonObject parseAgentJson(const QByteArray& data, QString& error)
+Result<QJsonObject> parseAgentJson(const QByteArray& data)
 {
     QJsonParseError parse_error;
     const auto doc = QJsonDocument::fromJson(data, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
+    if (parse_error.error != QJsonParseError::NoError)
     {
-        error = parse_error.errorString();
-        return {};
+        return Unexpected(parse_error.errorString());
+    }
+    if (!doc.isObject())
+    {
+        return Unexpected(u"Agent JSON root is not an object."_s);
     }
     return doc.object();
 }
@@ -164,25 +167,29 @@ void ConfigureYggdrasilAgent::sourceFailed(QString reason)
     trySource();
 }
 
-QByteArray ConfigureYggdrasilAgent::readEntry() const
+Result<QByteArray> ConfigureYggdrasilAgent::readEntry() const
 {
-    QFile file(m_entry->getFullPath());
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        return {};
-    }
-    return file.readAll();
+    return FS::read(m_entry->getFullPath());
 }
 
 void ConfigureYggdrasilAgent::indexDownloaded()
 {
-    QString error;
-    const auto versions =
-        parseAgentJson(readEntry(), error).value("versions"_L1).toArray();
+    const auto raw = readEntry();
+    if (!raw)
+    {
+        sourceFailed(raw.error());
+        return;
+    }
+    const auto parsed = parseAgentJson(raw.value());
+    if (!parsed)
+    {
+        sourceFailed(parsed.error());
+        return;
+    }
+    const auto versions = parsed.value().value("versions"_L1).toArray();
     if (versions.isEmpty())
     {
-        sourceFailed(error.isEmpty() ? u"The index lists no versions"_s
-                                     : error);
+        sourceFailed(u"The index lists no versions"_s);
         return;
     }
 
@@ -217,12 +224,22 @@ void ConfigureYggdrasilAgent::indexDownloaded()
 
 void ConfigureYggdrasilAgent::versionDownloaded()
 {
-    QString error;
-    const auto agents =
-        parseAgentJson(readEntry(), error).value("+agents"_L1).toArray();
+    const auto raw = readEntry();
+    if (!raw)
+    {
+        sourceFailed(raw.error());
+        return;
+    }
+    const auto parsed = parseAgentJson(raw.value());
+    if (!parsed)
+    {
+        sourceFailed(parsed.error());
+        return;
+    }
+    const auto agents = parsed.value().value("+agents"_L1).toArray();
     if (agents.isEmpty())
     {
-        sourceFailed(error.isEmpty() ? u"The version lists no agent"_s : error);
+        sourceFailed(u"The version lists no agent"_s);
         return;
     }
 
@@ -250,16 +267,25 @@ void ConfigureYggdrasilAgent::versionDownloaded()
 
 void ConfigureYggdrasilAgent::latestDownloaded()
 {
-    QString error;
-    const auto latest = parseAgentJson(readEntry(), error);
+    const auto raw = readEntry();
+    if (!raw)
+    {
+        sourceFailed(raw.error());
+        return;
+    }
+    const auto parsed = parseAgentJson(raw.value());
+    if (!parsed)
+    {
+        sourceFailed(parsed.error());
+        return;
+    }
+    const QJsonObject& latest = parsed.value();
     const auto url = latest.value("download_url"_L1).toString();
     const auto sha256 =
         latest.value("checksums"_L1).toObject().value("sha256"_L1).toString();
     if (url.isEmpty() || sha256.isEmpty())
     {
-        sourceFailed(error.isEmpty()
-                         ? u"The download URL or checksum is missing"_s
-                         : error);
+        sourceFailed(u"The download URL or checksum is missing"_s);
         return;
     }
     downloadJar(QUrl(url), QCryptographicHash::Sha256,

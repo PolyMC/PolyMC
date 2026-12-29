@@ -35,19 +35,6 @@ namespace
 
 constexpr int k_max_resolution_rounds = 100;
 
-enum class LoadResult
-{
-    LoadedLocal,
-    RequiresRemote,
-    Failed
-};
-
-struct LoadOutcome
-{
-    LoadResult m_result = LoadResult::Failed;
-    Task* m_task = nullptr;
-};
-
 struct ComponentSnapshot
 {
     QString m_uid;
@@ -390,12 +377,12 @@ VersionFilePtr parseCustomPatchFile(const QFileInfo& info)
     return std::move(res).value();
 }
 
-LoadOutcome loadComponent(Component* component, Net::Mode netmode)
+Result<Task*> loadComponent(Component* component, Net::Mode netmode)
 {
     if (component->m_loaded)
     {
         qCDebug(lcMinecraft) << component->getName() << "is already loaded";
-        return {LoadResult::LoadedLocal, nullptr};
+        return static_cast<Task*>(nullptr);
     }
 
     const QString custom_patch_filename = component->getFilename();
@@ -416,7 +403,7 @@ LoadOutcome loadComponent(Component* component, Net::Mode netmode)
 
         component->m_file = std::move(file);
         component->m_loaded = true;
-        return {LoadResult::LoadedLocal, nullptr};
+        return static_cast<Task*>(nullptr);
     }
 
     // The index lists the hash of each package index, and the package index the
@@ -441,20 +428,22 @@ LoadOutcome loadComponent(Component* component, Net::Mode netmode)
     if (meta_version->isLoaded() && !outdated)
     {
         component->m_loaded = true;
-        return {LoadResult::LoadedLocal, nullptr};
+        return static_cast<Task*>(nullptr);
     }
 
     meta_version->load(netmode);
     if (Task* task = meta_version->getCurrentTask())
     {
-        return {LoadResult::RequiresRemote, task};
+        return task;
     }
     if (meta_version->isLoaded())
     {
         component->m_loaded = true;
-        return {LoadResult::LoadedLocal, nullptr};
+        return static_cast<Task*>(nullptr);
     }
-    return {LoadResult::Failed, nullptr};
+    return Unexpected(
+        QObject::tr("Failed to load metadata for component %1 (%2).")
+            .arg(component->m_uid, component->m_version));
 }
 
 }  // namespace
@@ -542,32 +531,36 @@ bool ComponentUpdateTask::startComponentLoads()
 {
     clearWatchedLoads();
 
-    bool any_failed = false;
+    QString first_error;
     const int count = m_profile->rowCount();
     for (int i = 0; i < count; ++i)
     {
         Component* component = m_profile->getComponent(i);
-        const LoadOutcome outcome = loadComponent(component, m_netmode);
-        switch (outcome.m_result)
+        const auto outcome = loadComponent(component, m_netmode);
+        if (!outcome)
         {
-            case LoadResult::LoadedLocal:
-                component->updateCachedData();
-                break;
-            case LoadResult::RequiresRemote:
-                qCDebug(lcMinecraft)
-                    << "Remote loading is being run for" << component->getName();
-                watchRemoteLoad(outcome.m_task, component->getID());
-                break;
-            case LoadResult::Failed:
-                any_failed = true;
-                break;
+            if (first_error.isEmpty())
+            {
+                first_error = outcome.error();
+            }
+            continue;
+        }
+        if (Task* task = outcome.value())
+        {
+            qCDebug(lcMinecraft)
+                << "Remote loading is being run for" << component->getName();
+            watchRemoteLoad(task, component->getID());
+        }
+        else
+        {
+            component->updateCachedData();
         }
     }
 
-    if (any_failed)
+    if (!first_error.isEmpty())
     {
         clearWatchedLoads();
-        emitFailed(tr("Some component metadata load tasks failed."));
+        emitFailed(first_error);
         return false;
     }
 

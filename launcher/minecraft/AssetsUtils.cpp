@@ -168,12 +168,7 @@ bool isLocalMetadataHost(const QString& host)
     return false;
 }
 
-/*
- * Returns true on success, with index populated
- * index is undefined otherwise
- */
-bool loadAssetsIndexJson(const QString& id, const QString& path,
-                         AssetsIndex& index)
+Result<AssetsIndex> loadAssetsIndexJson(const QString& id, const QString& path)
 {
     /*
     {
@@ -188,41 +183,34 @@ bool loadAssetsIndexJson(const QString& id, const QString& path,
     }
     */
 
-    QFile file(path);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::ReadOnly))
+    const auto raw = FS::read(path);
+    if (!raw)
     {
-        qCCritical(lcMinecraft) << "Failed to read assets index file" << path;
-        return false;
+        return Unexpected(u"Failed to read assets index file %1: %2"_s.arg(
+            path, raw.error()));
     }
-    index.id = id;
-
-    // Read the file and close it.
-    const QByteArray json_data = file.readAll();
-    file.close();
 
     QJsonParseError parse_error;
     const QJsonDocument json_doc =
-        QJsonDocument::fromJson(json_data, &parse_error);
+        QJsonDocument::fromJson(raw.value(), &parse_error);
 
-    // Fail if the JSON is invalid.
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcMinecraft) << "Failed to parse assets index file:"
-                    << parse_error.errorString() << "at offset "
-                    << QString::number(parse_error.offset);
-        return false;
+        return Unexpected(
+            u"Failed to parse assets index file %1: %2 at offset %3"_s.arg(
+                path, parse_error.errorString(),
+                QString::number(parse_error.offset)));
     }
 
-    // Make sure the root is an object.
     if (!json_doc.isObject())
     {
-        qCCritical(lcMinecraft) << "Invalid assets index JSON: Root should be an array.";
-        return false;
+        return Unexpected(
+            u"Invalid assets index JSON in %1: root is not an object."_s.arg(
+                path));
     }
 
+    AssetsIndex index;
+    index.id = id;
     const QJsonObject root = json_doc.object();
 
     const QJsonValue is_virtual = root.value("virtual"_L1);
@@ -253,15 +241,16 @@ bool loadAssetsIndexJson(const QString& id, const QString& path,
         if (!hash_regex.matchView(object.hash).hasMatch() ||
             !FS::isSafeRelativePath(iter.key()))
         {
-            qCWarning(lcMinecraft) << "Skipping invalid asset" << iter.key() << "with hash"
-                       << object.hash;
+            qCWarning(lcMinecraft)
+                << "Skipping invalid asset" << iter.key() << "with hash"
+                << object.hash;
             continue;
         }
 
         index.objects.insert(iter.key(), object);
     }
 
-    return true;
+    return index;
 }
 
 // FIXME: ugly code duplication
@@ -290,14 +279,15 @@ QDir getAssetsDir(const QString& id, const QString& resources)
         return virtual_root;
     }
 
-    AssetsIndex index;
-    if (!AssetsUtils::loadAssetsIndexJson(id, index_path, index))
+    const auto index_res = AssetsUtils::loadAssetsIndexJson(id, index_path);
+    if (!index_res)
     {
-        qCCritical(lcMinecraft) << "Failed to load asset index file" << index_path
-                    << "; can't determine assets path!";
+        qCCritical(lcMinecraft)
+            << index_res.error() << "; can't determine assets path!";
         return virtual_root;
     }
 
+    const AssetsIndex& index = index_res.value();
     if (index.isVirtual)
     {
         return virtual_root;
@@ -310,7 +300,7 @@ QDir getAssetsDir(const QString& id, const QString& resources)
 }
 
 // FIXME: ugly code duplication
-bool reconstructAssets(const QString& id, const QString& resources)
+Result<> reconstructAssets(const QString& id, const QString& resources)
 {
     const QDir assets_dir(u"assets/"_s);
     const QDir index_dir(FS::pathCombine(assets_dir.path(), u"indexes"_s));
@@ -319,9 +309,8 @@ bool reconstructAssets(const QString& id, const QString& resources)
 
     if (!isValidAssetsId(id))
     {
-        qCCritical(lcMinecraft) << "Invalid assets index ID" << id
-                    << "; can't reconstruct assets!";
-        return false;
+        return Unexpected(
+            u"Invalid assets index ID %1; can't reconstruct assets."_s.arg(id));
     }
 
     const QString index_path =
@@ -331,21 +320,20 @@ bool reconstructAssets(const QString& id, const QString& resources)
 
     if (!index_file.exists())
     {
-        qCCritical(lcMinecraft) << "No assets index file" << index_path
-                    << "; can't reconstruct assets!";
-        return false;
+        return Unexpected(
+            u"No assets index file %1; can't reconstruct assets."_s.arg(
+                index_path));
     }
 
     qCDebug(lcMinecraft) << "reconstructAssets" << assets_dir.path() << index_dir.path()
              << object_dir.path() << virtual_dir.path() << virtual_root.path();
 
-    AssetsIndex index;
-    if (!AssetsUtils::loadAssetsIndexJson(id, index_path, index))
+    const auto index_res = AssetsUtils::loadAssetsIndexJson(id, index_path);
+    if (!index_res)
     {
-        qCCritical(lcMinecraft) << "Failed to load asset index file" << index_path
-                    << "; can't reconstruct assets!";
-        return false;
+        return Unexpected(index_res.error());
     }
+    const AssetsIndex& index = index_res.value();
 
     QString target_root;
     if (index.isVirtual)
@@ -396,7 +384,7 @@ bool reconstructAssets(const QString& id, const QString& resources)
             }
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace AssetsUtils

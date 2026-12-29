@@ -333,10 +333,13 @@ Result<> reconstructAssets(LaunchTask& task)
     const auto instance = task.instance();
     const auto assets =
         instance->getPackProfile()->getProfile()->getMinecraftAssets();
-    if (!AssetsUtils::reconstructAssets(assets->id, instance->resourcesDir()))
+    if (const auto res =
+            AssetsUtils::reconstructAssets(assets->id, instance->resourcesDir());
+        !res)
     {
-        task.onLogLine(u"Failed to reconstruct Minecraft assets."_s,
-                       MessageLevel::Error);
+        task.onLogLine(
+            u"Failed to reconstruct Minecraft assets: "_s + res.error(),
+            MessageLevel::Error);
     }
     return {};
 }

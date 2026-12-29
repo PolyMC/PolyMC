@@ -491,16 +491,17 @@ void AccountTask::handleXboxUser(QNetworkReply::NetworkError error,
         return;
     }
 
-    Token temp;
-    if (!Parsers::parseXTokenResponse(data, temp, u"UToken"_s))
+    auto parsed = Parsers::parseXTokenResponse(data, u"UToken"_s);
+    if (!parsed)
     {
-        qCWarning(lcAuth) << "Could not parse user authentication response...";
-        finishStage(
-            AccountTaskState::STATE_FAILED_SOFT,
-            tr("XBox user authentication response could not be understood."));
+        qCWarning(lcAuth) << parsed.error();
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("XBox user authentication response could not be "
+                       "understood: %1")
+                        .arg(parsed.error()));
         return;
     }
-    m_data->userToken = temp;
+    m_data->userToken = std::move(parsed).value();
     finishStage(AccountTaskState::STATE_WORKING, tr("Got Xbox user token"));
 }
 
@@ -616,15 +617,17 @@ void AccountTask::handleXboxAuth(QNetworkReply::NetworkError error,
         return;
     }
 
-    Token token;
-    if (!Parsers::parseXTokenResponse(data, token, kind))
+    auto parsed = Parsers::parseXTokenResponse(data, kind);
+    if (!parsed)
     {
+        qCWarning(lcAuth) << parsed.error();
         finishStage(AccountTaskState::STATE_FAILED_SOFT,
                     tr("Could not parse authorization response for access to "
-                       "%1 services.")
-                        .arg(kind));
+                       "%1 services: %2")
+                        .arg(kind, parsed.error()));
         return;
     }
+    Token token = std::move(parsed).value();
     if (token.extra[u"uhs"_s] != m_data->userToken.extra[u"uhs"_s])
     {
         finishStage(AccountTaskState::STATE_FAILED_SOFT,
@@ -668,14 +671,16 @@ void AccountTask::handleLauncherLogin(QNetworkReply::NetworkError error,
         return;
     }
 
-    if (!Parsers::parseMojangResponse(data, m_data->yggdrasilToken))
+    auto parsed = Parsers::parseMojangResponse(data);
+    if (!parsed)
     {
-        qCWarning(lcAuth) << "Could not parse login_with_xbox response...";
-        finishStage(
-            AccountTaskState::STATE_FAILED_SOFT,
-            tr("Failed to parse the Minecraft access token response."));
+        qCWarning(lcAuth) << parsed.error();
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("Failed to parse the Minecraft access token response: %1")
+                        .arg(parsed.error()));
         return;
     }
+    m_data->yggdrasilToken = std::move(parsed).value();
     finishStage(AccountTaskState::STATE_WORKING);
 }
 
@@ -711,8 +716,17 @@ void AccountTask::handleEntitlements(QNetworkReply::NetworkError error,
         return;
     }
 
-    Parsers::parseMinecraftEntitlements(data, m_data->minecraftEntitlement);
-    finishStage(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+    if (auto parsed = Parsers::parseMinecraftEntitlements(data); parsed)
+    {
+        m_data->minecraftEntitlement = std::move(parsed).value();
+        finishStage(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+    }
+    else
+    {
+        qCWarning(lcAuth) << parsed.error();
+        finishStage(AccountTaskState::STATE_WORKING,
+                    tr("Couldn't parse entitlements"));
+    }
 }
 
 void AccountTask::startMinecraftProfile()
@@ -768,18 +782,18 @@ void AccountTask::handleMinecraftProfile(QNetworkReply::NetworkError error,
         return;
     }
 
-    const bool parsed =
-        mojang
-            ? Parsers::parseMinecraftProfileMojang(data,
-                                                   m_data->minecraftProfile)
-            : Parsers::parseMinecraftProfile(data, m_data->minecraftProfile);
+    auto parsed = mojang ? Parsers::parseMinecraftProfileMojang(data)
+                         : Parsers::parseMinecraftProfile(data);
     if (!parsed)
     {
+        qCWarning(lcAuth) << parsed.error();
         m_data->minecraftProfile = MinecraftProfile();
         finishStage(AccountTaskState::STATE_FAILED_SOFT,
-                    tr("Minecraft Java profile response could not be parsed"));
+                    tr("Minecraft Java profile response could not be parsed: %1")
+                        .arg(parsed.error()));
         return;
     }
+    m_data->minecraftProfile = std::move(parsed).value();
 
     finishStage(AccountTaskState::STATE_WORKING,
                 tr("Minecraft Java profile acquisition succeeded."));

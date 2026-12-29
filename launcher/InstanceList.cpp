@@ -1033,7 +1033,11 @@ bool InstanceList::commitStagedInstance(const QString& path,
                 existing->reloadSettings();
                 if (auto* profile = existing->getPackProfile())
                 {
-                    profile->reload(Net::Mode::Offline);
+                    if (const auto res = profile->reload(Net::Mode::Offline);
+                        !res)
+                    {
+                        qCWarning(lcLauncher) << res.error();
+                    }
                 }
             }
         }

@@ -207,15 +207,15 @@ void MinecraftUpdate::startComponents(Net::Mode mode)
 {
     clearCurrentTask();
     auto* components = m_inst->getPackProfile();
-    components->reload(mode);
-    if (Task* task = components->getCurrentTask())
+    const auto reload_res = components->reload(mode);
+    if (!reload_res)
     {
-        attachTask(Phase::Components, task);
+        handleComponentsFailure(reload_res.error());
         return;
     }
-    if (!components->lastUpdateSucceeded())
+    if (Task* task = reload_res.value())
     {
-        handleComponentsFailure(components->lastUpdateError());
+        attachTask(Phase::Components, task);
         return;
     }
     if (m_part == Part::Components)
@@ -456,16 +456,17 @@ void MinecraftUpdate::startAssets()
     auto* metacache = APPLICATION->metacache();
     const auto entry =
         metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
-    AssetsIndex index;
-    if (!AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath(),
-                                          index))
+    const auto index_res =
+        AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath());
+    if (!index_res)
     {
         metacache->evictEntry(entry);
-        emitFailed(tr("Failed to read the assets index!"));
+        emitFailed(
+            tr("Failed to read the assets index: %1").arg(index_res.error()));
         return;
     }
 
-    auto job = index.getDownloadJob();
+    auto job = index_res.value().getDownloadJob();
     if (!job)
     {
         emitSucceeded();

@@ -170,17 +170,21 @@ bool isSafeComponentPathPart(const QString& value)
     component->m_cachedVersion =
         Json::ensureString(obj.value("cachedVersion"_L1));
     component->m_cachedName = Json::ensureString(obj.value("cachedName"_L1));
-    if (auto res = Meta::parseRequires(obj, &component->m_cachedRequires,
-                                       u"cachedRequires"_s);
-        !res)
+    if (auto res = Meta::parseRequires(obj, u"cachedRequires"_s); !res)
     {
         return Unexpected(std::move(res).error());
     }
-    if (auto res = Meta::parseRequires(obj, &component->m_cachedConflicts,
-                                       u"cachedConflicts"_s);
-        !res)
+    else
+    {
+        component->m_cachedRequires = std::move(res).value();
+    }
+    if (auto res = Meta::parseRequires(obj, u"cachedConflicts"_s); !res)
     {
         return Unexpected(std::move(res).error());
+    }
+    else
+    {
+        component->m_cachedConflicts = std::move(res).value();
     }
     component->m_cachedVolatile =
         Json::ensureBoolean(obj.value("cachedVolatile"_L1), false);
@@ -210,10 +214,8 @@ bool savePackProfile(const QString& filename,
     return true;
 }
 
-[[nodiscard]] Result<> parsePackProfile(PackProfile* parent,
-                                        const QJsonDocument& doc,
-                                        const QString& pattern,
-                                        ComponentContainer& container)
+[[nodiscard]] Result<ComponentContainer> parsePackProfile(
+    PackProfile* parent, const QJsonDocument& doc, const QString& pattern)
 {
     auto obj = Json::requireObject(doc);
     if (!obj)
@@ -238,7 +240,9 @@ bool savePackProfile(const QString& filename,
     {
         return Unexpected(std::move(components_res).error());
     }
+    ComponentContainer container;
     const QJsonArray components_array = std::move(components_res).value();
+    container.reserve(static_cast<size_t>(components_array.size()));
     for (const auto item : components_array)
     {
         auto component_obj =
@@ -255,53 +259,39 @@ bool savePackProfile(const QString& filename,
         }
         container.push_back(std::move(component).value());
     }
-    return {};
+    return container;
 }
 
-// Read the given file into component containers
-bool loadPackProfile(PackProfile* parent, const QString& filename,
-                     const QString& pattern, ComponentContainer& container)
+// Read the given file into a component container
+[[nodiscard]] Result<ComponentContainer> loadPackProfile(
+    PackProfile* parent, const QString& filename, const QString& pattern)
 {
-    QFile components_file(filename);
-    if (!components_file.exists())
+    if (!QFileInfo::exists(filename))
     {
-        qCWarning(lcMinecraft)
-            << "Components file doesn't exist. This should never happen.";
-        return false;
+        return Unexpected(
+            QObject::tr("Components file does not exist: %1").arg(filename));
     }
-    if (!components_file.open(QFile::ReadOnly))
+    const auto raw = FS::read(filename);
+    if (!raw)
     {
-        qCCritical(lcMinecraft)
-            << "Couldn't open" << components_file.fileName()
-            << " for reading:" << components_file.errorString();
-        qCWarning(lcMinecraft) << "Ignoring overriden order";
-        return false;
+        return Unexpected(raw.error());
     }
 
-    // and it's valid JSON
     QJsonParseError error;
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(components_file.readAll(), &error);
+    const QJsonDocument doc = QJsonDocument::fromJson(raw.value(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcMinecraft)
-            << "Couldn't parse" << components_file.fileName() << ":"
-            << error.errorString();
-        qCWarning(lcMinecraft) << "Ignoring overriden order";
-        return false;
+        return Unexpected(QObject::tr("Couldn't parse %1: %2")
+                              .arg(filename, error.errorString()));
     }
 
-    // and then read it and process it if all above is true.
-    const auto res = parsePackProfile(parent, doc, pattern, container);
-    if (!res)
+    auto parsed = parsePackProfile(parent, doc, pattern);
+    if (!parsed)
     {
-        qCCritical(lcMinecraft)
-            << "Couldn't parse" << components_file.fileName()
-            << ": bad file format";
-        container.clear();
-        return false;
+        return Unexpected(
+            QObject::tr("Couldn't parse %1: %2").arg(filename, parsed.error()));
     }
-    return true;
+    return parsed;
 }
 }  // namespace
 
@@ -380,70 +370,71 @@ void PackProfile::save_internal()
     d->dirty = false;
 }
 
-bool PackProfile::load()
+Result<> PackProfile::load()
 {
     const auto filename = componentsFilePath();
 
     // load the new component list and swap it with the current one...
-    ComponentContainer new_components;
-    if (!loadPackProfile(this, filename, patchesPattern(), new_components))
+    auto new_components_res = loadPackProfile(this, filename, patchesPattern());
+    if (!new_components_res)
     {
         qCCritical(lcMinecraft)
             << "Failed to load the component config for instance"
-            << d->m_instance->name();
-        return false;
+            << d->m_instance->name() << ":" << new_components_res.error();
+        return Unexpected(
+            tr("Failed to load the component config for instance %1: %2")
+                .arg(d->m_instance->name(), new_components_res.error()));
     }
-    else
+
+    ComponentContainer new_components = std::move(new_components_res).value();
+    // FIXME: actually use fine-grained updates, not this...
+    beginResetModel();
+    // disconnect all the old components
+    for (const auto& component : std::as_const(d->components))
     {
-        // FIXME: actually use fine-grained updates, not this...
-        beginResetModel();
-        // disconnect all the old components
-        for (const auto& component : std::as_const(d->components))
-        {
-            disconnect(component.get(), &Component::dataChanged, this,
-                       &PackProfile::componentDataChanged);
-        }
-        d->components.clear();
-        d->componentIndex.clear();
-        for (auto& component : new_components)
-        {
-            if (d->componentIndex.contains(component->m_uid))
-            {
-                qCWarning(lcMinecraft)
-                    << "Ignoring duplicate component entry" << component->m_uid;
-                continue;
-            }
-            Component* raw = component.get();
-            connect(raw, &Component::dataChanged, this,
-                    &PackProfile::componentDataChanged);
-            d->componentIndex[raw->m_uid] = raw;
-            d->components.push_back(std::move(component));
-        }
-        endResetModel();
-        d->loaded = true;
-        return true;
+        disconnect(component.get(), &Component::dataChanged, this,
+                   &PackProfile::componentDataChanged);
     }
+    d->components.clear();
+    d->componentIndex.clear();
+    for (auto& component : new_components)
+    {
+        if (d->componentIndex.contains(component->m_uid))
+        {
+            qCWarning(lcMinecraft)
+                << "Ignoring duplicate component entry" << component->m_uid;
+            continue;
+        }
+        Component* raw = component.get();
+        connect(raw, &Component::dataChanged, this,
+                &PackProfile::componentDataChanged);
+        d->componentIndex[raw->m_uid] = raw;
+        d->components.push_back(std::move(component));
+    }
+    endResetModel();
+    d->loaded = true;
+    return {};
 }
 
-bool PackProfile::ensureLoaded()
+Result<> PackProfile::ensureLoaded()
 {
     if (d->loaded)
     {
-        return true;
+        return {};
     }
     if (d->m_updateTask)
     {
-        return false;
+        return Unexpected(tr("Component update is already in progress."));
     }
     return load();
 }
 
-void PackProfile::reload(Net::Mode netmode)
+Result<Task*> PackProfile::reload(Net::Mode netmode)
 {
     // Do not reload when the update/resolve task is running. It is in control.
     if (d->m_updateTask)
     {
-        return;
+        return d->m_updateTask.get();
     }
 
     // flush any scheduled saves to not lose state
@@ -453,17 +444,11 @@ void PackProfile::reload(Net::Mode netmode)
     // components
     invalidateLaunchProfile();
 
-    if (load())
+    if (auto res = load(); !res)
     {
-        resolve(netmode);
+        return Unexpected(std::move(res).error());
     }
-    else
-    {
-        d->m_last_update_succeeded = false;
-        d->m_last_update_error =
-            tr("Failed to load the component config for instance %1.")
-                .arg(d->m_instance->name());
-    }
+    return resolve(netmode);
 }
 
 Task* PackProfile::getCurrentTask() const
@@ -471,17 +456,7 @@ Task* PackProfile::getCurrentTask() const
     return d->m_updateTask.get();
 }
 
-bool PackProfile::lastUpdateSucceeded() const noexcept
-{
-    return d->m_last_update_succeeded;
-}
-
-QString PackProfile::lastUpdateError() const
-{
-    return d->m_last_update_error;
-}
-
-void PackProfile::resolve(Net::Mode netmode)
+Result<Task*> PackProfile::resolve(Net::Mode netmode)
 {
     // A previous resolve may still be running. Its results are outdated now,
     // and they would reset the new task when they come in, so stop listening to
@@ -490,9 +465,8 @@ void PackProfile::resolve(Net::Mode netmode)
     {
         disconnect(d->m_updateTask.get(), nullptr, this, nullptr);
     }
-    d->m_last_update_succeeded = false;
-    d->m_last_update_error.clear();
     auto* update_task = new ComponentUpdateTask(netmode, this);
+    const QPointer<ComponentUpdateTask> task_guard(update_task);
     d->m_updateTask.reset(update_task);
     connect(update_task, &ComponentUpdateTask::succeeded, this,
             &PackProfile::updateSucceeded);
@@ -500,15 +474,22 @@ void PackProfile::resolve(Net::Mode netmode)
             &PackProfile::updateFailed);
     connect(update_task, &ComponentUpdateTask::aborted, this,
             &PackProfile::updateAborted);
-    d->m_updateTask->start();
+    update_task->start();
+    if (d->m_updateTask)
+    {
+        return d->m_updateTask.get();
+    }
+    if (task_guard && !task_guard->wasSuccessful())
+    {
+        return Unexpected(task_guard->failReason());
+    }
+    return static_cast<Task*>(nullptr);
 }
 
 void PackProfile::updateSucceeded()
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task succeeded for"
                          << d->m_instance->name();
-    d->m_last_update_succeeded = true;
-    d->m_last_update_error.clear();
     d->m_updateTask.reset();
     invalidateLaunchProfile();
 }
@@ -522,8 +503,6 @@ void PackProfile::updateFailed(const QString& error)
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task failed for"
                          << d->m_instance->name() << "Reason:" << error;
-    d->m_last_update_succeeded = false;
-    d->m_last_update_error = error;
     d->m_updateTask.reset();
     invalidateLaunchProfile();
 }

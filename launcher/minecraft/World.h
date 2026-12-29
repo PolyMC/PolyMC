@@ -21,6 +21,8 @@
 #include <QFileInfo>
 #include <QString>
 
+#include "Result.h"
+
 struct GameType
 {
     GameType() = default;
@@ -43,7 +45,8 @@ struct GameType
 class World
 {
 public:
-    World(const QFileInfo& file);
+    [[nodiscard]] static Result<World> fromPath(const QFileInfo& file);
+
     QString folderName() const
     {
         return m_folderName;
@@ -72,10 +75,6 @@ public:
     {
         return m_randomSeed;
     }
-    bool isValid() const
-    {
-        return is_valid;
-    }
     bool isOnFS() const
     {
         return m_containerFile.isDir();
@@ -86,23 +85,23 @@ public:
     }
 
     // delete all the files of this world
-    bool destroy();
-    // change the world's filesystem path (used by world lists for *MAGIC*
-    // purposes)
-    void repath(const QFileInfo& file);
+    [[nodiscard]] Result<> destroy();
     // remove the icon file, if any
     bool resetIcon();
 
-    bool rename(const QString& to);
-    bool install(const QString& to, const QString& name = QString());
+    [[nodiscard]] Result<> rename(const QString& to);
+    [[nodiscard]] Result<> install(const QString& to,
+                                   const QString& name = QString());
 
     // WEAK compare operator - used for replacing worlds
     bool operator==(const World& other) const;
 
 private:
-    void readFromZip(const QFileInfo& file);
-    void readFromFS(const QFileInfo& file);
-    void loadFromLevelDat(const QByteArray& data);
+    World() = default;
+
+    [[nodiscard]] Result<> readFromZip(const QFileInfo& file);
+    [[nodiscard]] Result<> readFromFS(const QFileInfo& file);
+    [[nodiscard]] Result<> loadFromLevelDat(const QByteArray& data);
 
 protected:
     QFileInfo m_containerFile;
@@ -112,10 +111,9 @@ protected:
     QString m_iconFile;
     QDateTime levelDatTime;
     QDateTime m_lastPlayed;
-    int64_t m_size;
+    int64_t m_size = 0;
     int64_t m_randomSeed = 0;
     GameType m_gameType;
-    bool is_valid = false;
 };
 
 Q_DECLARE_TYPEINFO(GameType, Q_RELOCATABLE_TYPE);

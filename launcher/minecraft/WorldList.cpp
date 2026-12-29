@@ -66,10 +66,9 @@ QList<World> loadWorlds(const QString& path)
             continue;
         }
 
-        World world(entry);
-        if (world.isValid())
+        if (auto world = World::fromPath(entry); world)
         {
-            worlds.append(world);
+            worlds.append(std::move(world).value());
         }
     }
     return worlds;
@@ -80,12 +79,20 @@ void installWorlds(const QList<QFileInfo>& files, const QString& destination)
     for (const QFileInfo& file : files)
     {
         qCDebug(lcMinecraft) << "installing: " << file.absoluteFilePath();
-        World world(file);
-        if (!world.isValid())
+        auto world = World::fromPath(file);
+        if (!world)
         {
+            qCWarning(lcMinecraft) << "Skipping invalid world"
+                                   << file.absoluteFilePath() << ":"
+                                   << world.error();
             continue;
         }
-        world.install(destination);
+        if (const auto res = world.value().install(destination); !res)
+        {
+            qCWarning(lcMinecraft) << "Failed to install world"
+                                   << file.absoluteFilePath() << ":"
+                                   << res.error();
+        }
     }
 }
 }  // namespace
@@ -409,7 +416,7 @@ QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
             continue;
         }
         const auto& world = this->worlds[row];
-        if (!world.isValid() || !world.isOnFS())
+        if (!world.isOnFS())
         {
             continue;
         }
@@ -451,12 +458,20 @@ Qt::DropActions WorldList::supportedDropActions() const
 void WorldList::installWorld(const QFileInfo& filename)
 {
     qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
-    World world(filename);
-    if (!world.isValid())
+    auto world = World::fromPath(filename);
+    if (!world)
     {
+        qCWarning(lcMinecraft) << "Failed to read world"
+                               << filename.absoluteFilePath() << ":"
+                               << world.error();
         return;
     }
-    world.install(m_dir.absolutePath());
+    if (const auto res = world.value().install(m_dir.absolutePath()); !res)
+    {
+        qCWarning(lcMinecraft) << "Failed to install world"
+                               << filename.absoluteFilePath() << ":"
+                               << res.error();
+    }
 }
 
 void WorldList::startPendingInstalls()

@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "AccountData.h"
+#include "Result.h"
 
 namespace Parsers
 {
@@ -15,13 +16,14 @@ bool getString(QJsonValue value, QString& out);
 bool getNumber(QJsonValue value, double& out);
 bool getNumber(QJsonValue value, int64_t& out);
 
-bool parseXTokenResponse(const QByteArray& data, Token& output,
-                         const QString& name);
-bool parseMojangResponse(const QByteArray& data, Token& output);
+[[nodiscard]] Result<Token> parseXTokenResponse(const QByteArray& data,
+                                                const QString& name);
+[[nodiscard]] Result<Token> parseMojangResponse(const QByteArray& data);
 
-bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output);
-bool parseMinecraftProfileMojang(const QByteArray& data,
-                                 MinecraftProfile& output);
-bool parseMinecraftEntitlements(const QByteArray& data,
-                                MinecraftEntitlement& output);
+[[nodiscard]] Result<MinecraftProfile> parseMinecraftProfile(
+    const QByteArray& data);
+[[nodiscard]] Result<MinecraftProfile> parseMinecraftProfileMojang(
+    const QByteArray& data);
+[[nodiscard]] Result<MinecraftEntitlement> parseMinecraftEntitlements(
+    const QByteArray& data);
 }  // namespace Parsers
