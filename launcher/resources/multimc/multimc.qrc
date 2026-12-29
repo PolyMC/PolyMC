@@ -63,7 +63,6 @@
         <file>64x64/about.png</file>
 
         <!-- Report bug. Our own. -->
-        <file>scalable/bug.svg</file>
         <file>16x16/bug.png</file>
         <file>22x22/bug.png</file>
         <file>32x32/bug.png</file>
@@ -77,7 +76,6 @@
         <file>32x32/screenshots.png</file>
         <file>48x48/screenshots.png</file>
         <file>64x64/screenshots.png</file>
-        <file>scalable/screenshots.svg</file>
 
         <!-- Custom commands. -->
         <file>scalable/custom-commands.svg</file>
@@ -91,7 +89,6 @@
         <file>64x64/cat.png</file>
 
         <!-- Show mods folder. CC-BY-SA 3.0 http://openiconlibrary.sourceforge.net/gallery2/?./Icons/places/oxygen-style/folder-favorites.png -->
-        <file>scalable/centralmods.svg</file>
         <file>16x16/centralmods.png</file>
         <file>22x22/centralmods.png</file>
         <file>32x32/centralmods.png</file>
@@ -99,7 +96,6 @@
         <file>64x64/centralmods.png</file>
 
         <!-- Update. GPLv2, https://code.google.com/p/gnome-colors/ -->
-        <file>scalable/checkupdate.svg</file>
         <file>16x16/checkupdate.png</file>
         <file>22x22/checkupdate.png</file>
         <file>32x32/checkupdate.png</file>
@@ -128,7 +124,6 @@
         <file>64x64/new.png</file>
 
         <!-- Open news. Our own. -->
-        <file>scalable/news.svg</file>
         <file>16x16/news.png</file>
         <file>22x22/news.png</file>
         <file>32x32/news.png</file>
@@ -166,11 +161,11 @@
         <file>32x32/status-running.png</file>
         <file>48x48/status-running.png</file>
         <file>64x64/status-running.png</file>
-        <file>scalable/status-running.svg</file>
         <file>16x16/status-locked.png</file>
         <file>22x22/status-locked.png</file>
         <file>32x32/status-locked.png</file>
-        <file>scalable/status-locked.svg</file>
+        <file>48x48/status-locked.png</file>
+        <file>64x64/status-locked.png</file>
 
         <!-- Plugin (blue recolor), CC-BY-SA 3.0, Oxygen icons. -->
         <file>16x16/loadermods.png</file>
@@ -214,14 +209,13 @@
         <file>64x64/settings.png</file>
 
         <!-- Same, used for instance settings -->
-        <file>16x16/instance-settings.png</file>
-        <file>22x22/instance-settings.png</file>
-        <file>32x32/instance-settings.png</file>
-        <file>48x48/instance-settings.png</file>
-        <file>64x64/instance-settings.png</file>
+        <file alias="16x16/instance-settings.png">16x16/settings.png</file>
+        <file alias="22x22/instance-settings.png">22x22/settings.png</file>
+        <file alias="32x32/instance-settings.png">32x32/settings.png</file>
+        <file alias="48x48/instance-settings.png">48x48/settings.png</file>
+        <file alias="64x64/instance-settings.png">64x64/settings.png</file>
 
         <!-- View folder. CC-BY-SA 3.0, http://openiconlibrary.sourceforge.net/gallery2/?./Icons/actions/document-open-folder.png -->
-        <file>scalable/viewfolder.svg</file>
         <file>16x16/viewfolder.png</file>
         <file>22x22/viewfolder.png</file>
         <file>32x32/viewfolder.png</file>
@@ -318,6 +312,6 @@
 
         <file>scalable/instances/fox.svg</file>
         <file>scalable/instances/bee.svg</file>
-        <file>scalable/instances/polymc.svg</file>
+        <file alias="scalable/instances/polymc.svg">scalable/launcher.svg</file>
     </qresource>
 </RCC>
