@@ -145,29 +145,47 @@ QVariant SettingsObject::retrieveOwnValue(const Entry& entry) const
 
 void SettingsObject::writeOwnValue(const Entry& entry, const QVariant& value)
 {
-    if (value.isValid())
-    {
-        m_ini.set(entry.m_keys.first(), value);
-        for (qsizetype i = 1; i < entry.m_keys.size(); ++i)
-        {
-            m_ini.remove(entry.m_keys.at(i));
-        }
-    }
-    else
+    if (!value.isValid())
     {
         removeOwnKeys(entry);
         return;
     }
-    doSave();
+
+    const QString& primary_key = entry.m_keys.first();
+    const auto existing = m_ini.constFind(primary_key);
+    bool changed = existing == m_ini.constEnd() ||
+                   existing.value().toString() != value.toString();
+    if (changed)
+    {
+        m_ini.set(primary_key, value);
+    }
+    for (qsizetype i = 1; i < entry.m_keys.size(); ++i)
+    {
+        if (m_ini.remove(entry.m_keys.at(i)) > 0)
+        {
+            changed = true;
+        }
+    }
+    if (changed)
+    {
+        doSave();
+    }
 }
 
 void SettingsObject::removeOwnKeys(const Entry& entry)
 {
+    bool changed = false;
     for (const QString& key : entry.m_keys)
     {
-        m_ini.remove(key);
+        if (m_ini.remove(key) > 0)
+        {
+            changed = true;
+        }
     }
-    doSave();
+    if (changed)
+    {
+        doSave();
+    }
 }
 
 void SettingsObject::doSave()

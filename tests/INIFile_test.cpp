@@ -1,7 +1,9 @@
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <settings/INIFile.h>
+#include <settings/SettingsObject.h>
 
 using namespace Qt::StringLiterals;
 
@@ -60,6 +62,61 @@ private Q_SLOTS:
         QVERIFY(f2.loadFile(filename));
         QCOMPARE(a, f2.get(u"a"_s, u"NOT SET"_s).toString());
         QCOMPARE(b, f2.get(u"b"_s, u"NOT SET"_s).toString());
+    }
+
+    void test_SettingsObjectSkipsNoOpSaves()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString filename = temp_dir.filePath(u"settings.cfg"_s);
+
+        {
+            QFile seed(filename);
+            QVERIFY(seed.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            seed.write("# keep-marker\nFlag=false\nOldKey=legacy\n");
+        }
+
+        SettingsObject settings(filename);
+        settings.registerSetting(u"Flag"_s, true);
+        settings.registerSetting(u"Missing"_s, u"default"_s);
+        settings.registerSetting({u"NewKey"_s, u"OldKey"_s}, u""_s);
+
+        // No-op set of an existing value and no-op reset of an unset key must
+        // leave the file untouched (preserving the comment marker).
+        QVERIFY(settings.set(u"Flag"_s, false));
+        settings.reset(u"Missing"_s);
+
+        {
+            QFile check(filename);
+            QVERIFY(check.open(QIODevice::ReadOnly));
+            QVERIFY(check.readAll().contains("# keep-marker"));
+        }
+
+        // Writing a synonym setting removes the legacy key and persists.
+        QVERIFY(settings.set(u"NewKey"_s, u"legacy"_s));
+        {
+            QFile check(filename);
+            QVERIFY(check.open(QIODevice::ReadOnly));
+            const QByteArray saved = check.readAll();
+            QVERIFY(!saved.contains("# keep-marker"));
+            QVERIFY(saved.contains("NewKey=legacy"));
+            QVERIFY(!saved.contains("OldKey="));
+        }
+
+        // Changing a value persists; resetting an existing key persists.
+        QVERIFY(settings.set(u"Flag"_s, true));
+        {
+            INIFile reloaded;
+            QVERIFY(reloaded.loadFile(filename));
+            QCOMPARE(reloaded.get(u"Flag"_s, false).toBool(), true);
+        }
+
+        settings.reset(u"Flag"_s);
+        {
+            INIFile reloaded;
+            QVERIFY(reloaded.loadFile(filename));
+            QVERIFY(!reloaded.contains(u"Flag"_s));
+        }
     }
 };
 
