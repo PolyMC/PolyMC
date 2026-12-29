@@ -480,14 +480,21 @@ install(TARGETS ${Launcher_Name}
 )
 
 if(WIN32)
-    set(_deploy_tool_options "--no-opengl-sw --no-system-d3d-compiler")
-    if(Qt6_VERSION VERSION_GREATER_EQUAL "6.7.0")
-        string(APPEND _deploy_tool_options " --no-system-dxc-compiler")
-    endif()
-    if(MINGW)
-        string(APPEND _deploy_tool_options " --compiler-runtime")
+    if(Qt6_VERSION VERSION_GREATER_EQUAL "6.6.0")
+        set(_deploy_tool_options "--no-opengl-sw --no-system-d3d-compiler")
+        if(Qt6_VERSION VERSION_GREATER_EQUAL "6.7.0")
+            string(APPEND _deploy_tool_options " --no-system-dxc-compiler")
+        endif()
+        if(MINGW)
+            string(APPEND _deploy_tool_options " --compiler-runtime")
+        else()
+            string(APPEND _deploy_tool_options " --no-compiler-runtime")
+        endif()
+        set(_deploy_extra_args "DEPLOY_TOOL_OPTIONS ${_deploy_tool_options}")
+    elseif(NOT MINGW)
+        set(_deploy_extra_args "NO_COMPILER_RUNTIME")
     else()
-        string(APPEND _deploy_tool_options " --no-compiler-runtime")
+        set(_deploy_extra_args "")
     endif()
 
     qt6_generate_deploy_script(
@@ -504,7 +511,7 @@ if(WIN32)
                 PLUGINS_DIR .
                 GENERATE_QT_CONF
                 NO_TRANSLATIONS
-                DEPLOY_TOOL_OPTIONS ${_deploy_tool_options}
+                ${_deploy_extra_args}
             )
         "
     )
