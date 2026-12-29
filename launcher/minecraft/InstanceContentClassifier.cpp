@@ -181,14 +181,14 @@ InstanceContentType classifyZipArchive(const QFileInfo& info)
     bool has_legacy_texture = false;
     bool has_class_file = false;
 
-    Archive::EntryInfo entry;
     while (true)
     {
-        const auto step = reader.nextEntry(entry);
-        if (step != Archive::Reader::StepStatus::Entry)
+        auto next_res = reader.nextEntry();
+        if (!next_res || !next_res.value())
         {
             break;
         }
+        const Archive::EntryInfo& entry = *next_res.value();
 
         if (entry.m_is_symlink || entry.m_is_hardlink)
         {

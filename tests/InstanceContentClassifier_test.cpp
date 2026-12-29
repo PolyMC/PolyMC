@@ -61,7 +61,7 @@ bool createZipWithEntries(const QString& path,
         }
     }
 
-    return writer.close();
+    return writer.close().hasValue();
 }
 }  // namespace
 

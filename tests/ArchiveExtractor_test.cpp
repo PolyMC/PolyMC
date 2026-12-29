@@ -118,9 +118,9 @@ private Q_SLOTS:
         tar.addPax("jdk/pax/named.txt", "pax");
 
         auto target = dir.filePath(u"out"_s);
-        QCOMPARE(
-            ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()), target),
-            QString());
+        const auto res =
+            ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()), target);
+        QVERIFY2(res, qPrintable(res ? QString() : res.error()));
 
         QDir out(target);
         QVERIFY(QFileInfo(out.filePath(u"jdk/bin/java"_s)).isFile());
@@ -177,9 +177,8 @@ private Q_SLOTS:
                 link);
 
         auto target = dir.filePath(u"out"_s);
-        QVERIFY(
-            !ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()), target)
-                 .isEmpty());
+        QVERIFY(!ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()),
+                                           target));
         QVERIFY(!QFileInfo::exists(dir.filePath(u"evil"_s)));
     }
 
@@ -191,16 +190,14 @@ private Q_SLOTS:
         auto data = tar.gzipped();
         data.chop(data.size() / 2);
         QVERIFY(!ArchiveExtractor::extract(writeArchive(dir, data),
-                                           dir.filePath(u"out"_s))
-                     .isEmpty());
+                                           dir.filePath(u"out"_s)));
     }
 
     void test_unknownFormat()
     {
         QTemporaryDir dir;
         QVERIFY(!ArchiveExtractor::extract(writeArchive(dir, "not an archive"),
-                                           dir.filePath(u"out"_s))
-                     .isEmpty());
+                                           dir.filePath(u"out"_s)));
     }
 };
 

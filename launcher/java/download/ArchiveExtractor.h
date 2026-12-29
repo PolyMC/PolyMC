@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "Result.h"
+
 #include <QString>
 #include <memory>
 
@@ -30,11 +32,9 @@ namespace ArchiveExtractor
  * Entries that would land outside of the target (absolute paths, "..", escaping
  * symlinks) are rejected. Unix permissions and symlinks are kept for tar
  * archives.
- *
- * Returns an empty string on success, an error message otherwise.
  */
-QString extract(const QString& archive, const QString& target);
-QString extract(const QString& archive, const QString& target,
-                std::shared_ptr<TransferProgress> progress);
+[[nodiscard]] Result<> extract(const QString& archive, const QString& target);
+[[nodiscard]] Result<> extract(const QString& archive, const QString& target,
+                               std::shared_ptr<TransferProgress> progress);
 
 }  // namespace ArchiveExtractor

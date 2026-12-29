@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QString>
 #include <cstdint>
+#include <optional>
 
 #include "Result.h"
 
@@ -56,13 +57,6 @@ struct EntryInfo
 class Reader
 {
 public:
-    enum class StepStatus
-    {
-        Entry,
-        End,
-        Error,
-    };
-
     Reader() noexcept = default;
     ~Reader() noexcept;
 
@@ -75,12 +69,11 @@ public:
                                 ReadMode mode = ReadMode::ZipOnly);
     void close() noexcept;
 
-    [[nodiscard]] StepStatus nextEntry(EntryInfo& info,
-                                       QString* error = nullptr);
+    [[nodiscard]] Result<std::optional<EntryInfo>> nextEntry();
     [[nodiscard]] Result<QByteArray> readEntryData();
     [[nodiscard]] Result<int64_t> extractEntryToFile(
         const QString& target, TransferProgress* progress = nullptr);
-    [[nodiscard]] bool skipEntry() noexcept;
+    [[nodiscard]] Result<> skipEntry();
 
     [[nodiscard]] int64_t compressedBytesRead() const noexcept;
 
@@ -100,14 +93,14 @@ public:
     ZipWriter(ZipWriter&& other) noexcept;
     ZipWriter& operator=(ZipWriter&& other) noexcept;
 
-    [[nodiscard]] bool open(const QString& path);
-    [[nodiscard]] bool close();
+    [[nodiscard]] Result<> open(const QString& path);
+    [[nodiscard]] Result<> close();
     void abortAndFree() noexcept;
 
-    [[nodiscard]] bool addDiskFile(const QFileInfo& source,
-                                   const QString& relative);
-    [[nodiscard]] bool addEntryFromReader(Reader& reader,
-                                          const EntryInfo& info);
+    [[nodiscard]] Result<> addDiskFile(const QFileInfo& source,
+                                       const QString& relative);
+    [[nodiscard]] Result<> addEntryFromReader(Reader& reader,
+                                              const EntryInfo& info);
 
 private:
     struct archive* m_archive = nullptr;

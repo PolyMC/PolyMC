@@ -4,6 +4,7 @@
 #include "tasks/TransferProgress.h"
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 
 #include <QFuture>
 #include <QFutureWatcher>
@@ -53,8 +54,8 @@ private Q_SLOTS:
 private: /* data */
     QNetworkAccessManager* m_network = nullptr;
     bool abortable = false;
-    QFuture<bool> m_extractFuture;
-    QFutureWatcher<bool> m_extractFutureWatcher;
+    QFuture<Result<>> m_extractFuture;
+    QFutureWatcher<Result<>> m_extractFutureWatcher;
     TransferProgressReporter m_progress_reporter;
     NetJob::Ptr netJobContainer;
     QString archivePath;

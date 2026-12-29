@@ -57,8 +57,8 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-bool extractDownloadedModsWorker(QString staging, QString output, int count,
-                                 std::shared_ptr<TransferProgress> progress)
+Result<> extractDownloadedModsWorker(QString staging, QString output, int count,
+                                     std::shared_ptr<TransferProgress> progress)
 {
     const QString extract_dir = FS::pathCombine(staging, u".minecraft"_s);
     FS::ensureFolderPathExists(extract_dir);
@@ -71,16 +71,16 @@ bool extractDownloadedModsWorker(QString staging, QString output, int count,
     for (int i = 0; i < count; ++i)
     {
         const QString path = FS::pathCombine(output, u"%1"_s.arg(i));
-        if (!MMCZip::extractDir(path, extract_dir, progress))
+        if (auto res = MMCZip::extractDir(path, extract_dir, progress); !res)
         {
-            return false;
+            return Unexpected(std::move(res).error());
         }
         if (progress)
         {
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace
@@ -241,9 +241,9 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
     m_extractFuture =
         QtConcurrent::run(extractDownloadedModsWorker, m_stagingPath,
                           m_outputDir.path(), m_modCount, std::move(progress));
-    connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::finished, this,
+    connect(&m_extractFutureWatcher, &QFutureWatcher<Result<>>::finished, this,
             &Technic::SolderPackInstallTask::extractFinished);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::canceled, this,
+    connect(&m_extractFutureWatcher, &QFutureWatcher<Result<>>::canceled, this,
             &Technic::SolderPackInstallTask::extractAborted);
     m_extractFutureWatcher.setFuture(m_extractFuture);
 }
@@ -272,9 +272,9 @@ void Technic::SolderPackInstallTask::downloadAborted()
 void Technic::SolderPackInstallTask::extractFinished()
 {
     m_progress_reporter.stop();
-    if (!m_extractFuture.result())
+    if (const auto res = m_extractFuture.result(); !res)
     {
-        emitFailed(tr("Failed to extract modpack"));
+        emitFailed(tr("Failed to extract modpack: %1").arg(res.error()));
         return;
     }
     auto pack_processor =

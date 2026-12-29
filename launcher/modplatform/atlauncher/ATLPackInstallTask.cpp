@@ -216,8 +216,8 @@ QString resolveDirForModType(ModType type, const QString& raw,
     return {};
 }
 
-bool extractConfigsWorker(QString archive, QString target,
-                          std::shared_ptr<TransferProgress> progress)
+Result<> extractConfigsWorker(QString archive, QString target,
+                              std::shared_ptr<TransferProgress> progress)
 {
     return MMCZip::extractDirToStaging(std::move(archive), std::move(target),
                                        std::move(progress));
@@ -1449,12 +1449,13 @@ void PackInstallTask::onJobAborted()
 void PackInstallTask::onConfigsExtracted()
 {
     m_progress_reporter.stop();
-    const bool extracted = m_extractFuture.result();
+    const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
     // Don't go on with a pack that's missing its configs
     if (!extracted)
     {
-        emitFailed(tr("Failed to extract the pack configs!"));
+        emitFailed(tr("Failed to extract the pack configs: %1")
+                       .arg(extracted.error()));
         return;
     }
     downloadMods();

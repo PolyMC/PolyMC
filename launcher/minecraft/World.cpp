@@ -282,15 +282,14 @@ void World::readFromZip(const QFileInfo& file)
     QByteArray best_data;
     QDateTime best_time;
 
-    Archive::EntryInfo info;
-    QString error;
     while (true)
     {
-        const auto step = reader.nextEntry(info, &error);
-        if (step != Archive::Reader::StepStatus::Entry)
+        auto next_res = reader.nextEntry();
+        if (!next_res || !next_res.value())
         {
             break;
         }
+        const Archive::EntryInfo& info = *next_res.value();
         if (info.m_is_directory || info.m_is_symlink || info.m_is_hardlink)
         {
             if (!reader.skipEntry())
@@ -357,9 +356,14 @@ bool World::install(const QString& to, const QString& name)
     bool ok = false;
     if (m_containerFile.isFile())
     {
-        ok = MMCZip::extractDir(m_containerFile.absoluteFilePath(),
-                                m_containerOffsetPath, final_path)
-                 .has_value();
+        const auto extract_res =
+            MMCZip::extractDir(m_containerFile.absoluteFilePath(),
+                               m_containerOffsetPath, final_path);
+        if (!extract_res)
+        {
+            qCWarning(lcMinecraft) << extract_res.error();
+        }
+        ok = extract_res.hasValue();
     }
     else if (m_containerFile.isDir())
     {

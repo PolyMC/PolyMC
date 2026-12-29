@@ -37,6 +37,7 @@
 
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 #include "net/NetJob.h"
 #include "tasks/TransferProgress.h"
 #include <QUrl>
@@ -130,8 +131,8 @@ private: /* data */
     QUrl m_sourceUrl;
     QString m_archivePath;
     bool m_downloadRequired = false;
-    QFuture<bool> m_extractFuture;
-    QFutureWatcher<bool> m_extractFutureWatcher;
+    QFuture<Result<>> m_extractFuture;
+    QFutureWatcher<Result<>> m_extractFutureWatcher;
     TransferProgressReporter m_progress_reporter;
     Modrinth::Source m_modrinth_source;
     QString m_modrinth_project;

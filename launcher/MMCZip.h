@@ -72,34 +72,36 @@ Result<QStringList> listEntries(const QString& archive);
 /**
  * Compress directory, by providing a list of files to compress.
  */
-bool compressDirFiles(const QString& archive, const QString& dir,
-                      QFileInfoList files);
-bool compressDirFiles(const QString& archive, const QString& dir,
-                      QFileInfoList files,
-                      std::shared_ptr<TransferProgress> progress);
+[[nodiscard]] Result<> compressDirFiles(const QString& archive,
+                                        const QString& dir,
+                                        QFileInfoList files);
+[[nodiscard]] Result<> compressDirFiles(
+    const QString& archive, const QString& dir, QFileInfoList files,
+    std::shared_ptr<TransferProgress> progress);
 
 /**
  * Take a source jar, add mods to it, resulting in target jar.
  */
-bool createModdedJar(const QString& source, const QString& target,
-                     const std::vector<Mod::Ptr>& mods);
+[[nodiscard]] Result<> createModdedJar(const QString& source,
+                                       const QString& target,
+                                       const std::vector<Mod::Ptr>& mods);
 
 /**
  * Extract a whole archive.
  */
-std::optional<QStringList> extractDir(const QString& archive,
-                                      const QString& dir);
-std::optional<QStringList> extractDir(
+[[nodiscard]] Result<QStringList> extractDir(const QString& archive,
+                                             const QString& dir);
+[[nodiscard]] Result<QStringList> extractDir(
     const QString& archive, const QString& dir,
     std::shared_ptr<TransferProgress> progress);
 
 /**
  * Extract a subdirectory from an archive.
  */
-std::optional<QStringList> extractDir(const QString& archive,
-                                      const QString& subdir,
-                                      const QString& dir);
-std::optional<QStringList> extractDir(
+[[nodiscard]] Result<QStringList> extractDir(const QString& archive,
+                                             const QString& subdir,
+                                             const QString& dir);
+[[nodiscard]] Result<QStringList> extractDir(
     const QString& archive, const QString& subdir, const QString& dir,
     std::shared_ptr<TransferProgress> progress);
 
@@ -108,17 +110,18 @@ std::optional<QStringList> extractDir(
  * without retaining a per-file rollback list in memory. Callers are expected
  * to remove the staging directory on failure.
  */
-bool extractDirToStaging(const QString& archive, const QString& dir,
-                         std::shared_ptr<TransferProgress> progress = nullptr);
-bool extractDirToStaging(const QString& archive, const QString& subdir,
-                         const QString& dir,
-                         std::shared_ptr<TransferProgress> progress = nullptr);
+[[nodiscard]] Result<> extractDirToStaging(
+    const QString& archive, const QString& dir,
+    std::shared_ptr<TransferProgress> progress = nullptr);
+[[nodiscard]] Result<> extractDirToStaging(
+    const QString& archive, const QString& subdir, const QString& dir,
+    std::shared_ptr<TransferProgress> progress = nullptr);
 
 /**
  * Extract a single file from an archive to a target path.
  */
-bool extractFile(const QString& archive, QStringView file,
-                 const QString& target);
+[[nodiscard]] Result<> extractFile(const QString& archive, QStringView file,
+                                   const QString& target);
 
 /**
  * Read a single named file from a ZIP archive into memory.
@@ -133,8 +136,8 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     const QString& archive, std::initializer_list<QByteArrayView> files);
 
 /**
- * Populate a QFileInfoList with a directory tree recursively.
+ * Collect all files under a directory tree recursively.
  */
-bool collectFileListRecursively(const QString& root, const QString& subdir,
-                                QFileInfoList* files);
+[[nodiscard]] Result<QFileInfoList> collectFileListRecursively(
+    const QString& root, const QString& subdir = {});
 }  // namespace MMCZip

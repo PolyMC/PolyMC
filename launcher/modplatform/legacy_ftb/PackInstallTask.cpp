@@ -67,8 +67,8 @@ namespace LegacyFTB
 
 namespace
 {
-bool extractLegacyPackWorker(QString archive, QString target,
-                             std::shared_ptr<TransferProgress> progress)
+Result<> extractLegacyPackWorker(QString archive, QString target,
+                                 std::shared_ptr<TransferProgress> progress)
 {
     return MMCZip::extractDirToStaging(std::move(archive), std::move(target),
                                        std::move(progress));
@@ -199,12 +199,13 @@ void PackInstallTask::unzip()
 void PackInstallTask::onUnzipFinished()
 {
     m_progress_reporter.stop();
-    const bool extracted = m_extractFuture.result();
+    const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
     // Don't go on installing a pack that didn't extract
     if (!extracted)
     {
-        emitFailed(tr("Failed to extract modpack"));
+        emitFailed(
+            tr("Failed to extract modpack: %1").arg(extracted.error()));
         return;
     }
     install();

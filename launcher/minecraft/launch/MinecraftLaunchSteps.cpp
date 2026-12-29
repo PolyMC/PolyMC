@@ -79,39 +79,37 @@ QString replaceNativeSuffix(QString target, const QString& suffix,
     return target + replacement;
 }
 
-bool unzipNativeJar(const QString& source, const QString& destination,
-                    bool jnihack, bool openal, bool glfw, bool sdl)
+Result<> unzipNativeJar(const QString& source, const QString& destination,
+                        bool jnihack, bool openal, bool glfw, bool sdl)
 {
     Archive::Reader reader;
-    if (!reader.open(source, Archive::ReadMode::ZipOnly))
+    if (auto open_res = reader.open(source, Archive::ReadMode::ZipOnly);
+        !open_res)
     {
-        return false;
+        return open_res;
     }
 
-    Archive::EntryInfo info;
-    QString error;
     while (true)
     {
-        const auto step = reader.nextEntry(info, &error);
-        if (step == Archive::Reader::StepStatus::End)
+        auto next_res = reader.nextEntry();
+        if (!next_res)
+        {
+            return Unexpected(std::move(next_res).error());
+        }
+        if (!next_res.value())
         {
             break;
         }
-        if (step == Archive::Reader::StepStatus::Error)
-        {
-            qCWarning(lcLaunch)
-                << "Failed reading native jar" << source << ":" << error;
-            return false;
-        }
+        const Archive::EntryInfo& info = *next_res.value();
 
         QString name = info.m_name;
         if ((glfw && name.contains("glfw"_L1, Qt::CaseInsensitive)) ||
             (openal && name.contains("openal"_L1, Qt::CaseInsensitive)) ||
             (sdl && name.contains("sdl"_L1, Qt::CaseInsensitive)))
         {
-            if (!reader.skipEntry())
+            if (auto skip_res = reader.skipEntry(); !skip_res)
             {
-                return false;
+                return skip_res;
             }
             continue;
         }
@@ -128,9 +126,9 @@ bool unzipNativeJar(const QString& source, const QString& destination,
             qCWarning(lcLaunch) << "Skipping native" << name
                                 << "as it tries to place itself outside of"
                                 << destination;
-            if (!reader.skipEntry())
+            if (auto skip_res = reader.skipEntry(); !skip_res)
             {
-                return false;
+                return skip_res;
             }
             continue;
         }
@@ -138,9 +136,9 @@ bool unzipNativeJar(const QString& source, const QString& destination,
         {
             qCWarning(lcLaunch)
                 << "Skipping native" << name << "as it is a symbolic link";
-            if (!reader.skipEntry())
+            if (auto skip_res = reader.skipEntry(); !skip_res)
             {
-                return false;
+                return skip_res;
             }
             continue;
         }
@@ -152,18 +150,24 @@ bool unzipNativeJar(const QString& source, const QString& destination,
             {
                 absolute_file_path.append(u'/');
             }
-            if (!FS::ensureFolderPathExists(absolute_file_path) ||
-                !reader.skipEntry())
+            if (!FS::ensureFolderPathExists(absolute_file_path))
             {
-                return false;
+                return Unexpected(u"Failed to create directory "_s +
+                                  absolute_file_path);
+            }
+            if (auto skip_res = reader.skipEntry(); !skip_res)
+            {
+                return skip_res;
             }
         }
-        else if (!reader.extractEntryToFile(absolute_file_path))
+        else if (auto write_res =
+                     reader.extractEntryToFile(absolute_file_path);
+                 !write_res)
         {
-            return false;
+            return Unexpected(std::move(write_res).error());
         }
     }
-    return true;
+    return {};
 }
 
 bool removeModdedJar(const MinecraftInstance& instance)
@@ -261,11 +265,16 @@ Result<> modMinecraftJar(LaunchTask& task)
             "Couldn't find the Minecraft jar file to add the jar mods to."));
     }
 
-    if (!MMCZip::createModdedJar(jars[0], final_jar_path, jar_mods))
+    if (const auto res =
+            MMCZip::createModdedJar(jars[0], final_jar_path, jar_mods);
+        !res)
     {
-        return Unexpected(QCoreApplication::translate(
-            "ModMinecraftJar",
-            "Failed to create the custom Minecraft jar file."));
+        qCCritical(lcLaunch) << res.error();
+        return Unexpected(
+            QCoreApplication::translate(
+                "ModMinecraftJar",
+                "Failed to create the custom Minecraft jar file: %1")
+                .arg(res.error()));
     }
     return {};
 }
@@ -293,17 +302,20 @@ Result<> extractNatives(LaunchTask& task)
     const bool jni_hack_enabled = instance->getJavaVersion().major() >= 8;
     for (const auto& source : native_jars)
     {
-        if (!unzipNativeJar(source, output_path, jni_hack_enabled,
-                            native_openal, native_glfw, native_sdl))
+        if (const auto res =
+                unzipNativeJar(source, output_path, jni_hack_enabled,
+                               native_openal, native_glfw, native_sdl);
+            !res)
         {
             const char* reason = QT_TRANSLATE_NOOP(
                 "ExtractNatives",
-                "Couldn't extract native jar '%1' to destination '%2'");
-            task.onLogLine(QString::fromUtf8(reason).arg(source, output_path),
-                           MessageLevel::Fatal);
+                "Couldn't extract native jar '%1' to destination '%2': %3");
+            task.onLogLine(
+                QString::fromUtf8(reason).arg(source, output_path, res.error()),
+                MessageLevel::Fatal);
             return Unexpected(
                 QCoreApplication::translate("ExtractNatives", reason)
-                    .arg(source, output_path));
+                    .arg(source, output_path, res.error()));
         }
     }
     return {};

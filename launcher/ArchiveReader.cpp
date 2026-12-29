@@ -194,15 +194,11 @@ void Reader::close() noexcept
     m_entry = nullptr;
 }
 
-Reader::StepStatus Reader::nextEntry(EntryInfo& info, QString* error)
+Result<std::optional<EntryInfo>> Reader::nextEntry()
 {
     if (!m_archive)
     {
-        if (error)
-        {
-            *error = u"Archive is not open"_s;
-        }
-        return StepStatus::Error;
+        return Unexpected(u"Archive is not open"_s);
     }
 
     int ret = ARCHIVE_RETRY;
@@ -214,23 +210,20 @@ Reader::StepStatus Reader::nextEntry(EntryInfo& info, QString* error)
     if (ret == ARCHIVE_EOF)
     {
         m_entry = nullptr;
-        return StepStatus::End;
+        return std::optional<EntryInfo>{};
     }
     if (ret < ARCHIVE_WARN)
     {
-        if (error)
-        {
-            *error = archiveErrorString(m_archive);
-        }
+        const QString error = archiveErrorString(m_archive);
         m_entry = nullptr;
-        return StepStatus::Error;
+        return Unexpected(error);
     }
     if (ret == ARCHIVE_WARN)
     {
         qCWarning(lcFS) << "Archive warning:" << archiveErrorString(m_archive);
     }
 
-    info = EntryInfo{};
+    EntryInfo info;
     info.m_name = decodeEntryPath(archive_entry_pathname_utf8(m_entry),
                                   archive_entry_pathname_w(m_entry),
                                   archive_entry_pathname(m_entry));
@@ -268,7 +261,7 @@ Reader::StepStatus Reader::nextEntry(EntryInfo& info, QString* error)
         info.m_modified = QDateTime::fromSecsSinceEpoch(secs).addMSecs(msec);
     }
 
-    return StepStatus::Entry;
+    return std::optional<EntryInfo>(std::move(info));
 }
 
 Result<QByteArray> Reader::readEntryData()
@@ -401,13 +394,17 @@ Result<int64_t> Reader::extractEntryToFile(const QString& target,
     return total_written;
 }
 
-bool Reader::skipEntry() noexcept
+Result<> Reader::skipEntry()
 {
     if (!m_archive || !m_entry)
     {
-        return true;
+        return {};
     }
-    return archive_read_data_skip(m_archive) >= ARCHIVE_WARN;
+    if (archive_read_data_skip(m_archive) < ARCHIVE_WARN)
+    {
+        return Unexpected(archiveErrorString(m_archive));
+    }
+    return {};
 }
 
 int64_t Reader::compressedBytesRead() const noexcept
@@ -441,20 +438,20 @@ ZipWriter& ZipWriter::operator=(ZipWriter&& other) noexcept
     return *this;
 }
 
-bool ZipWriter::open(const QString& path)
+Result<> ZipWriter::open(const QString& path)
 {
     abortAndFree();
     m_archive = archive_write_new();
     if (!m_archive)
     {
-        return false;
+        return Unexpected(u"Failed to allocate zip archive writer"_s);
     }
     if (archive_write_set_format_zip(m_archive) != ARCHIVE_OK)
     {
-        qCCritical(lcFS)
-            << "Failed to configure zip format:" << archiveErrorString(m_archive);
+        const QString error = u"Failed to configure zip format: "_s +
+                              archiveErrorString(m_archive);
         abortAndFree();
-        return false;
+        return Unexpected(error);
     }
     if (archive_write_set_options(m_archive, "hdrcharset=UTF-8") != ARCHIVE_OK)
     {
@@ -472,24 +469,35 @@ bool ZipWriter::open(const QString& path)
 #endif
     if (open_ret != ARCHIVE_OK)
     {
-        qCCritical(lcFS) << "Failed to open archive for writing:" << path
-                         << archiveErrorString(m_archive);
+        const QString error =
+            u"Failed to open archive %1 for writing: %2"_s.arg(
+                path, archiveErrorString(m_archive));
         abortAndFree();
-        return false;
+        return Unexpected(error);
     }
-    return true;
+    return {};
 }
 
-bool ZipWriter::close()
+Result<> ZipWriter::close()
 {
     if (!m_archive)
     {
-        return true;
+        return {};
     }
     const int close_ret = archive_write_close(m_archive);
+    const QString close_error =
+        close_ret != ARCHIVE_OK ? archiveErrorString(m_archive) : QString();
     const int free_ret = archive_write_free(m_archive);
     m_archive = nullptr;
-    return close_ret == ARCHIVE_OK && free_ret == ARCHIVE_OK;
+    if (close_ret != ARCHIVE_OK)
+    {
+        return Unexpected(u"Failed to close zip archive: "_s + close_error);
+    }
+    if (free_ret != ARCHIVE_OK)
+    {
+        return Unexpected(u"Failed to finalize zip archive"_s);
+    }
+    return {};
 }
 
 void ZipWriter::abortAndFree() noexcept
@@ -501,20 +509,26 @@ void ZipWriter::abortAndFree() noexcept
     }
 }
 
-bool ZipWriter::addDiskFile(const QFileInfo& source, const QString& relative)
+Result<> ZipWriter::addDiskFile(const QFileInfo& source,
+                                const QString& relative)
 {
+    if (!m_archive)
+    {
+        return Unexpected(u"Archive writer is not open"_s);
+    }
+
     QFile file(source.absoluteFilePath());
     if (!file.open(QIODevice::ReadOnly))
     {
-        qCCritical(lcFS) << "Failed to open file for zipping:"
-                         << source.absoluteFilePath() << file.errorString();
-        return false;
+        return Unexpected(u"Failed to open %1 for zipping: %2"_s.arg(
+            source.absoluteFilePath(), file.errorString()));
     }
 
     struct archive_entry* entry = archive_entry_new();
     if (!entry)
     {
-        return false;
+        return Unexpected(u"Failed to allocate archive entry for "_s +
+                          relative);
     }
 
     const QByteArray name_utf8 = relative.toUtf8();
@@ -532,9 +546,8 @@ bool ZipWriter::addDiskFile(const QFileInfo& source, const QString& relative)
     archive_entry_free(entry);
     if (header_ret < ARCHIVE_OK)
     {
-        qCCritical(lcFS) << "Failed to write zip header for" << relative << ":"
-                         << archiveErrorString(m_archive);
-        return false;
+        return Unexpected(u"Failed to write zip header for %1: %2"_s.arg(
+            relative, archiveErrorString(m_archive)));
     }
 
     QByteArray buffer(k_write_chunk_size, Qt::Uninitialized);
@@ -543,10 +556,8 @@ bool ZipWriter::addDiskFile(const QFileInfo& source, const QString& relative)
         const qint64 bytes_read = file.read(buffer.data(), k_write_chunk_size);
         if (bytes_read < 0)
         {
-            qCCritical(lcFS)
-                << "Failed reading file for zipping:"
-                << source.absoluteFilePath() << file.errorString();
-            return false;
+            return Unexpected(u"Failed reading %1 for zipping: %2"_s.arg(
+                source.absoluteFilePath(), file.errorString()));
         }
         if (bytes_read == 0)
         {
@@ -555,28 +566,31 @@ bool ZipWriter::addDiskFile(const QFileInfo& source, const QString& relative)
         if (archive_write_data(m_archive, buffer.constData(),
                                static_cast<size_t>(bytes_read)) < 0)
         {
-            qCCritical(lcFS)
-                << "Failed writing zip data for" << relative << ":"
-                << archiveErrorString(m_archive);
-            return false;
+            return Unexpected(u"Failed writing zip data for %1: %2"_s.arg(
+                relative, archiveErrorString(m_archive)));
         }
     }
 
     if (archive_write_finish_entry(m_archive) < ARCHIVE_OK)
     {
-        qCCritical(lcFS) << "Failed finishing zip entry for" << relative << ":"
-                         << archiveErrorString(m_archive);
-        return false;
+        return Unexpected(u"Failed finishing zip entry for %1: %2"_s.arg(
+            relative, archiveErrorString(m_archive)));
     }
-    return true;
+    return {};
 }
 
-bool ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
+Result<> ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
 {
+    if (!m_archive)
+    {
+        return Unexpected(u"Archive writer is not open"_s);
+    }
+
     struct archive_entry* entry = archive_entry_new();
     if (!entry)
     {
-        return false;
+        return Unexpected(u"Failed to allocate archive entry for "_s +
+                          info.m_name);
     }
 
     const QByteArray name_utf8 = info.m_name.toUtf8();
@@ -604,9 +618,8 @@ bool ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
         if (!read_res)
         {
             archive_entry_free(entry);
-            qCCritical(lcFS) << "Failed to read entry" << info.m_name << ":"
-                             << read_res.error();
-            return false;
+            return Unexpected(u"Failed to read entry %1: %2"_s.arg(
+                info.m_name, read_res.error()));
         }
         data = std::move(read_res).value();
         archive_entry_set_size(entry, data.size());
@@ -616,9 +629,8 @@ bool ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
     archive_entry_free(entry);
     if (header_ret < ARCHIVE_OK)
     {
-        qCCritical(lcFS) << "Failed to write header for" << info.m_name << ":"
-                         << archiveErrorString(m_archive);
-        return false;
+        return Unexpected(u"Failed to write header for %1: %2"_s.arg(
+            info.m_name, archiveErrorString(m_archive)));
     }
 
     if (!data.isEmpty())
@@ -626,19 +638,17 @@ bool ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
         if (archive_write_data(m_archive, data.constData(),
                                static_cast<size_t>(data.size())) < 0)
         {
-            qCCritical(lcFS) << "Failed to write data for" << info.m_name << ":"
-                             << archiveErrorString(m_archive);
-            return false;
+            return Unexpected(u"Failed to write data for %1: %2"_s.arg(
+                info.m_name, archiveErrorString(m_archive)));
         }
     }
 
     if (archive_write_finish_entry(m_archive) < ARCHIVE_OK)
     {
-        qCCritical(lcFS) << "Failed to finish entry" << info.m_name << ":"
-                         << archiveErrorString(m_archive);
-        return false;
+        return Unexpected(u"Failed to finish entry %1: %2"_s.arg(
+            info.m_name, archiveErrorString(m_archive)));
     }
-    return true;
+    return {};
 }
 
 }  // namespace Archive

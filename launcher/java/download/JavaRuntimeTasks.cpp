@@ -1154,14 +1154,13 @@ void InstallTask::downloadArchive()
     runJob(std::move(job), &InstallTask::extract);
 }
 
-QString InstallTask::extractArchive(
+Result<> InstallTask::extractArchive(
     [[maybe_unused]] std::shared_ptr<QTemporaryDir> tempdir, QString archive,
     QString files, std::shared_ptr<TransferProgress> progress)
 {
-    const QString error =
-        ArchiveExtractor::extract(archive, files, std::move(progress));
+    auto res = ArchiveExtractor::extract(archive, files, std::move(progress));
     QFile::remove(archive);
-    return error;
+    return res;
 }
 
 void InstallTask::extract()
@@ -1185,10 +1184,10 @@ void InstallTask::extractFinished()
 {
     m_progress_reporter.stop();
     setAbortable(true);
-    const QString error = m_extractWatcher.result();
-    if (!error.isEmpty())
+    const Result<> res = m_extractWatcher.result();
+    if (!res)
     {
-        emitFailed(error);
+        emitFailed(res.error());
         return;
     }
     install();

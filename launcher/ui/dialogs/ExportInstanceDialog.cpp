@@ -427,21 +427,22 @@ int areaOf(QSize size)
     return size.width() * size.height();
 }
 
-bool exportInstanceFiles(const QString& root, const QString& output,
-                         const QStringList& blocked,
-                         std::shared_ptr<TransferProgress> progress)
+Result<> exportInstanceFiles(const QString& root, const QString& output,
+                             const QStringList& blocked,
+                             std::shared_ptr<TransferProgress> progress)
 {
-    QFileInfoList all_files;
-    if (!MMCZip::collectFileListRecursively(root, QString(), &all_files))
+    auto all_files_res = MMCZip::collectFileListRecursively(root);
+    if (!all_files_res)
     {
-        return false;
+        return Unexpected(std::move(all_files_res).error());
     }
+    const QFileInfoList& all_files = all_files_res.value();
 
     const SeparatorPrefixTree<'/'> blocked_tree(blocked);
     const QDir root_dir(root);
     QFileInfoList files;
     files.reserve(all_files.size());
-    for (const auto& file : std::as_const(all_files))
+    for (const auto& file : all_files)
     {
         if (!blocked_tree.covers(
                 root_dir.relativeFilePath(file.absoluteFilePath())))
@@ -468,7 +469,7 @@ public:
           m_blockedPaths(std::move(blocked)),
           m_progress_reporter(this, this)
     {
-        connect(&m_watcher, &QFutureWatcher<bool>::finished, this,
+        connect(&m_watcher, &QFutureWatcher<Result<>>::finished, this,
                 &ExportInstanceTask::exportFinished);
     }
 
@@ -498,13 +499,13 @@ private Q_SLOTS:
     void exportFinished()
     {
         m_progress_reporter.stop();
-        if (m_future.result())
+        if (const auto res = m_future.result(); res)
         {
             emitSucceeded();
         }
         else
         {
-            emitFailed(tr("Unable to export instance"));
+            emitFailed(tr("Unable to export instance: %1").arg(res.error()));
         }
     }
 
@@ -513,8 +514,8 @@ private:
     QString m_instanceRoot;
     QString m_outputPath;
     QStringList m_blockedPaths;
-    QFuture<bool> m_future;
-    QFutureWatcher<bool> m_watcher;
+    QFuture<Result<>> m_future;
+    QFutureWatcher<Result<>> m_watcher;
     TransferProgressReporter m_progress_reporter;
 };
 

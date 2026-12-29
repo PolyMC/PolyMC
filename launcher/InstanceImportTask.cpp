@@ -72,45 +72,44 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-bool extractModpackSubDir(QString archive, QString root, QString target,
-                          std::shared_ptr<TransferProgress> progress)
+Result<> extractModpackSubDir(QString archive, QString root, QString target,
+                              std::shared_ptr<TransferProgress> progress)
 {
     return MMCZip::extractDirToStaging(std::move(archive), std::move(root),
                                        std::move(target), std::move(progress));
 }
 
-struct ModpackProbeResult
+struct ModpackProbe
 {
-    bool m_ok = false;
     bool m_modrinth_found = false;
     bool m_technic_found = false;
     QString m_root_directory;
     QString m_manifest_name;
 };
 
-ModpackProbeResult probeModpackArchive(const QString& archive)
+Result<ModpackProbe> probeModpackArchive(const QString& archive)
 {
-    ModpackProbeResult result;
+    ModpackProbe result;
     Archive::Reader reader;
-    if (!reader.open(archive, Archive::ReadMode::ZipOnly))
+    if (auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
+        !open_res)
     {
-        return result;
+        return Unexpected(std::move(open_res).error());
     }
 
     int best_depth = std::numeric_limits<int>::max();
-    Archive::EntryInfo info;
-    QString error;
     while (true)
     {
-        const auto step = reader.nextEntry(info, &error);
-        if (step == Archive::Reader::StepStatus::End)
+        auto next_res = reader.nextEntry();
+        if (!next_res)
+        {
+            return Unexpected(std::move(next_res).error());
+        }
+        if (!next_res.value())
         {
             break;
         }
-        if (step == Archive::Reader::StepStatus::Error)
-        {
-            return result;
-        }
+        const Archive::EntryInfo& info = *next_res.value();
 
         QString normalized;
         QStringView entry;
@@ -161,13 +160,12 @@ ModpackProbeResult probeModpackArchive(const QString& archive)
             }
         }
 
-        if (!reader.skipEntry())
+        if (auto skip_res = reader.skipEntry(); !skip_res)
         {
-            return result;
+            return Unexpected(std::move(skip_res).error());
         }
     }
 
-    result.m_ok = true;
     return result;
 }
 }  // namespace
@@ -303,12 +301,14 @@ void InstanceImportTask::processZipPack()
     {
         // Stream archive entry names in O(1) memory to detect the modpack
         // format
-        const ModpackProbeResult probe = probeModpackArchive(m_archivePath);
-        if (!probe.m_ok)
+        const auto probe_res = probeModpackArchive(m_archivePath);
+        if (!probe_res)
         {
-            emitFailed(tr("Unable to open supplied modpack zip file."));
+            emitFailed(tr("Unable to open supplied modpack zip file: %1")
+                           .arg(probe_res.error()));
             return;
         }
+        const ModpackProbe& probe = probe_res.value();
 
         // NOTE: Prioritize modpack platforms that aren't searched for
         // recursively. Especially Flame has a very common filename for its
@@ -375,11 +375,12 @@ void InstanceImportTask::extractFinished()
         m_extractFuture = {};
         return;
     }
-    const bool extracted = m_extractFuture.result();
+    const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
     if (!extracted)
     {
-        emitFailed(tr("Failed to extract modpack"));
+        emitFailed(
+            tr("Failed to extract modpack: %1").arg(extracted.error()));
         return;
     }
     switch (m_modpackType)
