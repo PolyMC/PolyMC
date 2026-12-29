@@ -430,7 +430,43 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
     return result;
 }
 
-ParseResult parseResolvedCommand(const QStringList& args, Command* command)
+struct PreCommandGlobals
+{
+    bool m_json = false;
+    bool m_quiet = false;
+    bool m_dir_set = false;
+    QString m_dir;
+    bool m_help = false;
+    bool m_version = false;
+};
+
+void collectGlobals(const QCommandLineParser& parser, PreCommandGlobals& out)
+{
+    if (parser.isSet("json"_L1))
+    {
+        out.m_json = true;
+    }
+    if (parser.isSet("quiet"_L1))
+    {
+        out.m_quiet = true;
+    }
+    if (parser.isSet("dir"_L1))
+    {
+        out.m_dir_set = true;
+        out.m_dir = parser.value("dir"_L1);
+    }
+    if (parser.isSet("help"_L1) || parser.isSet("help-all"_L1))
+    {
+        out.m_help = true;
+    }
+    if (parser.isSet("version"_L1))
+    {
+        out.m_version = true;
+    }
+}
+
+ParseResult parseResolvedCommand(const QStringList& tail_args,
+                                 const PreCommandGlobals& pre, Command* command)
 {
     QCommandLineParser parser;
     parser.setOptionsAfterPositionalArgumentsMode(
@@ -438,19 +474,27 @@ ParseResult parseResolvedCommand(const QStringList& args, Command* command)
     const QList<OptionSpec> cmd_opts = command->options();
     const QSet<QString> reserved = configureParser(parser, false, &cmd_opts);
 
-    const bool ok = parser.parse(args);
+    const bool ok = parser.parse(tail_args);
 
     ParseResult result;
-    if (!reserved.contains(u"json"_s))
+    result.m_json = pre.m_json;
+    result.m_quiet = pre.m_quiet;
+    bool dir_set = pre.m_dir_set;
+    if (pre.m_dir_set)
     {
-        result.m_json = parser.isSet("json"_L1);
+        result.m_dir = pre.m_dir;
     }
-    if (!reserved.contains(u"quiet"_s))
+    if (!reserved.contains(u"json"_s) && parser.isSet("json"_L1))
     {
-        result.m_quiet = parser.isSet("quiet"_L1);
+        result.m_json = true;
     }
-    if (!reserved.contains(u"dir"_s))
+    if (!reserved.contains(u"quiet"_s) && parser.isSet("quiet"_L1))
     {
+        result.m_quiet = true;
+    }
+    if (!reserved.contains(u"dir"_s) && parser.isSet("dir"_L1))
+    {
+        dir_set = true;
         result.m_dir = parser.value("dir"_L1);
     }
 
@@ -461,27 +505,35 @@ ParseResult parseResolvedCommand(const QStringList& args, Command* command)
         return result;
     }
 
-    if (!reserved.contains(u"help"_s) &&
-        (parser.isSet("help"_L1) ||
-         (!reserved.contains(u"help-all"_s) && parser.isSet("help-all"_L1))))
+    const bool want_help =
+        pre.m_help ||
+        (!reserved.contains(u"help"_s) &&
+         (parser.isSet("help"_L1) ||
+          (!reserved.contains(u"help-all"_s) && parser.isSet("help-all"_L1))));
+    if (want_help)
     {
         result.m_mode = ParseMode::Help;
         result.m_message = Parser::formatCommandHelp(*command);
         return result;
     }
-    if (!reserved.contains(u"version"_s) && parser.isSet("version"_L1))
+    const bool want_version =
+        pre.m_version ||
+        (!reserved.contains(u"version"_s) && parser.isSet("version"_L1));
+    if (want_version)
     {
         result.m_mode = ParseMode::Version;
         result.m_message = Parser::formatVersion();
         return result;
     }
 
-    const qsizetype prefix_count = command->action().isEmpty() ? 1 : 2;
-    const QStringList all_positional = parser.positionalArguments();
-    if (all_positional.size() > prefix_count)
+    if (dir_set && result.m_dir.isEmpty())
     {
-        result.m_command_args.m_positional = all_positional.mid(prefix_count);
+        result.m_mode = ParseMode::UsageError;
+        result.m_message = u"Option '--dir' cannot be empty."_s;
+        return result;
     }
+
+    result.m_command_args.m_positional = parser.positionalArguments();
 
     for (const OptionSpec& spec : cmd_opts)
     {
@@ -564,8 +616,18 @@ ParseResult Parser::parse(const QStringList& args, const Registry& registry)
             probe.isSet("json"_L1), probe.isSet("quiet"_L1), pos.mid(1));
     }
 
+    ParserDetail::PreCommandGlobals pre;
+    ParserDetail::collectGlobals(probe, pre);
+
+    QStringList tail_args;
     Command* command = registry.findStandalone(group);
-    if (!command)
+    if (command)
+    {
+        tail_args.reserve(pos.size());
+        tail_args.append(args.at(0));
+        tail_args.append(pos.mid(1));
+    }
+    else
     {
         // Group with actions: parse global options between group and action.
         QStringList after_group;
@@ -580,31 +642,26 @@ ParseResult Parser::parse(const QStringList& args, const Registry& registry)
 
         const bool act_ok = action_probe.parse(after_group);
         const QStringList act_pos = action_probe.positionalArguments();
-        const bool is_json =
-            probe.isSet("json"_L1) || action_probe.isSet("json"_L1);
-        const bool is_quiet =
-            probe.isSet("quiet"_L1) || action_probe.isSet("quiet"_L1);
+        ParserDetail::collectGlobals(action_probe, pre);
 
         if (!act_ok)
         {
-            return ParserDetail::makeUsageError(action_probe.errorText(),
-                                                is_json, is_quiet, act_pos);
+            return ParserDetail::makeUsageError(
+                action_probe.errorText(), pre.m_json, pre.m_quiet, act_pos);
         }
 
         if (act_pos.isEmpty())
         {
             ParseResult result;
-            result.m_json = is_json;
-            result.m_quiet = is_quiet;
-            if (probe.isSet("help"_L1) || probe.isSet("help-all"_L1) ||
-                action_probe.isSet("help"_L1) ||
-                action_probe.isSet("help-all"_L1))
+            result.m_json = pre.m_json;
+            result.m_quiet = pre.m_quiet;
+            if (pre.m_help)
             {
                 result.m_mode = ParseMode::Help;
                 result.m_message = formatGroupHelp(registry, group);
                 return result;
             }
-            if (probe.isSet("version"_L1) || action_probe.isSet("version"_L1))
+            if (pre.m_version)
             {
                 result.m_mode = ParseMode::Version;
                 result.m_message = formatVersion();
@@ -613,7 +670,7 @@ ParseResult Parser::parse(const QStringList& args, const Registry& registry)
             return ParserDetail::makeUsageError(
                 u"Missing action for '%1'. Run 'polymc %1 --help' for "
                 "available actions."_s.arg(group),
-                is_json, is_quiet);
+                pre.m_json, pre.m_quiet);
         }
 
         const QString& action = act_pos.at(0);
@@ -623,13 +680,17 @@ ParseResult Parser::parse(const QStringList& args, const Registry& registry)
             return ParserDetail::makeUsageError(
                 u"Unknown action '%1' for '%2'. Run 'polymc %2 --help' for "
                 "available actions."_s.arg(action, group),
-                is_json, is_quiet, act_pos.mid(1));
+                pre.m_json, pre.m_quiet, act_pos.mid(1));
         }
+
+        tail_args.reserve(act_pos.size());
+        tail_args.append(args.at(0));
+        tail_args.append(act_pos.mid(1));
     }
 
-    // Step 2: parse the full command line with this command's options and
-    // global options (no legacy -l/-s/-a/-I options).
-    return ParserDetail::parseResolvedCommand(args, command);
+    // Step 2: parse only the tokens after the group and action with this
+    // command's options and global options (no legacy -l/-s/-a/-I options).
+    return ParserDetail::parseResolvedCommand(tail_args, pre, command);
 }
 
 QString Parser::formatGeneralHelp(const Registry& registry)

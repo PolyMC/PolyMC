@@ -190,12 +190,64 @@ private:
     Cli::Output* m_output = nullptr;
 };
 
+class WidgetOverrideCommand : public Cli::Command
+{
+    Q_OBJECT
+
+public:
+    explicit WidgetOverrideCommand(QObject* parent = nullptr) : Command(parent)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"widget"_s;
+    }
+
+    QString action() const override
+    {
+        return u"override"_s;
+    }
+
+    QString summary() const override
+    {
+        return u"Command overriding -d and --version/-v"_s;
+    }
+
+    QList<Cli::ArgSpec> arguments() const override
+    {
+        return {
+            {u"name"_s, u"Widget name"_s, true, false},
+        };
+    }
+
+    QList<Cli::OptionSpec> options() const override
+    {
+        return {
+            {u"description"_s, u'd', u"text"_s, u"Description text"_s, false},
+            {u"version"_s, u'v', u"ver"_s, u"Item version"_s, false},
+        };
+    }
+
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        Q_UNUSED(context);
+        finish(Cli::ExitCode::Success);
+    }
+};
+
 void populateTestRegistry(Cli::Registry& registry)
 {
     Cli::registerInfoCommand(registry);
     registry.addGroup(u"widget"_s, u"Manage test widgets"_s);
     registry.add(std::make_unique<WidgetListCommand>());
     registry.add(std::make_unique<WidgetAddCommand>());
+    registry.add(std::make_unique<WidgetOverrideCommand>());
 }
 
 class PeerSenderThread : public QThread
@@ -587,6 +639,121 @@ private Q_SLOTS:
             QCOMPARE(res.m_command_args.optionValues(u"tag"_s),
                      QStringList({u"one"_s, u"two"_s}));
             QVERIFY(res.m_command_args.hasOption(u"force"_s));
+        }
+
+        // Finding 5: global -d, --version, -v BEFORE a command that defines its
+        // own -d / --version / -v must remain global options, not be swallowed.
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d"_s, u"/data"_s, u"widget"_s, u"override"_s,
+                 u"foo"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_dir, u"/data"_s);
+            QVERIFY(!res.m_command_args.hasOption(u"description"_s));
+            QCOMPARE(res.m_command_args.m_positional, QStringList({u"foo"_s}));
+        }
+
+        // Global -d before command AND command's own -d after action
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d"_s, u"/data"_s, u"widget"_s, u"override"_s,
+                 u"foo"_s, u"-d"_s, u"note"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_dir, u"/data"_s);
+            QCOMPARE(res.m_command_args.optionValue(u"description"_s),
+                     u"note"_s);
+        }
+
+        // Global --version and -v before a command that overrides --version/-v
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"--version"_s, u"widget"_s, u"override"_s,
+                 u"foo"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Version);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"--version"_s, u"widget"_s, u"override"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Version);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-v"_s, u"widget"_s, u"override"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Version);
+        }
+
+        // Command's own --version and -v after action still bind to the command
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"override"_s, u"foo"_s,
+                 u"--version"_s, u"1.21.4"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_command_args.optionValue(u"version"_s), u"1.21.4"_s);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"override"_s, u"foo"_s, u"-v"_s,
+                 u"1.21.4"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_command_args.optionValue(u"version"_s), u"1.21.4"_s);
+        }
+    }
+
+    void test_parseEmptyDirWithCommand()
+    {
+        Cli::Registry registry;
+        populateTestRegistry(registry);
+
+        // Empty -d "" without a command keeps old GUI behavior
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d"_s, QString()}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Gui);
+            QVERIFY(res.m_dir.isEmpty());
+        }
+
+        // Empty -d "" with a command is a usage error (exit 2), before or after
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d"_s, QString(), u"info"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"info"_s, u"-d"_s, QString()}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"-d"_s, QString(), u"override"_s,
+                 u"foo"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"override"_s, u"foo"_s,
+                 u"--dir"_s, QString()},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+
+        // Command's own -d "" is NOT global --dir and stays allowed
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"override"_s, u"foo"_s, u"-d"_s,
+                 QString()},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QVERIFY(res.m_command_args.hasOption(u"description"_s));
+            QCOMPARE(res.m_command_args.optionValue(u"description"_s),
+                     QString());
         }
     }
 
