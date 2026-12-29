@@ -18,6 +18,7 @@
 #include "cli/Registry.h"
 
 #include "cli/InfoCommand.h"
+#include "cli/InstanceCommands.h"
 
 #include <QSet>
 #include <QtAssert>
@@ -145,6 +146,7 @@ QList<Command*> Registry::actionsInGroup(const QString& group) const
 void registerBuiltinCommands(Registry& registry)
 {
     registerInfoCommand(registry);
+    registerInstanceCommands(registry);
     // Register additional command groups below (one line per group).
 }
 
