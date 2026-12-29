@@ -26,14 +26,6 @@ NewsEntry::NewsEntry()
     this->link = u""_s;
 }
 
-NewsEntry::NewsEntry(const QString& title, const QString& content,
-                     const QString& link)
-{
-    this->title = title;
-    this->content = content;
-    this->link = link;
-}
-
 bool NewsEntry::fromXmlStream(QXmlStreamReader& reader, NewsEntry& entry)
 {
     bool has_title = false;

@@ -31,13 +31,6 @@ public:
     NewsEntry();
 
     /*!
-     * Constructs a new news entry.
-     * Note that content may contain HTML.
-     */
-    NewsEntry(const QString& title, const QString& content,
-              const QString& link);
-
-    /*!
      * Reads a news entry starting from an open <entry> element in the given XML
      * stream reader, consuming through its matching closing tag.
      */
