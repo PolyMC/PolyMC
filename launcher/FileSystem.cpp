@@ -593,7 +593,7 @@ struct FileCopyJob
 
 struct CopyJobsShared
 {
-    const std::vector<FileCopyJob>* jobs = nullptr;
+    const std::vector<FileCopyJob>& m_jobs;
     fs::copy_options options = fs::copy_options::none;
     TransferProgress* progress = nullptr;
     std::atomic<size_t> next{0};
@@ -602,7 +602,7 @@ struct CopyJobsShared
 
 void copyFilesWorker(CopyJobsShared* shared)
 {
-    const auto& jobs = *shared->jobs;
+    const auto& jobs = shared->m_jobs;
     bool local_ok = true;
     while (true)
     {
@@ -670,10 +670,7 @@ bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
         return ok;
     }
 
-    CopyJobsShared shared;
-    shared.jobs = &jobs;
-    shared.options = options;
-    shared.progress = progress;
+    CopyJobsShared shared{jobs, options, progress};
     std::vector<std::thread> threads;
     threads.reserve(workers - 1);
     for (unsigned int i = 1; i < workers; ++i)
@@ -1592,7 +1589,7 @@ qint64 directorySizeSubtreePosix(const PosixDirWork& root,
 
 struct DirectorySizeShared
 {
-    const std::vector<PosixDirWork>* roots = nullptr;
+    const std::vector<PosixDirWork>& m_roots;
     const std::atomic_bool* cancelled = nullptr;
     std::atomic<size_t> next{0};
     std::atomic<qint64> total{0};
@@ -1600,7 +1597,7 @@ struct DirectorySizeShared
 
 void directorySizeWorker(DirectorySizeShared* shared)
 {
-    const auto& roots = *shared->roots;
+    const auto& roots = shared->m_roots;
     qint64 local_total = 0;
     while (true)
     {
@@ -1680,9 +1677,7 @@ qint64 directorySizePosix(const QString& path,
         return total;
     }
 
-    DirectorySizeShared shared;
-    shared.roots = &frontier;
-    shared.cancelled = cancelled;
+    DirectorySizeShared shared{frontier, cancelled};
     std::vector<std::thread> threads;
     threads.reserve(workers - 1);
     for (unsigned int i = 1; i < workers; ++i)
@@ -1946,7 +1941,7 @@ bool deleteSubtreePosix(const std::string& root, int* outerr)
 
 struct DeletePathShared
 {
-    const std::vector<std::string>* subdirs = nullptr;
+    const std::vector<std::string>& m_subdirs;
     std::atomic<size_t> next{0};
     std::atomic<int> firsterr{0};
     std::atomic<bool> ok{true};
@@ -1954,7 +1949,7 @@ struct DeletePathShared
 
 void deletePathWorker(DeletePathShared* shared)
 {
-    const auto& subdirs = *shared->subdirs;
+    const auto& subdirs = shared->m_subdirs;
     int local_err = 0;
     bool local_ok = true;
     while (true)
@@ -2028,8 +2023,7 @@ bool deletePathPosix(const QString& path)
     }
     else
     {
-        DeletePathShared shared;
-        shared.subdirs = &subdirs;
+        DeletePathShared shared{subdirs};
         std::vector<std::thread> threads;
         threads.reserve(workers - 1);
         for (unsigned int i = 1; i < workers; ++i)

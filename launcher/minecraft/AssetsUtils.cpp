@@ -464,15 +464,15 @@ bool assetNeedsDownload(const AssetObject& asset)
 
 struct AssetCheckShared
 {
-    const std::vector<const AssetObject*>* m_items = nullptr;
-    std::vector<uint8_t>* m_missing = nullptr;
+    const std::vector<const AssetObject*>& m_items;
+    std::vector<uint8_t>& m_missing;
     std::atomic<size_t> m_next{0};
 };
 
 void assetCheckWorker(AssetCheckShared* shared)
 {
-    const auto& items = *shared->m_items;
-    auto& missing = *shared->m_missing;
+    const auto& items = shared->m_items;
+    auto& missing = shared->m_missing;
     while (true)
     {
         const size_t index =
@@ -517,9 +517,7 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
         workers = PMC_MIN(capped, worker_limit);
     }
 
-    AssetCheckShared shared;
-    shared.m_items = &items;
-    shared.m_missing = &missing;
+    AssetCheckShared shared{items, missing};
     if (workers <= 1)
     {
         assetCheckWorker(&shared);

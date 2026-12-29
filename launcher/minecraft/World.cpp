@@ -544,33 +544,34 @@ Result<> World::loadFromLevelDat(const QByteArray& data)
 
     const NBT::Tag* value_ptr =
         level_data.value().find("Data", NBT::TagType::Compound);
-    if (!value_ptr || !value_ptr->asCompound())
+    const NBT::Compound* compound =
+        value_ptr ? value_ptr->asCompound() : nullptr;
+    if (!compound)
     {
         return Unexpected(
             u"Unable to read NBT Data compound from %1."_s.arg(m_folderName));
     }
 
-    const NBT::Compound& compound = *value_ptr->asCompound();
-
-    const auto name = readString(compound, "LevelName");
+    const auto name = readString(*compound, "LevelName");
     m_actualName = name ? *name : m_folderName;
 
-    const auto timestamp = readLong(compound, "LastPlayed");
+    const auto timestamp = readLong(*compound, "LastPlayed");
     m_lastPlayed =
         timestamp ? QDateTime::fromMSecsSinceEpoch(*timestamp) : levelDatTime;
 
-    m_gameType = readGameType(compound, "GameType");
+    m_gameType = readGameType(*compound, "GameType");
 
     optional<int64_t> random_seed;
     const NBT::Tag* world_gen_value =
-        compound.find("WorldGenSettings", NBT::TagType::Compound);
-    if (world_gen_value && world_gen_value->asCompound())
+        compound->find("WorldGenSettings", NBT::TagType::Compound);
+    if (const NBT::Compound* world_gen =
+            world_gen_value ? world_gen_value->asCompound() : nullptr)
     {
-        random_seed = readLong(*world_gen_value->asCompound(), "seed");
+        random_seed = readLong(*world_gen, "seed");
     }
     if (!random_seed)
     {
-        random_seed = readLong(compound, "RandomSeed");
+        random_seed = readLong(*compound, "RandomSeed");
     }
     m_randomSeed = random_seed ? *random_seed : 0;
 

@@ -767,15 +767,13 @@ void ExternalResourcesPage::disableUpdates()
         QDir dir = m_model->indexDir();
         for (const auto& resource : std::as_const(resource_list))
         {
-            if (resource->metadata())
+            if (const auto meta = resource->metadata())
             {
-                resource->metadata()->do_updates =
-                    (resource->metadata()->hasDoUpdates() &&
-                     resource->metadata()->do_updates == "true"_L1)
+                meta->do_updates =
+                    (meta->hasDoUpdates() && meta->do_updates == "true"_L1)
                         ? u"false"_s
                         : u"true"_s;
-                if (auto res = Metadata::update(dir, *resource->metadata());
-                    !res)
+                if (auto res = Metadata::update(dir, *meta); !res)
                 {
                     qCWarning(lcMinecraft)
                         << "Failed to update metadata for" << resource->name()

@@ -1017,16 +1017,17 @@ uint32_t MetaCacheStore::serializeBase(const QString& base,
         }
 
         const ActiveEntryRef& active = active_sorted[act_idx++];
-        if (!active.m_entry || active.m_entry->m_stale)
+        const MetaEntry* entry = active.m_entry;
+        if (!entry || entry->m_stale)
         {
             continue;
         }
 
-        const ColdEntry packed = packMetaEntry(*active.m_entry);
+        const ColdEntry packed = packMetaEntry(*entry);
         const EntryStrings strings{
             active.m_path,
-            toView(active.m_entry->m_etag),
-            toView(active.m_entry->m_remote_changed_timestamp),
+            toView(entry->m_etag),
+            toView(entry->m_remote_changed_timestamp),
         };
         if (writeEntry(writer, arena, packed, strings))
         {
