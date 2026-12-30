@@ -935,7 +935,7 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
                 .arg(name);
     }
 
-    auto* dialog = CustomMessageBox::selectable(
+    const QPointer<QMessageBox> dialog = CustomMessageBox::selectable(
         m_parent, title, text, QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     dialog->setDetailedText(entries.join(u"\n\n"_s));
@@ -947,9 +947,13 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
 
     dialog->exec();
     const bool accepted =
-        dialog->clickedButton() == dialog->button(QMessageBox::Yes);
-    const bool dont_warn_again = dialog->checkBox()->isChecked();
-    dialog->deleteLater();
+        dialog && dialog->clickedButton() == dialog->button(QMessageBox::Yes);
+    const bool dont_warn_again =
+        dialog && dialog->checkBox() && dialog->checkBox()->isChecked();
+    if (dialog)
+    {
+        dialog->deleteLater();
+    }
 
     // Only remember the choice when the user went ahead with the install.
     if (accepted && dont_warn_again)

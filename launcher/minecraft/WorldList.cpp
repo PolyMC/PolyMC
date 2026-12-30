@@ -113,6 +113,20 @@ WorldList::WorldList(const QString& dir) : QAbstractListModel(), m_dir(dir)
             &WorldList::installFinished);
 }
 
+WorldList::~WorldList()
+{
+    disconnect(&m_update_watcher, nullptr, this, nullptr);
+    disconnect(&m_install_watcher, nullptr, this, nullptr);
+    if (m_update_watcher.isRunning())
+    {
+        m_update_watcher.waitForFinished();
+    }
+    if (m_install_watcher.isRunning())
+    {
+        m_install_watcher.waitForFinished();
+    }
+}
+
 void WorldList::updateFinished()
 {
     beginResetModel();

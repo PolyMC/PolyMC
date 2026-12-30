@@ -53,6 +53,7 @@ public: /* methods */
     // traditional app = installed system wide and used in a multi-user environment
     static ApplicationId fromTraditionalApp();
     // ID based on a path with all the application data (no two instances with the same data path should run)
+    static ApplicationId fromPath(const QString & dataPath);
     static ApplicationId fromPathAndVersion(const QString & dataPath, const QString & version);
     // custom ID
     static ApplicationId fromCustomId(const QString & id);

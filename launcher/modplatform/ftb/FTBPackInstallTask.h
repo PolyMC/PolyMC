@@ -52,6 +52,7 @@
 #include <QFutureWatcher>
 #include <QList>
 #include <QMap>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -121,7 +122,7 @@ private:
     TransferProgressReporter m_progress_reporter;
 
     // FIXME: nuke
-    QWidget* m_parent;
+    QPointer<QWidget> m_parent;
 };
 
 }  // namespace FTB

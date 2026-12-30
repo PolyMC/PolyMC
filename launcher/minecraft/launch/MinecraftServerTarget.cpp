@@ -15,11 +15,29 @@
 
 #include "MinecraftServerTarget.h"
 
-// FIXME: the way this is written, it can't ever do any sort of validation and
-// can accept total junk
+namespace
+{
+bool hasUnsafeAddressChars(QStringView value)
+{
+    for (const QChar ch : value)
+    {
+        if (ch.unicode() < 0x20 || ch.isSpace())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 MinecraftServerTarget MinecraftServerTarget::parse(QStringView input)
 {
     const QStringView full_address = input.trimmed();
+    if (full_address.isEmpty() || hasUnsafeAddressChars(full_address))
+    {
+        return MinecraftServerTarget{QString(), 25565};
+    }
+
     QStringView address = full_address;
     QStringView port_view;
 

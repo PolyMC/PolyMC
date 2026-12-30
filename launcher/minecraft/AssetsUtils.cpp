@@ -533,7 +533,7 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
         }
     }
 
-    NetJob* job = nullptr;
+    NetJob::Ptr job;
     const QUrl base_url = assetResourceBaseUrl();
     for (size_t i = 0; i < items.size(); ++i)
     {
@@ -544,18 +544,17 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
         auto download = items[i]->getDownloadAction(base_url);
         if (download)
         {
-            if (job == nullptr)
+            if (!job)
             {
-                job = new NetJob(u"Assets::Download(%1)"_s.arg(id),
-                                 APPLICATION->network(), nullptr, 32);
+                job.reset(new NetJob(u"Assets::Download(%1)"_s.arg(id),
+                                     APPLICATION->network(), nullptr, 32));
             }
             job->addNetAction(std::move(download));
         }
     }
-    if (job != nullptr && job->size() > 0)
+    if (job && job->size() > 0)
     {
-        return NetJob::Ptr(job);
+        return job;
     }
-    delete job;
     return nullptr;
 }

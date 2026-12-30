@@ -67,8 +67,7 @@ QStringList UntrustedModsDialog::collectBundledMods(const QString& gameroot)
     }
 
     QDirIterator it(mods_path, QDir::Files | QDir::NoDotAndDotDot,
-                    QDirIterator::Subdirectories |
-                        QDirIterator::FollowSymlinks);
+                    QDirIterator::Subdirectories);
     while (it.hasNext())
     {
         const QString file_path = it.next();

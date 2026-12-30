@@ -10,6 +10,7 @@
 #include <map>
 #include <utility>
 
+#include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Resource.h"
 
@@ -135,6 +136,13 @@ public:
             }
             else
             {
+                if (!FS::isSafeFileName(metadata.filename))
+                {
+                    qCWarning(lcMinecraft)
+                        << "Skipping orphan metadata with unsafe filename:"
+                        << metadata.filename;
+                    continue;
+                }
                 Resource::Ptr resource(m_create_func(
                     QFileInfo(m_dir.absoluteFilePath(metadata.filename))));
                 resource->setMetadata(metadata);

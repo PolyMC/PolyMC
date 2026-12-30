@@ -51,7 +51,8 @@ AuthRequest::~AuthRequest()
     {
         reply_->disconnect(this);
         reply_->abort();
-        delete reply_.data();
+        reply_->deleteLater();
+        reply_.clear();
     }
 }
 

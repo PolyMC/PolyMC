@@ -1060,22 +1060,32 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
 QString PackInstallTask::detectLibrary(const VersionLibrary& library) const
 {
     // Try to detect what the library is
-    if (!library.server.isEmpty() && library.server.count(u'/') >= 2)
+    if (!library.server.isEmpty() && library.server.count(u'/') >= 3)
     {
         const QStringView server_view(library.server);
         auto last_slash = server_view.lastIndexOf(u'/');
-        const QStringView location_and_version = server_view.first(last_slash);
-
-        last_slash = location_and_version.lastIndexOf(u'/');
-        const QStringView location = location_and_version.first(last_slash);
-        const QStringView version = location_and_version.sliced(last_slash + 1);
-
-        last_slash = location.lastIndexOf(u'/');
-        QString group = location.first(last_slash).toString();
-        group.replace(u'/', u'.');
-        const QStringView artefact = location.sliced(last_slash + 1);
-
-        return group + u':' + artefact + u':' + version;
+        if (last_slash > 0)
+        {
+            const QStringView location_and_version =
+                server_view.first(last_slash);
+            last_slash = location_and_version.lastIndexOf(u'/');
+            if (last_slash > 0)
+            {
+                const QStringView location =
+                    location_and_version.first(last_slash);
+                const QStringView version =
+                    location_and_version.sliced(last_slash + 1);
+                last_slash = location.lastIndexOf(u'/');
+                if (last_slash > 0)
+                {
+                    QString group = location.first(last_slash).toString();
+                    group.replace(u'/', u'.');
+                    const QStringView artefact =
+                        location.sliced(last_slash + 1);
+                    return group + u':' + artefact + u':' + version;
+                }
+            }
+        }
     }
 
     const qsizetype last_dash = library.file.lastIndexOf(u'-');

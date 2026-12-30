@@ -248,8 +248,8 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
 void Technic::SolderPackInstallTask::downloadFailed(QString reason)
 {
     m_abortable = false;
-    emitFailed(reason);
     m_filesNetJob.reset();
+    emitFailed(reason);
 }
 
 void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
@@ -262,8 +262,8 @@ void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
 void Technic::SolderPackInstallTask::downloadAborted()
 {
     m_abortable = false;
-    emitAborted();
     m_filesNetJob.reset();
+    emitAborted();
 }
 
 void Technic::SolderPackInstallTask::extractFinished()

@@ -126,7 +126,7 @@ private:
     bool m_online = true;
     bool m_demo = false;
     InstancePtr m_instance;
-    QWidget* m_parentWidget = nullptr;
+    QPointer<QWidget> m_parentWidget;
     MinecraftAccountPtr m_accountToUse = nullptr;
     AuthSessionPtr m_session;
     QPointer<LaunchTask> m_launcher;

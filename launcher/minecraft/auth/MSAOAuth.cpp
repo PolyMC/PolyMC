@@ -168,7 +168,8 @@ MSAOAuth::~MSAOAuth() noexcept
     {
         m_reply->disconnect(this);
         m_reply->abort();
-        delete m_reply.data();
+        m_reply->deleteLater();
+        m_reply.clear();
     }
 }
 

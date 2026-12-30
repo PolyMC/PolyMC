@@ -117,11 +117,14 @@ public:
             if ((left_size == right_size) ||
                 (left_file_info.isDir() && right_file_info.isDir()))
             {
-                return Strings::naturalCompare(left_file_info.fileName(),
-                                               right_file_info.fileName(),
-                                               Qt::CaseInsensitive) < 0
-                           ? ascending
-                           : !ascending;
+                const int cmp = Strings::naturalCompare(
+                    left_file_info.fileName(), right_file_info.fileName(),
+                    Qt::CaseInsensitive);
+                if (cmp == 0)
+                {
+                    return false;
+                }
+                return ascending ? (cmp < 0) : (cmp > 0);
             }
             return left_size < right_size;
         }

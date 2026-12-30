@@ -957,6 +957,21 @@ InstallTask::InstallTask(Provider provider, QList<int> majors)
             &InstallTask::installFinished);
 }
 
+InstallTask::~InstallTask()
+{
+    m_progress_reporter.stop();
+    disconnect(&m_extractWatcher, nullptr, this, nullptr);
+    disconnect(&m_installWatcher, nullptr, this, nullptr);
+    if (m_extractWatcher.isRunning())
+    {
+        m_extractWatcher.waitForFinished();
+    }
+    if (m_installWatcher.isRunning())
+    {
+        m_installWatcher.waitForFinished();
+    }
+}
+
 bool InstallTask::abort()
 {
     if (!canAbort())

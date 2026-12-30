@@ -515,7 +515,7 @@ void LaunchController::launchInstance()
         return;
     }
 
-    const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget);
+    const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget.data());
     const bool show_console =
         m_instance->settings()->get(u"ShowConsole"_s).toBool();
     if (!console && show_console)

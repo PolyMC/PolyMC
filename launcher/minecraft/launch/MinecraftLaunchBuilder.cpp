@@ -557,6 +557,28 @@ QStringList processMinecraftArgs(const MinecraftInstance& instance,
     return parts;
 }
 
+namespace
+{
+void appendLaunchScriptLine(QString& script, QLatin1StringView key,
+                            QStringView value)
+{
+    QString sanitized;
+    sanitized.reserve(value.size());
+    for (const QChar ch : value)
+    {
+        if (ch == u'\r' || ch == u'\n' || ch.isNull())
+        {
+            sanitized.append(u' ');
+        }
+        else
+        {
+            sanitized.append(ch);
+        }
+    }
+    script += key + u' ' + sanitized + u'\n';
+}
+}  // namespace
+
 QString createLaunchScript(MinecraftInstance& instance, AuthSessionPtr session,
                            MinecraftServerTargetPtr target)
 {
@@ -567,27 +589,28 @@ QString createLaunchScript(MinecraftInstance& instance, AuthSessionPtr session,
     const QString main_class = instance.getMainClass();
     if (!main_class.isEmpty())
     {
-        launch_script += u"mainClass "_s + main_class + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "mainClass"_L1, main_class);
     }
     const QString applet_class = profile->getAppletClass();
     if (!applet_class.isEmpty())
     {
-        launch_script += u"appletClass "_s + applet_class + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "appletClass"_L1, applet_class);
     }
 
     const bool quick_play = instance.supportsQuickPlay();
     if (!quick_play && target && !target->address.isEmpty())
     {
-        launch_script += u"serverAddress "_s + target->address + u"\n"_s;
-        launch_script +=
-            u"serverPort "_s + QString::number(target->port) + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "serverAddress"_L1,
+                               target->address);
+        appendLaunchScriptLine(launch_script, "serverPort"_L1,
+                               QString::number(target->port));
     }
 
     // generic minecraft params
     for (const auto& param : processMinecraftArgs(
              instance, session, quick_play ? target : nullptr))
     {
-        launch_script += u"param "_s + param + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "param"_L1, param);
     }
 
     // window size, title and state, legacy
@@ -605,15 +628,17 @@ QString createLaunchScript(MinecraftInstance& instance, AuthSessionPtr session,
                     .arg(inst_settings->get(u"MinecraftWinWidth"_s).toInt())
                     .arg(inst_settings->get(u"MinecraftWinHeight"_s).toInt());
         }
-        launch_script += u"windowTitle "_s + instance.windowTitle() + u"\n"_s;
-        launch_script += u"windowParams "_s + window_params + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "windowTitle"_L1,
+                               instance.windowTitle());
+        appendLaunchScriptLine(launch_script, "windowParams"_L1, window_params);
     }
 
     // legacy auth
     if (session)
     {
-        launch_script += u"userName "_s + session->player_name + u"\n"_s;
-        launch_script += u"sessionId "_s + session->session + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "userName"_L1,
+                               session->player_name);
+        appendLaunchScriptLine(launch_script, "sessionId"_L1, session->session);
     }
 
     // libraries and class path.
@@ -625,18 +650,19 @@ QString createLaunchScript(MinecraftInstance& instance, AuthSessionPtr session,
                                  instance.binRoot());
         for (const auto& file : std::as_const(jars))
         {
-            launch_script += u"cp "_s + file + u"\n"_s;
+            appendLaunchScriptLine(launch_script, "cp"_L1, file);
         }
         for (const auto& file : std::as_const(native_jars))
         {
-            launch_script += u"ext "_s + file + u"\n"_s;
+            appendLaunchScriptLine(launch_script, "ext"_L1, file);
         }
-        launch_script += u"natives "_s + instance.getNativePath() + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "natives"_L1,
+                               instance.getNativePath());
     }
 
     for (const auto& trait : profile->getTraits())
     {
-        launch_script += u"traits "_s + trait + u"\n"_s;
+        appendLaunchScriptLine(launch_script, "traits"_L1, trait);
     }
     launch_script += u"launcher onesix\n"_s;
     return launch_script;

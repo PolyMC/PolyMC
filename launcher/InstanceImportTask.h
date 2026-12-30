@@ -43,6 +43,7 @@
 #include <QUrl>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -156,7 +157,7 @@ private: /* data */
     } m_modpackType = ModpackType::Unknown;
 
     // FIXME: nuke
-    QWidget* m_parent;
+    QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_force_technic = false;
     QString m_technic_minecraft_version;

@@ -75,6 +75,7 @@
 #include <QVariant>
 #include <QWidget>
 
+#include <atomic>
 #include <memory>
 #include <utility>
 
@@ -99,9 +100,11 @@ QIcon ScreenshotsPage::icon() const
 class ThumbnailRunnable : public QRunnable
 {
 public:
-    ThumbnailRunnable(QPointer<QObject> target, QString path, qint64 mtime,
-                      qint64 size)
-        : m_target(std::move(target)),
+    ThumbnailRunnable(QObject* target,
+                      std::shared_ptr<std::atomic_bool> cancelled, QString path,
+                      qint64 mtime, qint64 size)
+        : m_target(target),
+          m_cancelled(std::move(cancelled)),
           m_path(std::move(path)),
           m_mtime(mtime),
           m_size(size)
@@ -110,7 +113,7 @@ public:
 
     void run() override
     {
-        if (!m_target)
+        if (m_cancelled->load(std::memory_order_acquire))
         {
             return;
         }
@@ -118,16 +121,23 @@ public:
         if (info.isDir() ||
             info.suffix().compare("png"_L1, Qt::CaseInsensitive) != 0)
         {
-            QMetaObject::invokeMethod(m_target.data(), "thumbnailFailed",
-                                      Qt::QueuedConnection,
-                                      Q_ARG(QString, m_path),
-                                      Q_ARG(bool, false));
+            if (!m_cancelled->load(std::memory_order_acquire))
+            {
+                QMetaObject::invokeMethod(m_target, "thumbnailFailed",
+                                          Qt::QueuedConnection,
+                                          Q_ARG(QString, m_path),
+                                          Q_ARG(bool, false));
+            }
             return;
         }
         const QImage image(m_path);
+        if (m_cancelled->load(std::memory_order_acquire))
+        {
+            return;
+        }
         if (image.isNull())
         {
-            QMetaObject::invokeMethod(m_target.data(), "thumbnailFailed",
+            QMetaObject::invokeMethod(m_target, "thumbnailFailed",
                                       Qt::QueuedConnection,
                                       Q_ARG(QString, m_path),
                                       Q_ARG(bool, true));
@@ -153,17 +163,18 @@ public:
         painter.drawImage(offset, scaled);
         painter.end();
 
-        if (m_target)
+        if (!m_cancelled->load(std::memory_order_acquire))
         {
             QMetaObject::invokeMethod(
-                m_target.data(), "thumbnailReady", Qt::QueuedConnection,
+                m_target, "thumbnailReady", Qt::QueuedConnection,
                 Q_ARG(QString, m_path), Q_ARG(qint64, m_mtime),
                 Q_ARG(qint64, m_size), Q_ARG(QImage, square));
         }
     }
 
 private:
-    QPointer<QObject> m_target;
+    QObject* m_target = nullptr;
+    std::shared_ptr<std::atomic_bool> m_cancelled;
     QString m_path;
     qint64 m_mtime = 0;
     qint64 m_size = 0;
@@ -174,7 +185,8 @@ class ScreenshotFilterModel : public QIdentityProxyModel
     Q_OBJECT
 public:
     explicit ScreenshotFilterModel(QObject* parent = nullptr)
-        : QIdentityProxyModel(parent)
+        : QIdentityProxyModel(parent),
+          m_cancelled(std::make_shared<std::atomic_bool>(false))
     {
         m_thumbnailing_pool.setMaxThreadCount(4);
         m_placeholder = APPLICATION->getThemedIcon(u"screenshot-placeholder"_s);
@@ -185,9 +197,10 @@ public:
 
     ~ScreenshotFilterModel() override
     {
+        m_cancelled->store(true, std::memory_order_release);
         m_retry_timer.stop();
         m_thumbnailing_pool.clear();
-        m_thumbnailing_pool.waitForDone(500);
+        m_thumbnailing_pool.waitForDone();
     }
 
     void setSourceModel(QAbstractItemModel* model) override
@@ -246,6 +259,7 @@ public:
                 !m_pending.contains(file_path) &&
                 !m_retry_queue.contains(file_path))
             {
+                m_pending.insert(file_path);
                 QMetaObject::invokeMethod(
                     const_cast<ScreenshotFilterModel*>(this), "requestThumbnail",
                     Qt::QueuedConnection, Q_ARG(QString, file_path),
@@ -274,22 +288,28 @@ public:
 private Q_SLOTS:
     void requestThumbnail(const QString& path, qint64 mtime, qint64 size)
     {
-        if (m_pending.contains(path))
+        if (m_cancelled->load(std::memory_order_acquire))
         {
             return;
         }
         m_pending.insert(path);
-        m_thumbnailing_pool.start(
-            new ThumbnailRunnable(QPointer<QObject>(this), path, mtime, size));
+        m_thumbnailing_pool.start(new ThumbnailRunnable(
+            this, m_cancelled, path, mtime, size));
     }
 
     void thumbnailReady(const QString& path, qint64 mtime, qint64 size,
                         const QImage& image)
     {
+        constexpr qsizetype k_max_cached_thumbnails = 512;
         m_pending.remove(path);
         m_retry_counts.remove(path);
         m_retry_queue.remove(path);
         m_failed.remove(path);
+        if (m_icon_cache.size() >= k_max_cached_thumbnails &&
+            !m_icon_cache.contains(path))
+        {
+            m_icon_cache.erase(m_icon_cache.begin());
+        }
         m_icon_cache.insert(path,
                             {QIcon(QPixmap::fromImage(image)), mtime, size});
 
@@ -374,13 +394,14 @@ private:
         qint64 m_size = 0;
     };
 
+    std::shared_ptr<std::atomic_bool> m_cancelled;
     QHash<QString, CachedIcon> m_icon_cache;
     QIcon m_placeholder;
     QThreadPool m_thumbnailing_pool;
     QTimer m_retry_timer;
     QHash<QString, int> m_retry_counts;
     QSet<QString> m_retry_queue;
-    QSet<QString> m_pending;
+    mutable QSet<QString> m_pending;
     QSet<QString> m_failed;
 };
 

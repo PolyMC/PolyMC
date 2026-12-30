@@ -300,6 +300,21 @@ ApplicationId ApplicationId::fromTraditionalApp()
     return ApplicationId(socketName);
 }
 
+ApplicationId ApplicationId::fromPath(const QString& dataPath)
+{
+    QString canonical = QDir(dataPath).canonicalPath();
+    if (canonical.isEmpty())
+    {
+        canonical = QDir::cleanPath(dataPath);
+    }
+#if defined(Q_OS_WIN)
+    canonical = canonical.toLower();
+#endif
+    QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
+    shasum.addData(canonical.toUtf8());
+    return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
+}
+
 ApplicationId ApplicationId::fromPathAndVersion(const QString& dataPath, const QString& version)
 {
     QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);

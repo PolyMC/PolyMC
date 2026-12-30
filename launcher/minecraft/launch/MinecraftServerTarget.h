@@ -23,7 +23,7 @@
 struct MinecraftServerTarget
 {
     QString address;
-    quint16 port;
+    quint16 port = 25565;
 
     static MinecraftServerTarget parse(QStringView input);
 };

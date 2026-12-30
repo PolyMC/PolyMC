@@ -8,6 +8,7 @@
 #include <QList>
 #include <QMap>
 #include <QPair>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -61,7 +62,7 @@ private:
     void onMetadataFinished();
     void finalizeCreation();
 
-    QWidget* m_parent = nullptr;
+    QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_explicit_target = false;
     QString m_managed_id;

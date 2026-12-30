@@ -42,9 +42,11 @@ bool matchesProject(const Metadata::ModStruct& metadata,
 }
 }  // namespace
 
-LocalModUpdateTask::LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack& mod,
-                                       ModPlatform::IndexedVersion& version)
-    : m_index_dir(dir), m_mod(mod), m_mod_version(version)
+LocalModUpdateTask::LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack mod,
+                                       ModPlatform::IndexedVersion version)
+    : m_index_dir(std::move(dir)),
+      m_mod(std::move(mod)),
+      m_mod_version(std::move(version))
 {
 }
 

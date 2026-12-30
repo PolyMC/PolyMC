@@ -382,45 +382,49 @@ void FlameCreationTask::startCreation()
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
         if (!FS::isPathInside(m_stagingPath, override_path, true))
         {
-            auto warning_dialog = CustomMessageBox::selectable(
-                m_parent, tr("Dangerous Path Override!"),
-                tr("This pack has an override path located outside of its "
-                   "dedicated directory "
-                   "(%1). This is DANGEROUS! You should only proceed if you "
-                   "are 100% POSITIVE this "
-                   "is safe.")
-                    .arg(override_absolute),
-                QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No);
+            const QPointer<QMessageBox> warning_dialog =
+                CustomMessageBox::selectable(
+                    m_parent, tr("Dangerous Path Override!"),
+                    tr("This pack has an override path located outside of its "
+                       "dedicated directory "
+                       "(%1). This is DANGEROUS! You should only proceed if "
+                       "you are 100% POSITIVE this "
+                       "is safe.")
+                        .arg(override_absolute),
+                    QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::No);
             warning_dialog->button(QMessageBox::Yes)
                 ->setText(tr("I know what I'm doing"));
             warning_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
 
             warning_dialog->exec();
 
-            if (warning_dialog->clickedButton() ==
-                warning_dialog->button(QMessageBox::No))
+            if (!warning_dialog || warning_dialog->clickedButton() !=
+                                       warning_dialog->button(QMessageBox::Yes))
             {
                 m_abort = true;
                 emitAborted();
                 return;
             }
 
-            auto confirm_dialog = CustomMessageBox::selectable(
-                m_parent, tr("Are you really sure?!"),
-                tr("The override path (%1) is outside of its dedicated "
-                   "directory (%2). "
-                   "This is a security risk! Are you sure you want to "
-                   "continue?")
-                    .arg(override_absolute, staging_absolute),
-                QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No);
+            const QPointer<QMessageBox> confirm_dialog =
+                CustomMessageBox::selectable(
+                    m_parent, tr("Are you really sure?!"),
+                    tr("The override path (%1) is outside of its dedicated "
+                       "directory (%2). "
+                       "This is a security risk! Are you sure you want to "
+                       "continue?")
+                        .arg(override_absolute, staging_absolute),
+                    QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No,
+                    QMessageBox::No);
             confirm_dialog->button(QMessageBox::Yes)
                 ->setText(tr("Yes, I'm sure"));
             confirm_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
 
             confirm_dialog->exec();
 
-            if (confirm_dialog->clickedButton() ==
-                confirm_dialog->button(QMessageBox::No))
+            if (!confirm_dialog || confirm_dialog->clickedButton() !=
+                                       confirm_dialog->button(QMessageBox::Yes))
             {
                 m_abort = true;
                 emitAborted();

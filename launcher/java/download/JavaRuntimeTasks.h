@@ -170,6 +170,7 @@ public:
     explicit InstallTask(Release release);
     /** Installs the recommended build of the first major the provider has. */
     InstallTask(Provider provider, QList<int> majors);
+    ~InstallTask() override;
 
     InstalledRuntime result() const
     {

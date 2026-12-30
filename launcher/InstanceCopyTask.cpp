@@ -28,6 +28,16 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr source, bool saves,
     }
 }
 
+InstanceCopyTask::~InstanceCopyTask()
+{
+    m_progress_reporter.stop();
+    disconnect(&m_copyFutureWatcher, nullptr, this, nullptr);
+    if (m_copyFuture.isRunning())
+    {
+        m_copyFuture.waitForFinished();
+    }
+}
+
 void InstanceCopyTask::executeTask()
 {
     setStatus(tr("Copying instance"));

@@ -514,11 +514,8 @@ Application::Application(int& argc, char** argv)
      * to avoid messing with the log of a potential already running copy.
      */
     {
-        auto app_id = ApplicationId::fromPathAndVersion(
-            QDir::currentPath(), BuildConfig.printableVersionString());
+        auto app_id = ApplicationId::fromPath(QDir::currentPath());
 
-        // FIXME: you can run the same binaries with multiple data dirs and they
-        // won't clash. This could cause issues for updates.
         m_d->m_peer_instance = new LocalPeer(this, app_id);
         connect(m_d->m_peer_instance, &LocalPeer::messageReceived, this,
                 &Application::messageReceived);
@@ -1315,11 +1312,21 @@ void Application::performMainStartupAction()
             << "<> Instance" << m_d->m_instance_id_to_launch << "launching";
         if (!m_d->m_server_to_join.isEmpty())
         {
-            // FIXME: validate the server string
-            target_server = std::make_shared<MinecraftServerTarget>(
-                MinecraftServerTarget::parse(m_d->m_server_to_join));
-            qCDebug(lcLauncher)
-                << "   Launching with server" << m_d->m_server_to_join;
+            const auto parsed =
+                MinecraftServerTarget::parse(m_d->m_server_to_join);
+            if (parsed.address.isEmpty())
+            {
+                qCWarning(lcLauncher)
+                    << "Ignoring invalid server address:"
+                    << m_d->m_server_to_join;
+            }
+            else
+            {
+                target_server =
+                    std::make_shared<MinecraftServerTarget>(parsed);
+                qCDebug(lcLauncher)
+                    << "   Launching with server" << parsed.address;
+            }
         }
 
         if (!m_d->m_profile_to_use.isEmpty())
@@ -1506,8 +1513,17 @@ void Application::messageReceived(const QByteArray& message)
         MinecraftServerTargetPtr server_target = nullptr;
         if (!server.isEmpty())
         {
-            server_target = std::make_shared<MinecraftServerTarget>(
-                MinecraftServerTarget::parse(server));
+            const auto parsed = MinecraftServerTarget::parse(server);
+            if (parsed.address.isEmpty())
+            {
+                qCWarning(lcLauncher)
+                    << "Ignoring invalid server address:" << server;
+            }
+            else
+            {
+                server_target =
+                    std::make_shared<MinecraftServerTarget>(parsed);
+            }
         }
 
         MinecraftAccountPtr target_account;

@@ -77,6 +77,8 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
 WorldDataPacksDialog::~WorldDataPacksDialog()
 {
     m_page->closedImpl();
+    delete m_page;
+    m_page = nullptr;
 }
 
 void WorldDataPacksDialog::focusSearch()
