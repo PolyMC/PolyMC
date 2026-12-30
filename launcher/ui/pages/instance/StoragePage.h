@@ -104,7 +104,7 @@ private:
     void gotoScreenshots();
     void gotoOtherLogs();
 
-    Ui::StoragePage* ui;
+    std::unique_ptr<Ui::StoragePage> ui;
     MinecraftInstance* m_inst;
 
     StoragePieChart* m_chart = nullptr;

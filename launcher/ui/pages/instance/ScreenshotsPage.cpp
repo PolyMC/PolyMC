@@ -446,7 +446,7 @@ public:
 };
 
 ScreenshotsPage::ScreenshotsPage(const QString& path, QWidget* parent)
-    : QMainWindow(parent), ui(new Ui::ScreenshotsPage)
+    : QMainWindow(parent), ui(std::make_unique<Ui::ScreenshotsPage>())
 {
     m_model = new QFileSystemModel(this);
     m_filterModel = new ScreenshotFilterModel(this);
@@ -527,10 +527,7 @@ void ScreenshotsPage::retranslate()
     ui->retranslateUi(this);
 }
 
-ScreenshotsPage::~ScreenshotsPage()
-{
-    delete ui;
-}
+ScreenshotsPage::~ScreenshotsPage() = default;
 
 void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
 {

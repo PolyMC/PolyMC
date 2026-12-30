@@ -107,7 +107,7 @@ bool hasSameModrinthSite(const QList<Modrinth::Source>& sources,
 }
 }  // namespace
 
-APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
+APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(std::make_unique<Ui::APIPage>())
 {
     // This is here so you can reorder the entries in the combobox without
     // messing stuff up
@@ -173,10 +173,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
             &APIPage::editModrinthSource);
 }
 
-APIPage::~APIPage()
-{
-    delete ui;
-}
+APIPage::~APIPage() = default;
 
 void APIPage::resetBaseURLNote()
 {

@@ -1412,7 +1412,7 @@ private:
 };
 
 ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
-    : QMainWindow(parent), ui(new Ui::ServersPage)
+    : QMainWindow(parent), ui(std::make_unique<Ui::ServersPage>())
 {
     ui->setupUi(this);
     connect(ui->actionAdd, &QAction::triggered, this,
@@ -1478,7 +1478,6 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
 ServersPage::~ServersPage()
 {
     m_model->saveNow();
-    delete ui;
 }
 
 void ServersPage::onPingDebounceTimeout()

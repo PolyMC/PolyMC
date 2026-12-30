@@ -36,7 +36,7 @@ constexpr int g_dialog_width = 480;
 }
 
 ProgressDialog::ProgressDialog(QWidget* parent)
-    : QDialog(parent), ui(new Ui::ProgressDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::ProgressDialog>())
 {
     ui->setupUi(this);
     connect(ui->skipButton, &QAbstractButton::clicked, this,
@@ -75,10 +75,7 @@ void ProgressDialog::onAbortStatusChanged(bool abortable)
     ui->skipButton->setEnabled(m_skip_present && abortable);
 }
 
-ProgressDialog::~ProgressDialog()
-{
-    delete ui;
-}
+ProgressDialog::~ProgressDialog() = default;
 
 void ProgressDialog::updateSize(bool shrink)
 {

@@ -36,13 +36,10 @@
 #include "CustomCommands.h"
 #include "ui_CustomCommands.h"
 
-CustomCommands::~CustomCommands()
-{
-    delete ui;
-}
+CustomCommands::~CustomCommands() = default;
 
 CustomCommands::CustomCommands(QWidget* parent)
-    : QWidget(parent), ui(new Ui::CustomCommands)
+    : QWidget(parent), ui(std::make_unique<Ui::CustomCommands>())
 {
     ui->setupUi(this);
 }

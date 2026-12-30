@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QString>
 #include <QStringList>
@@ -37,5 +38,5 @@ protected:
     ReviewMessageBox(QWidget* parent, const QString& title,
                      const QString& icon);
 
-    Ui::ReviewMessageBox* ui;
+    std::unique_ptr<Ui::ReviewMessageBox> ui;
 };

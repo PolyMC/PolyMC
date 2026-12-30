@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include "ui/pages/BasePage.h"
 #include "JavaCommon.h"
@@ -94,7 +95,7 @@ private Q_SLOTS:
     void onOpenJavaFolderClicked();
 
 private:
-    Ui::JavaPage* ui;
+    std::unique_ptr<Ui::JavaPage> ui;
     unique_qobject_ptr<JavaCommon::TestCheck> checker;
     QList<JavaRuntime::InstalledRuntime> m_installedJava;
 };

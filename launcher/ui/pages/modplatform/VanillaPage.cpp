@@ -62,7 +62,7 @@ QIcon VanillaPage::icon() const
 }
 
 VanillaPage::VanillaPage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), dialog(dialog), ui(new Ui::VanillaPage)
+    : QWidget(parent), dialog(dialog), ui(std::make_unique<Ui::VanillaPage>())
 {
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
@@ -243,10 +243,7 @@ void VanillaPage::loaderFilterChanged()
             .arg(minecraft_version));
 }
 
-VanillaPage::~VanillaPage()
-{
-    delete ui;
-}
+VanillaPage::~VanillaPage() = default;
 
 bool VanillaPage::shouldDisplay() const
 {

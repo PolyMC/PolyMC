@@ -51,7 +51,7 @@
 using namespace Qt::StringLiterals;
 
 CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
-    : QDialog(parent), ui(new Ui::CopyInstanceDialog), m_original(original)
+    : QDialog(parent), ui(std::make_unique<Ui::CopyInstanceDialog>()), m_original(original)
 {
     ui->setupUi(this);
     connect(ui->iconButton, &QAbstractButton::clicked, this,
@@ -84,10 +84,7 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     updateDialogState();
 }
 
-CopyInstanceDialog::~CopyInstanceDialog()
-{
-    delete ui;
-}
+CopyInstanceDialog::~CopyInstanceDialog() = default;
 
 void CopyInstanceDialog::updateDialogState()
 {

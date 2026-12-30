@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QIcon>
 #include <QTimer>
@@ -68,7 +69,7 @@ protected:
 
 private:
     MinecraftAccountPtr m_accountToSetup;
-    Ui::ProfileSetupDialog* ui;
+    std::unique_ptr<Ui::ProfileSetupDialog> ui;
     QIcon goodIcon;
     QIcon yellowIcon;
     QIcon badIcon;

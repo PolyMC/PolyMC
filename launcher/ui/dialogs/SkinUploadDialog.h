@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <minecraft/auth/MinecraftAccount.h>
 
@@ -25,5 +26,5 @@ protected:
     MinecraftAccountPtr m_acct;
 
 private:
-    Ui::SkinUploadDialog* ui;
+    std::unique_ptr<Ui::SkinUploadDialog> ui;
 };

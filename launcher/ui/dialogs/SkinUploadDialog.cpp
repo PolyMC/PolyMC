@@ -176,7 +176,7 @@ void SkinUploadDialog::onSkinBrowseClicked()
 }
 
 SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
-    : QDialog(parent), m_acct(account), ui(new Ui::SkinUploadDialog)
+    : QDialog(parent), m_acct(account), ui(std::make_unique<Ui::SkinUploadDialog>())
 {
     ui->setupUi(this);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
@@ -221,9 +221,6 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
     }
 }
 
-SkinUploadDialog::~SkinUploadDialog()
-{
-    delete ui;
-}
+SkinUploadDialog::~SkinUploadDialog() = default;
 
 #include "moc_SkinUploadDialog.cpp"

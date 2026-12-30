@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QString>
 #include <QIcon>
@@ -87,6 +88,6 @@ private:
     QUrl modpackUrl() const;
 
 private:
-    Ui::ImportPage* ui = nullptr;
+    std::unique_ptr<Ui::ImportPage> ui;
     NewInstanceDialog* dialog = nullptr;
 };

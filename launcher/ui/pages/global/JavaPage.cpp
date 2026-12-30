@@ -66,7 +66,7 @@ QIcon JavaPage::icon() const
     return APPLICATION->getThemedIcon(u"java"_s);
 }
 
-JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
+JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(std::make_unique<Ui::JavaPage>())
 {
     ui->setupUi(this);
     connect(ui->javaDetectBtn, &QAbstractButton::clicked, this,
@@ -104,10 +104,7 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
     refreshInstalledJava();
 }
 
-JavaPage::~JavaPage()
-{
-    delete ui;
-}
+JavaPage::~JavaPage() = default;
 
 bool JavaPage::apply()
 {

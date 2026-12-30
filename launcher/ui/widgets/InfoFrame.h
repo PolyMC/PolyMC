@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QFrame>
 #include <QPixmap>
 #include <QString>
@@ -53,7 +54,7 @@ private:
     void setDescriptionImpl(const QString& text, bool colorcoded);
 
 private:
-    Ui::InfoFrame* ui;
+    std::unique_ptr<Ui::InfoFrame> ui;
     QString m_description;
     bool m_descriptionIsHtml = false;
     class QMessageBox* m_current_box = nullptr;

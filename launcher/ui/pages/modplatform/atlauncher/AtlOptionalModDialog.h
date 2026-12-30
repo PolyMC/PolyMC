@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QAbstractListModel>
 #include <QMap>
@@ -132,7 +133,7 @@ private Q_SLOTS:
     void onShareCodeFailed(const QString& reason);
 
 private:
-    Ui::AtlOptionalModDialog* ui;
+    std::unique_ptr<Ui::AtlOptionalModDialog> ui;
 
     AtlOptionalModListModel* listModel;
 };

@@ -92,7 +92,7 @@ int showFileListMessageBox(QWidget* parent, QMessageBox::Icon icon,
 OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
                              QWidget* parent)
     : QWidget(parent),
-      ui(new Ui::OtherLogsPage),
+      ui(std::make_unique<Ui::OtherLogsPage>()),
       m_path(path),
       m_watcher(new RecursiveFileSystemWatcher(this))
 {
@@ -133,10 +133,7 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
             &OtherLogsPage::onFindClicked);
 }
 
-OtherLogsPage::~OtherLogsPage()
-{
-    delete ui;
-}
+OtherLogsPage::~OtherLogsPage() = default;
 
 void OtherLogsPage::focusSearch()
 {

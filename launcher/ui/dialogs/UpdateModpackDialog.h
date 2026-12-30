@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QByteArray>
 #include <QDialog>
 #include <QHash>
@@ -112,7 +113,7 @@ private:
     void fetchChangelog(int64_t id, const QUrl& url);
     bool runUpdateTask(InstanceTask* task);
 
-    Ui::UpdateModpackDialog* ui = nullptr;
+    std::unique_ptr<Ui::UpdateModpackDialog> ui;
     InstancePtr m_inst;
 
     bool m_loaded = false;

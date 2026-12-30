@@ -80,7 +80,7 @@ QUrl buildVerificationUrl(const QUrl& uri, const QString& code)
 }  // namespace
 
 MSALoginDialog::MSALoginDialog(QWidget* parent)
-    : QDialog(parent), ui(new Ui::MSALoginDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::MSALoginDialog>())
 {
     ui->setupUi(this);
     ui->qrCodeLabel->setVisible(false);
@@ -158,7 +158,6 @@ void MSALoginDialog::stopLoginTask()
 MSALoginDialog::~MSALoginDialog()
 {
     stopLoginTask();
-    delete ui;
 }
 
 void MSALoginDialog::externalLoginTick()

@@ -67,7 +67,7 @@ QIcon AccountListPage::icon() const
 }
 
 AccountListPage::AccountListPage(QWidget* parent)
-    : QMainWindow(parent), ui(new Ui::AccountListPage)
+    : QMainWindow(parent), ui(std::make_unique<Ui::AccountListPage>())
 {
     ui->setupUi(this);
     connect(ui->actionAddAuthlibInjector, &QAction::triggered, this,
@@ -136,10 +136,7 @@ AccountListPage::AccountListPage(QWidget* parent)
     }
 }
 
-AccountListPage::~AccountListPage()
-{
-    delete ui;
-}
+AccountListPage::~AccountListPage() = default;
 
 void AccountListPage::retranslate()
 {

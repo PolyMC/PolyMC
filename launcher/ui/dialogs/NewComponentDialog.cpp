@@ -47,7 +47,7 @@ using namespace Qt::StringLiterals;
 
 NewComponentDialog::NewComponentDialog(const QString& name,
                                        const QString& uid, QWidget* parent)
-    : QDialog(parent), ui(new Ui::NewComponentDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::NewComponentDialog>())
 {
     ui->setupUi(this);
     setWindowIcon(APPLICATION->getThemedIcon(u"copy"_s));
@@ -67,10 +67,7 @@ NewComponentDialog::NewComponentDialog(const QString& name,
     updateDialogState();
 }
 
-NewComponentDialog::~NewComponentDialog()
-{
-    delete ui;
-}
+NewComponentDialog::~NewComponentDialog() = default;
 
 void NewComponentDialog::updateDialogState()
 {

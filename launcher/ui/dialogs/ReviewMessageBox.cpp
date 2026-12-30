@@ -7,7 +7,7 @@
 
 ReviewMessageBox::ReviewMessageBox(QWidget* parent, const QString& title,
                                    const QString& /*icon*/)
-    : QDialog(parent), ui(new Ui::ReviewMessageBox)
+    : QDialog(parent), ui(std::make_unique<Ui::ReviewMessageBox>())
 {
     ui->setupUi(this);
 
@@ -25,10 +25,7 @@ ReviewMessageBox::ReviewMessageBox(QWidget* parent, const QString& title,
             &ReviewMessageBox::reject);
 }
 
-ReviewMessageBox::~ReviewMessageBox()
-{
-    delete ui;
-}
+ReviewMessageBox::~ReviewMessageBox() = default;
 
 ReviewMessageBox* ReviewMessageBox::create(QWidget* parent, QString&& title,
                                            QString&& icon)

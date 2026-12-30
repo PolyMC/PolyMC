@@ -38,16 +38,13 @@
 #include "ui_NotesPage.h"
 
 NotesPage::NotesPage(MinecraftInstance* inst, QWidget* parent)
-    : QWidget(parent), ui(new Ui::NotesPage), m_inst(inst)
+    : QWidget(parent), ui(std::make_unique<Ui::NotesPage>()), m_inst(inst)
 {
     ui->setupUi(this);
     ui->noteEditor->setPlainText(m_inst->notes());
 }
 
-NotesPage::~NotesPage()
-{
-    delete ui;
-}
+NotesPage::~NotesPage() = default;
 
 QIcon NotesPage::icon() const
 {

@@ -202,7 +202,7 @@ QMenu* VersionPage::createPopupMenu()
 }
 
 VersionPage::VersionPage(MinecraftInstance* instance, QWidget* parent)
-    : QMainWindow(parent), ui(new Ui::VersionPage), m_inst(instance)
+    : QMainWindow(parent), ui(std::make_unique<Ui::VersionPage>()), m_inst(instance)
 {
     ui->setupUi(this);
     connect(ui->actionChange_version, &QAction::triggered, this,
@@ -290,10 +290,7 @@ VersionPage::VersionPage(MinecraftInstance* instance, QWidget* parent)
             &VersionPage::onFilterTextChanged);
 }
 
-VersionPage::~VersionPage()
-{
-    delete ui;
-}
+VersionPage::~VersionPage() = default;
 
 void VersionPage::focusSearch()
 {

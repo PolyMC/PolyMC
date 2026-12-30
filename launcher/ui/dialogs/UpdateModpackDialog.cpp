@@ -96,7 +96,7 @@ bool matchesInstalledVersion(const InstancePtr& inst, QStringView version_id,
 
 UpdateModpackDialog::UpdateModpackDialog(InstancePtr instance, QWidget* parent)
     : QDialog(parent),
-      ui(new Ui::UpdateModpackDialog),
+      ui(std::make_unique<Ui::UpdateModpackDialog>()),
       m_inst(std::move(instance))
 {
     Q_ASSERT(m_inst);
@@ -138,7 +138,6 @@ UpdateModpackDialog::UpdateModpackDialog(InstancePtr instance, QWidget* parent)
 UpdateModpackDialog::~UpdateModpackDialog()
 {
     stopNetworkJobs();
-    delete ui;
 }
 
 void UpdateModpackDialog::stopNetworkJobs()

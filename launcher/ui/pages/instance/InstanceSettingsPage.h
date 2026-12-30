@@ -107,7 +107,7 @@ private:
     void refreshManagedJava();
     void syncManagedJavaSelection();
 
-    Ui::InstanceSettingsPage* ui;
+    std::unique_ptr<Ui::InstanceSettingsPage> ui;
     MinecraftInstance* m_instance;
     SettingsObjectPtr m_settings;
     AccountList* m_accounts = nullptr;

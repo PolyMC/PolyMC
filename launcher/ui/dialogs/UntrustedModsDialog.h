@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QString>
 #include <QStringList>
@@ -43,5 +44,5 @@ private Q_SLOTS:
     void enableConfirmation();
 
 private:
-    Ui::UntrustedModsDialog* m_ui;
+    std::unique_ptr<Ui::UntrustedModsDialog> m_ui;
 };

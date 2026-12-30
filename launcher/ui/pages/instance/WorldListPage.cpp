@@ -125,7 +125,7 @@ WorldListPage::WorldListPage(MinecraftInstance* instance,
                              WorldList* worlds, QWidget* parent)
     : QMainWindow(parent),
       m_inst(instance),
-      ui(new Ui::WorldListPage),
+      ui(std::make_unique<Ui::WorldListPage>()),
       m_worlds(worlds)
 {
     ui->setupUi(this);
@@ -191,7 +191,6 @@ void WorldListPage::closedImpl()
 WorldListPage::~WorldListPage()
 {
     m_worlds->stopWatching();
-    delete ui;
 }
 
 void WorldListPage::ShowContextMenu(const QPoint& pos)

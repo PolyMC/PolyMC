@@ -36,6 +36,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QMainWindow>
 #include <QPointer>
 
@@ -105,5 +106,5 @@ private:
     QMenu* createPopupMenu() override;
     AccountList* m_accounts = nullptr;
     QPointer<MSALoginDialog> m_msa_login_dialog;
-    Ui::AccountListPage* ui;
+    std::unique_ptr<Ui::AccountListPage> ui;
 };

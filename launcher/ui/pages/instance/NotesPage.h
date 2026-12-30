@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QIcon>
 #include <QString>
@@ -75,6 +76,6 @@ public:
     void retranslate() override;
 
 private:
-    Ui::NotesPage* ui;
+    std::unique_ptr<Ui::NotesPage> ui;
     MinecraftInstance* m_inst;
 };

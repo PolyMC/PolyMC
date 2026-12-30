@@ -7,7 +7,7 @@
 using namespace Qt::StringLiterals;
 
 NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
-    : QDialog(parent), ui(new Ui::NewsDialog()), m_entries(entries)
+    : QDialog(parent), ui(std::make_unique<Ui::NewsDialog>()), m_entries(entries)
 {
     ui->setupUi(this);
 
@@ -32,10 +32,7 @@ NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
     ui->articleListWidget->setCurrentRow(0);
 }
 
-NewsDialog::~NewsDialog()
-{
-    delete ui;
-}
+NewsDialog::~NewsDialog() = default;
 
 void NewsDialog::selectedArticleChanged(int row)
 {

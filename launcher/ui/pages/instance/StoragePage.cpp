@@ -284,7 +284,7 @@ private:
 };
 
 StoragePage::StoragePage(MinecraftInstance* instance, QWidget* parent)
-    : QWidget(parent), ui(new Ui::StoragePage), m_inst(instance)
+    : QWidget(parent), ui(std::make_unique<Ui::StoragePage>()), m_inst(instance)
 {
     ui->setupUi(this);
 
@@ -325,7 +325,6 @@ StoragePage::~StoragePage()
         m_calcCancelled->store(true, std::memory_order_relaxed);
     }
     m_calcWatcher.disconnect();
-    delete ui;
 }
 
 void StoragePage::gotoResourcePacks()

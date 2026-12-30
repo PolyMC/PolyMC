@@ -490,7 +490,7 @@ AtlOptionalModDialog::AtlOptionalModDialog(
     QWidget* parent, const QString& pack, const QString& safename,
     const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
-    : QDialog(parent), ui(new Ui::AtlOptionalModDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::AtlOptionalModDialog>())
 {
     ui->setupUi(this);
 
@@ -515,10 +515,7 @@ AtlOptionalModDialog::AtlOptionalModDialog(
             &AtlOptionalModDialog::onShareCodeFailed);
 }
 
-AtlOptionalModDialog::~AtlOptionalModDialog()
-{
-    delete ui;
-}
+AtlOptionalModDialog::~AtlOptionalModDialog() = default;
 
 void AtlOptionalModDialog::onShareCodeFailed(const QString& reason)
 {

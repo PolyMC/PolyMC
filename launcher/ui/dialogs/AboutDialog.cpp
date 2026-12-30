@@ -167,7 +167,7 @@ QString getLicenseHtml()
 }  // namespace
 
 AboutDialog::AboutDialog(QWidget* parent)
-    : QDialog(parent), ui(new Ui::AboutDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::AboutDialog>())
 {
     ui->setupUi(this);
 
@@ -238,9 +238,6 @@ AboutDialog::AboutDialog(QWidget* parent)
     connect(ui->aboutQt, &QPushButton::clicked, qApp, &QApplication::aboutQt);
 }
 
-AboutDialog::~AboutDialog()
-{
-    delete ui;
-}
+AboutDialog::~AboutDialog() = default;
 
 #include "moc_AboutDialog.cpp"

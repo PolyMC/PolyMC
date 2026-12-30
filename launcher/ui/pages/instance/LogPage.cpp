@@ -123,7 +123,7 @@ private:
 };
 
 LogPage::LogPage(InstancePtr instance, QWidget* parent)
-    : QWidget(parent), ui(new Ui::LogPage), m_instance(instance)
+    : QWidget(parent), ui(std::make_unique<Ui::LogPage>()), m_instance(instance)
 {
     ui->setupUi(this);
     connect(ui->btnPaste, &QAbstractButton::clicked, this,
@@ -178,10 +178,7 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
             &LogPage::onFindClicked);
 }
 
-LogPage::~LogPage()
-{
-    delete ui;
-}
+LogPage::~LogPage() = default;
 
 void LogPage::focusSearch()
 {

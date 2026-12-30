@@ -179,7 +179,7 @@ QString truncateMinecraftText(const QString& input, int limit, bool* truncated)
 }
 }  // namespace
 
-InfoFrame::InfoFrame(QWidget* parent) : QFrame(parent), ui(new Ui::InfoFrame)
+InfoFrame::InfoFrame(QWidget* parent) : QFrame(parent), ui(std::make_unique<Ui::InfoFrame>())
 {
     ui->setupUi(this);
     ui->descriptionLabel->setHidden(true);
@@ -187,10 +187,7 @@ InfoFrame::InfoFrame(QWidget* parent) : QFrame(parent), ui(new Ui::InfoFrame)
     updateHiddenState();
 }
 
-InfoFrame::~InfoFrame()
-{
-    delete ui;
-}
+InfoFrame::~InfoFrame() = default;
 
 void InfoFrame::updateWithResource(Resource* resource)
 {

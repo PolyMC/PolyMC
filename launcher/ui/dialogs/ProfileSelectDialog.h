@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QFlags>
 #include <QString>
@@ -77,7 +78,7 @@ protected:
     MinecraftAccountPtr m_selected;
 
 private:
-    Ui::ProfileSelectDialog* ui;
+    std::unique_ptr<Ui::ProfileSelectDialog> ui;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(ProfileSelectDialog::Flags)

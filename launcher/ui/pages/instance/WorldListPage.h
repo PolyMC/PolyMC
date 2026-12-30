@@ -103,7 +103,7 @@ private:
     void updateWorldAccent();
 
 private:
-    Ui::WorldListPage* ui;
+    std::unique_ptr<Ui::WorldListPage> ui;
     WorldList* m_worlds;
     unique_qobject_ptr<LoggedProcess> m_mceditProcess;
     bool m_mceditStarting = false;

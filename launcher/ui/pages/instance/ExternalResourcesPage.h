@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QIcon>
 #include <QMainWindow>
 #include <QModelIndex>
@@ -138,7 +139,7 @@ private:
     void runTasks(std::vector<unique_qobject_ptr<ModDownloadTask>> tasks);
 
     MinecraftInstance* m_instance = nullptr;
-    Ui::ExternalResourcesPage* ui = nullptr;
+    std::unique_ptr<Ui::ExternalResourcesPage> ui;
     ResourceFolderModel* m_model = nullptr;
     QSortFilterProxyModel* m_filter_model = nullptr;
     ResourcePageSpec m_spec;

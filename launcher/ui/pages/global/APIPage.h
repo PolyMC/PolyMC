@@ -38,6 +38,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QList>
 #include <QStringList>
 #include <QWidget>
@@ -119,7 +120,7 @@ private:
     QStringList otherModrinthApiUrls(int row) const;
 
 private:
-    Ui::APIPage* ui;
+    std::unique_ptr<Ui::APIPage> ui;
 
     // Edited here, saved when the settings are
     QList<Modrinth::Source> m_modrinth_sources;

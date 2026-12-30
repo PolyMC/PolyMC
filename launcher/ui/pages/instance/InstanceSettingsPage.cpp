@@ -67,7 +67,7 @@ QIcon InstanceSettingsPage::icon() const
 
 InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
                                            QWidget* parent)
-    : QWidget(parent), ui(new Ui::InstanceSettingsPage), m_instance(instance)
+    : QWidget(parent), ui(std::make_unique<Ui::InstanceSettingsPage>()), m_instance(instance)
 {
     m_settings = instance->settings();
     m_accounts = APPLICATION->accounts();
@@ -129,10 +129,7 @@ void InstanceSettingsPage::runningStateChanged(bool running)
     }
 }
 
-InstanceSettingsPage::~InstanceSettingsPage()
-{
-    delete ui;
-}
+InstanceSettingsPage::~InstanceSettingsPage() = default;
 
 void InstanceSettingsPage::globalSettingsButtonClicked(bool)
 {

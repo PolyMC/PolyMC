@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QList>
 #include <QString>
@@ -26,7 +27,7 @@ private Q_SLOTS:
     void selectedArticleChanged(int row);
 
 private:
-    Ui::NewsDialog* ui;
+    std::unique_ptr<Ui::NewsDialog> ui;
 
     QList<NewsEntry> m_entries;
     bool m_article_list_hidden = false;

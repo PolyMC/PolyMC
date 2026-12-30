@@ -36,6 +36,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QMainWindow>
 #include <QString>
 #include <QTimer>
@@ -116,7 +117,7 @@ private:  // data
     bool m_locked = true;
     QTimer m_pingDebounce;
     QPersistentModelIndex m_pingDebounceTarget;
-    Ui::ServersPage* ui = nullptr;
+    std::unique_ptr<Ui::ServersPage> ui;
     ServersModel* m_model = nullptr;
     InstancePtr m_inst = nullptr;
 };

@@ -119,7 +119,7 @@ protected:
     QMenu* createPopupMenu() override;
 
 private:
-    Ui::VersionPage* ui;
+    std::unique_ptr<Ui::VersionPage> ui;
     QSortFilterProxyModel* m_filterModel;
     PackProfile* m_profile = nullptr;
     MinecraftInstance* m_inst;

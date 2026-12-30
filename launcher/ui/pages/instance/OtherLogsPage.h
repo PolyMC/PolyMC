@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QIcon>
 #include <QString>
@@ -103,7 +104,7 @@ private:
     void showTooBig(const QFile& file);
 
 private:
-    Ui::OtherLogsPage* ui;
+    std::unique_ptr<Ui::OtherLogsPage> ui;
     QString m_path;
     QString m_currentFile;
     RecursiveFileSystemWatcher* m_watcher;

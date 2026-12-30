@@ -89,7 +89,7 @@ constexpr std::array<QLatin1StringView, 10> k_icon_theme_ids = {
 }  // namespace
 
 LauncherPage::LauncherPage(QWidget* parent)
-    : QWidget(parent), ui(new Ui::LauncherPage)
+    : QWidget(parent), ui(std::make_unique<Ui::LauncherPage>())
 {
     ui->setupUi(this);
     connect(ui->instDirBrowseBtn, &QAbstractButton::clicked, this,
@@ -146,10 +146,7 @@ LauncherPage::LauncherPage(QWidget* parent)
     m_initialized = true;
 }
 
-LauncherPage::~LauncherPage()
-{
-    delete ui;
-}
+LauncherPage::~LauncherPage() = default;
 
 bool LauncherPage::apply()
 {

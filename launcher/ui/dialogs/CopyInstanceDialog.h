@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 #include <QString>
 #include "minecraft/MinecraftInstance.h"
@@ -44,7 +45,7 @@ private Q_SLOTS:
     void onIconButtonClicked();
 
 private:
-    Ui::CopyInstanceDialog* ui;
+    std::unique_ptr<Ui::CopyInstanceDialog> ui;
     QString InstIconKey;
     InstancePtr m_original;
 };

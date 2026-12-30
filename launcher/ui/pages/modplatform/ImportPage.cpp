@@ -80,7 +80,7 @@ public:
 };
 
 ImportPage::ImportPage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), ui(new Ui::ImportPage), dialog(dialog)
+    : QWidget(parent), ui(std::make_unique<Ui::ImportPage>()), dialog(dialog)
 {
     ui->setupUi(this);
     connect(ui->modpackBtn, &QAbstractButton::clicked, this,
@@ -90,10 +90,7 @@ ImportPage::ImportPage(NewInstanceDialog* dialog, QWidget* parent)
             &ImportPage::updateState);
 }
 
-ImportPage::~ImportPage()
-{
-    delete ui;
-}
+ImportPage::~ImportPage() = default;
 
 bool ImportPage::shouldDisplay() const
 {

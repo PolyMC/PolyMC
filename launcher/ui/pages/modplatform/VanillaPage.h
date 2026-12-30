@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QIcon>
 #include <QString>
@@ -98,7 +99,7 @@ private:
 private:
     bool initialized = false;
     NewInstanceDialog* dialog = nullptr;
-    Ui::VanillaPage* ui = nullptr;
+    std::unique_ptr<Ui::VanillaPage> ui;
     BaseVersionPtr m_selectedVersion;
     BaseVersionPtr m_selectedLoaderVersion;
     QString m_selectedLoader;

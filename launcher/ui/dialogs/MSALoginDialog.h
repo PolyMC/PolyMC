@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QtWidgets/QDialog>
 #include <QPointer>
 #include <QString>
@@ -61,7 +62,7 @@ protected Q_SLOTS:
 private:
     void stopLoginTask();
 
-    Ui::MSALoginDialog* ui;
+    std::unique_ptr<Ui::MSALoginDialog> ui;
     MinecraftAccountPtr m_account;
     QPointer<AccountTask> m_loginTask;
     QTimer m_externalLoginTimer;

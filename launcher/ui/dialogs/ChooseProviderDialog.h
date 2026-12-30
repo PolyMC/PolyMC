@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <QButtonGroup>
 #include <QDialog>
 #include <QList>
@@ -60,7 +61,7 @@ private:
     Choice getSelectedChoice() const;
 
 private:
-    Ui::ChooseProviderDialog* ui;
+    std::unique_ptr<Ui::ChooseProviderDialog> ui;
 
     QButtonGroup m_providers;
     // Indexed by the IDs of the buttons in m_providers

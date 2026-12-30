@@ -27,7 +27,7 @@
 
 ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
                                          QWidget* parent)
-    : QDialog(parent), ui(new Ui::ProfileSelectDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::ProfileSelectDialog>())
 {
     ui->setupUi(this);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
@@ -69,10 +69,7 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
             &ProfileSelectDialog::onButtonBoxAccepted);
 }
 
-ProfileSelectDialog::~ProfileSelectDialog()
-{
-    delete ui;
-}
+ProfileSelectDialog::~ProfileSelectDialog() = default;
 
 MinecraftAccountPtr ProfileSelectDialog::selectedAccount() const
 {

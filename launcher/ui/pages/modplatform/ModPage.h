@@ -128,7 +128,7 @@ private:
     void updateAmbientAccent();
 
 protected:
-    Ui::ModPage* ui = nullptr;
+    std::unique_ptr<Ui::ModPage> ui;
     ModDownloadDialog* dialog = nullptr;
 
     ModFilterDialog::Filter m_filter;

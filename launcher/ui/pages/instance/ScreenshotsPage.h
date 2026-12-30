@@ -107,7 +107,7 @@ private:
     bool runUploadTask(Task* task);
     void showUploadLink(const QString& link, bool album);
 
-    Ui::ScreenshotsPage* ui;
+    std::unique_ptr<Ui::ScreenshotsPage> ui;
     QFileSystemModel* m_model = nullptr;
     QIdentityProxyModel* m_filterModel = nullptr;
     QString m_folder;

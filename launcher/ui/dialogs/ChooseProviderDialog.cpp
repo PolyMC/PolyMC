@@ -7,7 +7,7 @@
 
 ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single,
                                            bool skippable)
-    : QDialog(parent), ui(new Ui::ChooseProviderDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::ChooseProviderDialog>())
 {
     ui->setupUi(this);
 
@@ -41,10 +41,7 @@ ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single,
     }
 }
 
-ChooseProviderDialog::~ChooseProviderDialog()
-{
-    delete ui;
-}
+ChooseProviderDialog::~ChooseProviderDialog() = default;
 
 void ChooseProviderDialog::setDescription(const QString& description)
 {

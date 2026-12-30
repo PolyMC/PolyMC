@@ -70,7 +70,7 @@ private:
     void updateDetailsLabel();
 
 private:
-    Ui::ProgressDialog* ui;
+    std::unique_ptr<Ui::ProgressDialog> ui;
 
     Task* task = nullptr;
 

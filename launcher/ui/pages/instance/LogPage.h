@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QIcon>
 #include <QPointer>
@@ -103,7 +104,7 @@ private:
     void setInstanceLaunchTaskChanged(LaunchTask* process, bool initial);
 
 private:
-    Ui::LogPage* ui;
+    std::unique_ptr<Ui::LogPage> ui;
     InstancePtr m_instance;
     QPointer<LaunchTask> m_process;
 

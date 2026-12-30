@@ -89,7 +89,7 @@ private Q_SLOTS:
     void onIconButtonClicked();
 
 private:
-    Ui::NewInstanceDialog* ui = nullptr;
+    std::unique_ptr<Ui::NewInstanceDialog> ui;
     PageContainer* m_container = nullptr;
     QDialogButtonBox* m_buttons = nullptr;
 

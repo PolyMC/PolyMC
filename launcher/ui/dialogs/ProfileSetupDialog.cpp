@@ -57,7 +57,7 @@ ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr account,
                                        QWidget* parent)
     : QDialog(parent),
       m_accountToSetup(account),
-      ui(new Ui::ProfileSetupDialog)
+      ui(std::make_unique<Ui::ProfileSetupDialog>())
 {
     ui->setupUi(this);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
@@ -87,10 +87,7 @@ ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr account,
     setNameStatus(NameStatus::NotSet, QString());
 }
 
-ProfileSetupDialog::~ProfileSetupDialog()
-{
-    delete ui;
-}
+ProfileSetupDialog::~ProfileSetupDialog() = default;
 
 void ProfileSetupDialog::onButtonBoxAccepted()
 {

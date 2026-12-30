@@ -85,7 +85,7 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
                  MinecraftInstance* instance, ModAPI* api)
     : QWidget(dialog),
       m_instance(instance),
-      ui(new Ui::ModPage),
+      ui(std::make_unique<Ui::ModPage>()),
       dialog(dialog),
       m_fetch_progress(this, false),
       api(api),
@@ -150,7 +150,6 @@ ModPage::~ModPage()
             m_categories_job->abort();
         }
     }
-    delete ui;
 }
 
 void ModPage::initializeListModel(ModPlatform::ListModel* model)

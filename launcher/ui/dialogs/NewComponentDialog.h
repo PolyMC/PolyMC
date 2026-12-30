@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QDialog>
 
 #include <QString>
@@ -43,7 +44,7 @@ private Q_SLOTS:
     void updateDialogState();
 
 private:
-    Ui::NewComponentDialog* ui;
+    std::unique_ptr<Ui::NewComponentDialog> ui;
 
     QString originalPlaceholderText;
     QStringList uidBlacklist;

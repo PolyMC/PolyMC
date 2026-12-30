@@ -66,7 +66,7 @@ using namespace Qt::StringLiterals;
 
 NewInstanceDialog::NewInstanceDialog(const QString& group, const QString& url,
                                      QWidget* parent)
-    : QDialog(parent), ui(new Ui::NewInstanceDialog)
+    : QDialog(parent), ui(std::make_unique<Ui::NewInstanceDialog>())
 {
     ui->setupUi(this);
     connect(ui->iconButton, &QAbstractButton::clicked, this,
@@ -201,10 +201,7 @@ QString NewInstanceDialog::dialogTitle()
     return tr("New Instance");
 }
 
-NewInstanceDialog::~NewInstanceDialog()
-{
-    delete ui;
-}
+NewInstanceDialog::~NewInstanceDialog() = default;
 
 void NewInstanceDialog::setSuggestedPack(const QString& name,
                                          InstanceTask* task)

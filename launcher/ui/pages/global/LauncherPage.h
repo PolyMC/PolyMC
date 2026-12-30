@@ -103,7 +103,7 @@ private Q_SLOTS:
     void refreshFontPreview();
 
 private:
-    Ui::LauncherPage* ui;
+    std::unique_ptr<Ui::LauncherPage> ui;
 
     // default format for the font preview...
     QTextCharFormat defaultFormat;

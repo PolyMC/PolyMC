@@ -212,7 +212,7 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance,
                                              QWidget* parent)
     : QMainWindow(parent),
       m_instance(instance),
-      ui(new Ui::ExternalResourcesPage),
+      ui(std::make_unique<Ui::ExternalResourcesPage>()),
       m_model(model),
       m_spec(std::move(spec))
 {
@@ -296,10 +296,7 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance,
     }
 }
 
-ExternalResourcesPage::~ExternalResourcesPage()
-{
-    delete ui;
-}
+ExternalResourcesPage::~ExternalResourcesPage() = default;
 
 QString ExternalResourcesPage::displayName() const
 {

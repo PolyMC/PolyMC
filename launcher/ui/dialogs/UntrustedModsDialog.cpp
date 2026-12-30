@@ -31,7 +31,7 @@ using namespace Qt::StringLiterals;
 
 UntrustedModsDialog::UntrustedModsDialog(const QStringList& paths,
                                          QWidget* parent)
-    : QDialog(parent), m_ui(new Ui::UntrustedModsDialog)
+    : QDialog(parent), m_ui(std::make_unique<Ui::UntrustedModsDialog>())
 {
     m_ui->setupUi(this);
     m_ui->modList->addItems(paths);
@@ -46,10 +46,7 @@ UntrustedModsDialog::UntrustedModsDialog(const QStringList& paths,
     QTimer::singleShot(3000, this, &UntrustedModsDialog::enableConfirmation);
 }
 
-UntrustedModsDialog::~UntrustedModsDialog()
-{
-    delete m_ui;
-}
+UntrustedModsDialog::~UntrustedModsDialog() = default;
 
 void UntrustedModsDialog::enableConfirmation()
 {

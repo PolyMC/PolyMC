@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <memory>
 #include <QWidget>
 #include <QString>
 
@@ -60,5 +61,5 @@ public:
     QString postexitCommand() const;
 
 private:
-    Ui::CustomCommands* ui;
+    std::unique_ptr<Ui::CustomCommands> ui;
 };
