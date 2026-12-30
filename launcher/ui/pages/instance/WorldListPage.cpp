@@ -555,14 +555,12 @@ void WorldListPage::onActionCopyTriggered()
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    const auto world_variant =
-        m_worlds->data(world_index, WorldList::ObjectRole);
-    const auto* world_ptr = static_cast<World*>(world_variant.value<void*>());
-    if (!world_ptr)
+    const auto world_opt = m_worlds->worldAt(world_index.row());
+    if (!world_opt)
     {
         return;
     }
-    World world = *world_ptr;
+    World world = *world_opt;
     bool ok = false;
     const QString name = QInputDialog::getText(
         this, tr("World name"), tr("Enter a new name for the copy."),
@@ -596,14 +594,12 @@ void WorldListPage::onActionRenameTriggered()
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    const auto world_variant =
-        m_worlds->data(world_index, WorldList::ObjectRole);
-    const auto* world_ptr = static_cast<World*>(world_variant.value<void*>());
-    if (!world_ptr)
+    const auto world_opt = m_worlds->worldAt(world_index.row());
+    if (!world_opt)
     {
         return;
     }
-    World world = *world_ptr;
+    World world = *world_opt;
 
     bool ok = false;
     const QString name = QInputDialog::getText(

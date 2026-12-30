@@ -21,12 +21,12 @@
 
 QString Time::prettifyDuration(int64_t duration)
 {
-    int seconds = (int)(duration % 60);
+    const int seconds = static_cast<int>(duration % 60);
     duration /= 60;
-    int minutes = (int)(duration % 60);
+    const int minutes = static_cast<int>(duration % 60);
     duration /= 60;
-    int hours = (int)(duration % 24);
-    int days = (int)(duration / 24);
+    const int hours = static_cast<int>(duration % 24);
+    const int days = static_cast<int>(duration / 24);
     if ((hours == 0) && (days == 0))
     {
         return QObject::tr("%1m %2s").arg(minutes).arg(seconds);

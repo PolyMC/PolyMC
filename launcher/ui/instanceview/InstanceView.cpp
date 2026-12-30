@@ -378,8 +378,8 @@ int InstanceView::calculateItemsPerRow() const
 {
     // Always at least one, a view narrower than a single item would otherwise
     // get zero items per row
-    return qMax(
-        1, qFloor((qreal)(contentWidth()) / (qreal)(itemWidth() + m_spacing)));
+    return qMax(1, qFloor(static_cast<qreal>(contentWidth()) /
+                          static_cast<qreal>(itemWidth() + m_spacing)));
 }
 
 int InstanceView::contentWidth() const

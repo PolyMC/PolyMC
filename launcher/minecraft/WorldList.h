@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -41,8 +43,7 @@ public:
 
     enum Roles
     {
-        ObjectRole = Qt::UserRole + 1,
-        FolderRole,
+        FolderRole = Qt::UserRole + 1,
         SeedRole,
         NameRole,
         GameModeRole,
@@ -124,6 +125,8 @@ public:
     {
         return worlds;
     }
+
+    std::optional<World> worldAt(int row) const;
 
 private Q_SLOTS:
     void directoryChanged(QString path);

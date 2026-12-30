@@ -121,7 +121,8 @@ struct Language
         {
             return 100.0f;
         }
-        return 100.0f * float(translated) / float(total);
+        return 100.0f * static_cast<float>(translated) /
+               static_cast<float>(total);
     }
 
     void setTranslationStats(unsigned completed, unsigned missing,

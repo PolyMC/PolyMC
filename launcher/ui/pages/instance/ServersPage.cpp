@@ -1558,7 +1558,12 @@ void ServersPage::addressEdited(const QString& address)
 
 void ServersPage::resourceIndexChanged(int index)
 {
-    const auto accepts_textures = Server::AcceptsTextures(index);
+    if (index < static_cast<int>(Server::AcceptsTextures::ASK) ||
+        index > static_cast<int>(Server::AcceptsTextures::NEVER))
+    {
+        return;
+    }
+    const auto accepts_textures = static_cast<Server::AcceptsTextures>(index);
     m_model->setAcceptsTextures(currentServerRow(), accepts_textures);
 }
 

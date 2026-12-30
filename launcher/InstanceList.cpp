@@ -215,7 +215,7 @@ QVariant InstanceList::data(const QModelIndex& index, int role) const
     switch (role)
     {
         case InstancePointerRole:
-            return QVariant::fromValue(static_cast<void*>(instance));
+            return QVariant::fromValue(instance);
         case InstanceIDRole:
             return instance->id();
         case Qt::EditRole:

@@ -390,8 +390,8 @@ void ListViewDelegate::paint(QPainter* painter,
     }
 
     const bool high_contrast = ThemeUtils::isHighContrast();
-    auto* instance = static_cast<MinecraftInstance*>(
-        index.data(InstanceList::InstancePointerRole).value<void*>());
+    auto* instance = index.data(InstanceList::InstancePointerRole)
+                         .value<MinecraftInstance*>();
 
     QColor card_accent =
         ThemeUtils::paletteAccentColor(opt.palette, color_group);

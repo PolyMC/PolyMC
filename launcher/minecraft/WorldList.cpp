@@ -320,10 +320,6 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
         {
             return world.folderName();
         }
-        case ObjectRole:
-        {
-            return QVariant::fromValue<void*>((void*)&world);
-        }
         case FolderRole:
         {
             return QDir::toNativeSeparators(
@@ -356,6 +352,15 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
         default:
             return QVariant();
     }
+}
+
+std::optional<World> WorldList::worldAt(int row) const
+{
+    if (row < 0 || row >= worlds.size())
+    {
+        return std::nullopt;
+    }
+    return worlds[row];
 }
 
 QVariant WorldList::headerData(int section, Qt::Orientation orientation,

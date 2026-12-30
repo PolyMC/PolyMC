@@ -259,7 +259,7 @@ void serializeFormatVersion(QJsonObject& obj,
     {
         return;
     }
-    obj.insert(u"formatVersion"_s, int(version));
+    obj.insert(u"formatVersion"_s, static_cast<int>(version));
 }
 
 Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept

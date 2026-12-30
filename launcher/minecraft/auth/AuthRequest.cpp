@@ -129,7 +129,8 @@ void AuthRequest::onRequestFinished()
 
 void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
 {
-    qCWarning(lcAuth) << "AuthRequest::onRequestError: Error" << (int)error;
+    qCWarning(lcAuth) << "AuthRequest::onRequestError: Error"
+                      << static_cast<int>(error);
     if (status_ == Idle || !reply_)
     {
         return;
