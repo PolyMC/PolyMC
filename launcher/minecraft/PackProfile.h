@@ -124,10 +124,6 @@ public:
 
     std::shared_ptr<LaunchProfile> getProfile() const;
 
-    // NOTE: used ONLY by MinecraftInstance to provide legacy version mappings
-    // from instance config
-    void setOldConfigVersion(const QString& uid, const QString& version);
-
     QString getComponentVersion(const QString& uid) const;
 
     bool setComponentVersion(const QString& uid, const QString& version,

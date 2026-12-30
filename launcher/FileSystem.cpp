@@ -56,11 +56,6 @@
 #include <vector>
 
 #if defined Q_OS_WIN32
-#include <objbase.h>
-#include <objidl.h>
-#include <shlguid.h>
-#include <shlobj.h>
-#include <shobjidl.h>
 #include <sys/utime.h>
 #include <wchar.h>
 #include <windows.h>

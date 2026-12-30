@@ -51,8 +51,6 @@
 
 using namespace Qt::StringLiterals;
 
-#define MAX_SIZE 1024
-
 namespace
 {
 bool iconKeyLess(const MMCIcon& first, const MMCIcon& second)

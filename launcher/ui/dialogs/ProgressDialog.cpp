@@ -155,26 +155,6 @@ int ProgressDialog::execWithTask(Task* job)
     return QDialog::exec();
 }
 
-// TODO: only provide the unique_ptr overloads
-int ProgressDialog::execWithTask(std::unique_ptr<Task>&& job)
-{
-    if (job)
-    {
-        connect(this, &ProgressDialog::destroyed, job.get(),
-                &Task::deleteLater);
-    }
-    return execWithTask(job.release());
-}
-int ProgressDialog::execWithTask(std::unique_ptr<Task>& job)
-{
-    if (job)
-    {
-        connect(this, &ProgressDialog::destroyed, job.get(),
-                &Task::deleteLater);
-    }
-    return execWithTask(job.release());
-}
-
 void ProgressDialog::onTaskAborted()
 {
     QDialog::reject();

@@ -166,9 +166,6 @@ using namespace Qt::StringLiterals;
 #include <stdio.h>
 #endif
 
-#define STRINGIFY(x) #x
-#define TOSTRING(x) STRINGIFY(x)
-
 namespace
 {
 QMutex g_log_mutex;

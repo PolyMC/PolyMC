@@ -38,8 +38,6 @@ public:
     void updateSize(bool shrink = false);
 
     int execWithTask(Task* job);
-    int execWithTask(std::unique_ptr<Task>&& job);
-    int execWithTask(std::unique_ptr<Task>& job);
 
     void setSkipButton(bool present, const QString& label = QString());
 
