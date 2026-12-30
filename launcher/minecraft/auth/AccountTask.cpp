@@ -986,8 +986,8 @@ void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
         case QNetworkReply::ContentGoneError:
             finishStage(
                 AccountTaskState::STATE_FAILED_GONE,
-                tr("The Mojang account no longer exists. It may have been "
-                   "migrated to a Microsoft account."));
+                tr("The account no longer exists on the authentication "
+                   "server."));
             return;
         default:
             failYggdrasilOffline(

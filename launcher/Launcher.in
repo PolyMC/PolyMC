@@ -19,18 +19,9 @@ LAUNCHER_DIR="$(dirname "$(readlink -f "$0")")"
 echo "Launcher Dir: ${LAUNCHER_DIR}"
 
 # Set up env.
-# Pass our custom variables separately so that the launcher can remove them for child processes
-export LAUNCHER_LD_LIBRARY_PATH="${LAUNCHER_DIR}/lib@LIB_SUFFIX@"
-export LAUNCHER_LD_PRELOAD=""
-export LAUNCHER_QT_PLUGIN_PATH="${LAUNCHER_DIR}/plugins"
-export LAUNCHER_QT_FONTPATH="${LAUNCHER_DIR}/fonts"
-
-export LD_LIBRARY_PATH="${LAUNCHER_LD_LIBRARY_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-if [ -n "$LAUNCHER_LD_PRELOAD" ]; then
-    export LD_PRELOAD="${LAUNCHER_LD_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}"
-fi
-export QT_PLUGIN_PATH="${LAUNCHER_QT_PLUGIN_PATH}${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
-export QT_FONTPATH="${LAUNCHER_QT_FONTPATH}${QT_FONTPATH:+:$QT_FONTPATH}"
+export LD_LIBRARY_PATH="${LAUNCHER_DIR}/lib@LIB_SUFFIX@${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_PLUGIN_PATH="${LAUNCHER_DIR}/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+export QT_FONTPATH="${LAUNCHER_DIR}/fonts${QT_FONTPATH:+:$QT_FONTPATH}"
 
 # Detect missing dependencies...
 DEPS_LIST=`ldd "${LAUNCHER_DIR}"/plugins/*/*.so 2>/dev/null | grep "not found" | sort -u | awk -vORS=", " '{ print $1 }'`

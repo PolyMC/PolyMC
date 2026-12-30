@@ -90,8 +90,8 @@ AccountListPage::AccountListPage(QWidget* parent)
             &AccountListPage::onActionDeleteSkinTriggered);
     ui->listView->setEmptyString(
         tr("Welcome!\n"
-           "If you're new here, you can click the \"Add\" button to add your "
-           "Mojang or Minecraft account."));
+           "If you're new here, you can click the \"Add\" button to add a "
+           "Microsoft or offline account."));
     ui->listView->setEmptyMode(VersionListView::String);
     ui->listView->setContextMenuPolicy(Qt::CustomContextMenu);
 

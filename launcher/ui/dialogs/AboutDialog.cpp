@@ -231,7 +231,7 @@ AboutDialog::AboutDialog(QWidget* parent)
         u"<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>"_s);
     ui->urlLabel->setText(url_text.arg(BuildConfig.LAUNCHER_GIT));
 
-    const QString copyright_text(u"© 2021-2024 %1"_s);
+    const QString copyright_text(u"© 2021-2026 %1"_s);
     ui->copyLabel->setText(copyright_text.arg(BuildConfig.LAUNCHER_COPYRIGHT));
 
     connect(ui->closeButton, &QPushButton::clicked, this, &AboutDialog::close);

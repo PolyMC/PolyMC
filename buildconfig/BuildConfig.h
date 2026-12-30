@@ -154,7 +154,6 @@ public:
     QString RESOURCE_BASE =
         QStringLiteral("https://resources.download.minecraft.net/");
     QString LIBRARY_BASE = QStringLiteral("https://libraries.minecraft.net/");
-    QString AUTH_BASE = QStringLiteral("https://authserver.mojang.com/");
     QString IMGUR_BASE_URL = QStringLiteral("https://api.imgur.com/3/");
     QString FMLLIBS_BASE_URL =
         QStringLiteral("https://files.polymc.org/fmllibs/");
@@ -177,8 +176,6 @@ public:
      */
     QString TECHNIC_API_BUILD = QStringLiteral("multimc");
 
-    QString MODRINTH_STAGING_URL =
-        QStringLiteral("https://staging-api.modrinth.com/v2");
     QString MODRINTH_PROD_URL = QStringLiteral("https://api.modrinth.com/v2");
 
     QString GLFW_LIBRARY_NAME;

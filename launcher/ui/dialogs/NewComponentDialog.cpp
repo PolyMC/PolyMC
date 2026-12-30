@@ -80,7 +80,7 @@ void NewComponentDialog::updateDialogState()
     }
     else
     {
-        const QString suggested_uid = u"org.multimc.custom."_s + proto_uid;
+        const QString suggested_uid = u"org.polymc.custom."_s + proto_uid;
         ui->uidTextBox->setPlaceholderText(suggested_uid);
     }
     const bool allow_ok =

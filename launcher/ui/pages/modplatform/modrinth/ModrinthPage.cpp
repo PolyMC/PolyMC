@@ -92,7 +92,6 @@ ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, Modrinth::Source source,
       m_api(std::move(source))
 {
     ModpackBrowserUi::Config config;
-    config.m_notice_placement = ModpackBrowserUi::NoticePlacement::TopItalic;
     config.m_has_search_button = true;
     config.m_disable_horizontal_scrollbar = true;
     m_ui = new ModpackBrowserUi(this, config);
@@ -134,11 +133,7 @@ ModrinthPage::~ModrinthPage()
 
 void ModrinthPage::retranslate()
 {
-    m_ui->setTexts(
-        tr("Search Modrinth modpacks"), tr("Modrinth modpacks"),
-        tr("Note: Modrinth modpacks are still in alpha phase. Some things may "
-           "be rough on the edges, or not working at all! Use it with "
-           "caution."));
+    m_ui->setTexts(tr("Search Modrinth modpacks"), tr("Modrinth modpacks"));
 }
 
 void ModrinthPage::focusSearch()

@@ -1,4 +1,4 @@
-#/bin/bash
+#!/bin/bash
 
 # ICO
 
@@ -13,7 +13,7 @@ convert polymc_128.png polymc_64.png polymc_48.png polymc_32.png polymc_24.png p
 
 rm -f polymc_*.png
 
-inkscape -w 1024 -h 1024 -o polymc_1024.png org.polymc.PolyMC.bigsur.svg
+inkscape -w 1024 -h 1024 -o polymc_1024.png org.polymc.PolyMC.svg
 
 mkdir polymc.iconset
 

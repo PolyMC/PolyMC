@@ -223,9 +223,7 @@ void LaunchController::decideAccount()
             CustomMessageBox::selectable(
                 m_parentWidget, tr("No Accounts"),
                 tr("In order to play Minecraft, you must have at least one "
-                   "Microsoft or Mojang "
-                   "account logged in. Mojang accounts can only be used "
-                   "offline. "
+                   "account logged in. "
                    "Would you like to open the account manager to add an "
                    "account now?"),
                 QMessageBox::Information, QMessageBox::Yes | QMessageBox::No)

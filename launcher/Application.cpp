@@ -596,7 +596,7 @@ Application::Application(int& argc, char** argv)
 
     {
         qCDebug(lcLauncher)
-            << BuildConfig.LAUNCHER_DISPLAYNAME << ", (c) 2013-2021 "
+            << BuildConfig.LAUNCHER_DISPLAYNAME << ", (c) "
             << BuildConfig.LAUNCHER_COPYRIGHT;
         qCDebug(lcLauncher) << "Version                    : "
                             << BuildConfig.printableVersionString();
@@ -2340,7 +2340,7 @@ void Application::updateProxySettings(const QString& type, QString addr,
             proxy_desc = u"FTP caching: "_s;
             break;
         default:
-            proxy_desc = u"DERP proxy: "_s;
+            proxy_desc = u"Unknown proxy: "_s;
             break;
     }
     QString proxy_host = proxy.hostName();
