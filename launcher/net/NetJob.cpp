@@ -35,7 +35,6 @@
  */
 
 #include "NetJob.h"
-#include "MinMax.h"
 
 #include <utility>
 
@@ -118,7 +117,7 @@ void NetJob::startNext()
                 }
                 updateState();
                 const int queued = static_cast<int>(m_queue.size());
-                const int num_starts = PMC_MIN(m_total_max_size, queued);
+                const int num_starts = qMin(m_total_max_size, queued);
                 for (int i = 0; i < num_starts; ++i)
                 {
                     ConcurrentTask::startNext();

@@ -35,7 +35,6 @@
 
 #include "NetAction.h"
 #include "Logging.h"
-#include "MinMax.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -99,7 +98,7 @@ int64_t parseRetryAfterSeconds(const QByteArray& header, int attempt)
         }
     }
 
-    const int shift = std::clamp(attempt, 0, 4);
+    const int shift = qBound(0, attempt, 4);
     return int64_t{5} << shift;
 }
 
@@ -357,7 +356,7 @@ void NetAction::appendErrorBody(const QByteArray& chunk)
         return;
     }
     const qsizetype remaining = k_max_error_body_bytes - m_error_body.size();
-    const qsizetype take = PMC_MIN(remaining, chunk.size());
+    const qsizetype take = qMin(remaining, chunk.size());
     m_error_body.append(chunk.constData(), take);
 }
 
@@ -393,12 +392,12 @@ void NetAction::onTransferProgress(qint64 received, qint64 total)
         }
     }
 
-    const qint64 clamped = PMC_MAX(qint64{0}, received);
+    const qint64 clamped = qMax(qint64{0}, received);
     qint64 effective = total;
     if (effective <= 0)
     {
         effective =
-            m_expected_size > 0 ? PMC_MAX(m_expected_size, clamped) : 0;
+            m_expected_size > 0 ? qMax(m_expected_size, clamped) : 0;
     }
     else if (clamped > effective)
     {
@@ -702,15 +701,15 @@ void NetAction::onFinished()
     qint64 done = 0;
     if (m_progressTotal > 0)
     {
-        done = PMC_MAX(m_progress, m_progressTotal);
+        done = qMax(m_progress, m_progressTotal);
     }
     else if (m_expected_size > 0)
     {
-        done = PMC_MAX(m_progress, m_expected_size);
+        done = qMax(m_progress, m_expected_size);
     }
     else
     {
-        done = PMC_MAX(m_progress, qint64{1});
+        done = qMax(m_progress, qint64{1});
     }
     if (m_progress != done || m_progressTotal != done)
     {

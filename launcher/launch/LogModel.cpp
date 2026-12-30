@@ -1,5 +1,4 @@
 #include "LogModel.h"
-#include "MinMax.h"
 
 #include <utility>
 
@@ -73,7 +72,7 @@ void LogModel::append(MessageLevel::Enum level, QString line)
             const qsizetype next_capacity =
                 current_capacity > 0 ? current_capacity * 2 : 64;
             const qsizetype max_lines = m_maxLines;
-            m_content.reserve(PMC_MIN(next_capacity, max_lines));
+            m_content.reserve(qMin(next_capacity, max_lines));
         }
         m_content.push_back({level, std::move(line)});
     }

@@ -108,8 +108,8 @@ void JavaSettingsWidget::setupUi()
     const int max_spin_memory =
         (m_availableMemory == 0)
             ? g_fallback_max_memory_mib
-            : static_cast<int>(std::clamp<uint64_t>(
-                  m_availableMemory, 64,
+            : static_cast<int>(qBound<uint64_t>(
+                  64, m_availableMemory,
                   static_cast<uint64_t>(std::numeric_limits<int>::max())));
 
     m_labelMinMem = new QLabel(m_memoryGroupBox);

@@ -1,6 +1,5 @@
 #include "ComponentUpdateTask.h"
 #include "Logging.h"
-#include "MinMax.h"
 
 #include <QDebug>
 #include <QFile>
@@ -87,7 +86,7 @@ enum class PlanError
 bool composeRequirement(ComposedRequire& target, const Meta::Require& incoming,
                         size_t dependee)
 {
-    target.m_first_dependee = PMC_MIN(target.m_first_dependee, dependee);
+    target.m_first_dependee = qMin(target.m_first_dependee, dependee);
 
     if (target.m_equals_version.isEmpty())
     {

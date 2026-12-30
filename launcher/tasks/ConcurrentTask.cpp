@@ -1,6 +1,5 @@
 #include "ConcurrentTask.h"
 #include "Logging.h"
-#include "MinMax.h"
 
 #include "MMCStrings.h"
 
@@ -173,12 +172,12 @@ void ConcurrentTask::requeueFailedTask(Task* task)
     {
         SubtaskProgress& entry = it.value();
         const qint64 remaining_weight = m_completed_weight - entry.weight;
-        m_completed_weight = PMC_MAX(qint64{0}, remaining_weight);
+        m_completed_weight = qMax(qint64{0}, remaining_weight);
         if (entry.tracksbytes)
         {
-            const qint64 credited = PMC_MAX(entry.lastbytes, entry.totalbytes);
+            const qint64 credited = qMax(entry.lastbytes, entry.totalbytes);
             const qint64 remaining_bytes = m_completed_bytes - credited;
-            m_completed_bytes = PMC_MAX(qint64{0}, remaining_bytes);
+            m_completed_bytes = qMax(qint64{0}, remaining_bytes);
         }
         entry.contributed = 0;
         entry.lastbytes = 0;
@@ -268,8 +267,8 @@ void ConcurrentTask::executeTask()
 
     // Start the least amount of tasks needed, but at least one
     const quint64 generation = m_runGeneration;
-    const int desired_starts = PMC_MIN(m_total_max_size, m_total_size);
-    const int start_count = PMC_MAX(1, desired_starts);
+    const int desired_starts = qMin(m_total_max_size, m_total_size);
+    const int start_count = qMax(1, desired_starts);
     for (int i = 0; i < start_count; i++)
     {
         QMetaObject::invokeMethod(this, StartNextCall{this, generation},
@@ -467,7 +466,7 @@ void ConcurrentTask::finalizeSubtaskProgress(Task* task)
     if (entry.tracksbytes)
     {
         m_active_bytes -= entry.lastbytes;
-        qint64 final_bytes = PMC_MAX(entry.lastbytes, entry.totalbytes);
+        qint64 final_bytes = qMax(entry.lastbytes, entry.totalbytes);
         if (task->wasCacheHit() && entry.totalbytes > 0)
         {
             final_bytes = entry.totalbytes;
@@ -646,7 +645,7 @@ void ConcurrentTask::updateProgress()
         if (m_unknown_size_count == 0 && m_known_total_bytes > 0)
         {
             const qint64 total_bytes = m_completed_bytes + m_active_bytes;
-            const qint64 transferred = PMC_MAX(qint64{0}, total_bytes);
+            const qint64 transferred = qMax(qint64{0}, total_bytes);
             setProgressFormat(
                 Strings::formatByteProgress(transferred, m_known_total_bytes));
         }
@@ -663,8 +662,8 @@ void ConcurrentTask::updateProgress()
                                           Strings::formatCount(m_total_size)));
     }
 
-    const qint64 current = std::clamp<qint64>(
-        m_completed_weight + m_active_weight, 0, m_total_weight);
+    const qint64 current = qBound<qint64>(
+        0, m_completed_weight + m_active_weight, m_total_weight);
     setProgress(current, m_total_weight);
 }
 
@@ -685,7 +684,7 @@ void ConcurrentTask::emitTransferDetails(bool force)
     }
 
     const qint64 total_bytes = m_completed_bytes + m_active_bytes;
-    const qint64 transferred = PMC_MAX(qint64{0}, total_bytes);
+    const qint64 transferred = qMax(qint64{0}, total_bytes);
     const qint64 capacity = m_unknown_size_count == 0 ? m_known_total_bytes : 0;
     const QString text = Strings::formatTransferDetails(
         m_done.count(), m_total_size, transferred, capacity, m_smoothed_speed);
@@ -711,7 +710,7 @@ void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
         qint64 contribution = 0;
         if (total > 0 && current > 0)
         {
-            const qint64 clamped = PMC_MIN(current, total);
+            const qint64 clamped = qMin(current, total);
             if (m_use_byte_weights && total == entry.weight)
             {
                 contribution = clamped;
@@ -729,7 +728,7 @@ void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
 
         if (entry.tracksbytes)
         {
-            const qint64 clamped_bytes = PMC_MAX(qint64{0}, current);
+            const qint64 clamped_bytes = qMax(qint64{0}, current);
             const qint64 delta = clamped_bytes - entry.lastbytes;
             m_active_bytes += delta;
             if (delta > 0 && !task->wasCacheHit())

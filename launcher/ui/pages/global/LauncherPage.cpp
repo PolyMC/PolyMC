@@ -35,7 +35,6 @@
  */
 
 #include "LauncherPage.h"
-#include "MinMax.h"
 #include "ui_LauncherPage.h"
 
 #include <QCheckBox>
@@ -586,7 +585,7 @@ void LauncherPage::loadSettings()
     // lowercased
     const auto platform_index = ui->modPlatform->findData(
         settings->get(u"DefaultModPlatform"_s).toString().toLower());
-    ui->modPlatform->setCurrentIndex(PMC_MAX(platform_index, 0));
+    ui->modPlatform->setCurrentIndex(qMax(platform_index, 0));
     ui->warnNonModrinthDownloadsBtn->setChecked(
         !settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool());
 }

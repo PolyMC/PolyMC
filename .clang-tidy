@@ -40,10 +40,10 @@ CustomChecks:
         Level: Warning
   - Name: no-std-minmax
     Query: |
-      match callExpr(unless(isExpansionInSystemHeader()), callee(functionDecl(hasAnyName("::std::min", "::std::max")))).bind("minmax")
+      match callExpr(unless(isExpansionInSystemHeader()), callee(functionDecl(hasAnyName("::std::min", "::std::max", "::std::clamp")))).bind("minmax")
     Diagnostic:
       - BindName: minmax
-        Message: std::min and std::max are not allowed; use PMC_MIN / PMC_MAX from MinMax.h
+        Message: std::min, std::max, and std::clamp are not allowed; use qMin / qMax / qBound
         Level: Warning
   - Name: no-deref-member
     Query: |

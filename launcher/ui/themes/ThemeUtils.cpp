@@ -16,7 +16,6 @@
  */
 
 #include "ThemeUtils.h"
-#include "MinMax.h"
 
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -44,7 +43,7 @@ namespace
 {
 double srgbToLinear(double channel)
 {
-    const double clamped = std::clamp(channel, 0.0, 1.0);
+    const double clamped = qBound(0.0, channel, 1.0);
     if (clamped <= 0.04045)
     {
         return clamped / 12.92;
@@ -54,7 +53,7 @@ double srgbToLinear(double channel)
 
 double linearToSrgb(double channel)
 {
-    const double clamped = std::clamp(channel, 0.0, 1.0);
+    const double clamped = qBound(0.0, channel, 1.0);
     if (clamped <= 0.0031308)
     {
         return 12.92 * clamped;
@@ -156,9 +155,9 @@ OklabColor rgbToOklab(double red, double green, double blue)
     const double m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     const double s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
 
-    const double l_c = std::cbrt(PMC_MAX(0.0, l));
-    const double m_c = std::cbrt(PMC_MAX(0.0, m));
-    const double s_c = std::cbrt(PMC_MAX(0.0, s));
+    const double l_c = std::cbrt(qMax(0.0, l));
+    const double m_c = std::cbrt(qMax(0.0, m));
+    const double s_c = std::cbrt(qMax(0.0, s));
 
     OklabColor out;
     out.m_l = 0.2104542553 * l_c + 0.7936177850 * m_c - 0.0040720468 * s_c;
@@ -171,7 +170,7 @@ QColor oklchToSrgb(double lightness, double chroma, double hue)
 {
     const double cos_h = std::cos(hue);
     const double sin_h = std::sin(hue);
-    const double clamped_l = std::clamp(lightness, 0.0, 1.0);
+    const double clamped_l = qBound(0.0, lightness, 1.0);
     double r = 0.0;
     double g = 0.0;
     double b = 0.0;
@@ -180,7 +179,7 @@ QColor oklchToSrgb(double lightness, double chroma, double hue)
     if (!oklabToLinearRgb(candidate, r, g, b))
     {
         double low = 0.0;
-        double high = PMC_MAX(0.0, chroma);
+        double high = qMax(0.0, chroma);
         for (int i = 0; i < 14; ++i)
         {
             const double mid = 0.5 * (low + high);
@@ -255,8 +254,8 @@ qreal wcagContrastRatio(const QColor& first, const QColor& second)
 {
     const qreal l1 = wcagLuminance(first);
     const qreal l2 = wcagLuminance(second);
-    const qreal lighter = PMC_MAX(l1, l2);
-    const qreal darker = PMC_MIN(l1, l2);
+    const qreal lighter = qMax(l1, l2);
+    const qreal darker = qMin(l1, l2);
     return (lighter + 0.05) / (darker + 0.05);
 }
 

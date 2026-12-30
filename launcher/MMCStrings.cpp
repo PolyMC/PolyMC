@@ -1,5 +1,4 @@
 #include "MMCStrings.h"
-#include "MinMax.h"
 
 #include <QCoreApplication>
 #include <QStringList>
@@ -143,13 +142,13 @@ QString Strings::formatByteSize(qint64 bytes) noexcept
     if (bytes >= k_mib)
     {
         const qint64 rounded = (bytes + k_mib / 2) / k_mib;
-        const qint64 mib = PMC_MAX(qint64{1}, rounded);
+        const qint64 mib = qMax(qint64{1}, rounded);
         return QStringLiteral("%1 MiB").arg(formatCount(mib));
     }
     if (bytes >= k_kib)
     {
         const qint64 rounded = (bytes + k_kib / 2) / k_kib;
-        const qint64 kib = PMC_MAX(qint64{1}, rounded);
+        const qint64 kib = qMax(qint64{1}, rounded);
         return QStringLiteral("%1 KiB").arg(formatCount(kib));
     }
     return QStringLiteral("%1 B").arg(formatCount(bytes));
@@ -161,24 +160,24 @@ QString Strings::formatByteProgress(qint64 current, qint64 total) noexcept
     {
         return {};
     }
-    const qint64 clamped = std::clamp<qint64>(current, 0, total);
+    const qint64 clamped = qBound<qint64>(0, current, total);
     if (total >= k_mib)
     {
         const qint64 rounded = (total + k_mib / 2) / k_mib;
-        const qint64 tot_mib = PMC_MAX(qint64{1}, rounded);
+        const qint64 tot_mib = qMax(qint64{1}, rounded);
         const qint64 cur_mib =
             clamped >= total ? tot_mib
-                             : std::clamp<qint64>(clamped / k_mib, 0, tot_mib);
+                             : qBound<qint64>(0, clamped / k_mib, tot_mib);
         return QStringLiteral("%1 / %2 MiB")
             .arg(formatCount(cur_mib), formatCount(tot_mib));
     }
     if (total >= k_kib)
     {
         const qint64 rounded = (total + k_kib / 2) / k_kib;
-        const qint64 tot_kib = PMC_MAX(qint64{1}, rounded);
+        const qint64 tot_kib = qMax(qint64{1}, rounded);
         const qint64 cur_kib =
             clamped >= total ? tot_kib
-                             : std::clamp<qint64>(clamped / k_kib, 0, tot_kib);
+                             : qBound<qint64>(0, clamped / k_kib, tot_kib);
         return QStringLiteral("%1 / %2 KiB")
             .arg(formatCount(cur_kib), formatCount(tot_kib));
     }
@@ -192,7 +191,7 @@ QString Strings::formatItemProgress(qint64 done, qint64 total) noexcept
     {
         return {};
     }
-    const qint64 clamped = std::clamp<qint64>(done, 0, total);
+    const qint64 clamped = qBound<qint64>(0, done, total);
     return QCoreApplication::translate("Strings", "%1 / %2 files")
         .arg(formatCount(clamped), formatCount(total));
 }
@@ -206,13 +205,13 @@ QString Strings::formatTransferSpeed(qint64 speed) noexcept
     if (speed >= k_mib)
     {
         const qint64 rounded = (speed + k_mib / 2) / k_mib;
-        const qint64 mib = PMC_MAX(qint64{1}, rounded);
+        const qint64 mib = qMax(qint64{1}, rounded);
         return QStringLiteral("%1 MiB/s").arg(formatCount(mib));
     }
     if (speed >= k_kib)
     {
         const qint64 rounded = (speed + k_kib / 2) / k_kib;
-        const qint64 kib = PMC_MAX(qint64{1}, rounded);
+        const qint64 kib = qMax(qint64{1}, rounded);
         return QStringLiteral("%1 KiB/s").arg(formatCount(kib));
     }
     return QStringLiteral("%1 B/s").arg(formatCount(speed));

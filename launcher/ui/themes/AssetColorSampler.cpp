@@ -17,7 +17,6 @@
 
 #include "AssetColorSampler.h"
 
-#include "MinMax.h"
 #include "ThemeUtils.h"
 
 #include <QCache>
@@ -118,12 +117,12 @@ QColor extractDominantColor(const QImage& image)
             int bucket_index = static_cast<int>(
                 std::floor((angle / two_pi) * k_sampler_bucket_count));
             bucket_index =
-                std::clamp(bucket_index, 0, k_sampler_bucket_count - 1);
+                qBound(0, bucket_index, k_sampler_bucket_count - 1);
 
             const double alpha_weight = alpha / 255.0;
-            const double chroma_weight = 0.35 + 2.6 * PMC_MIN(chroma, 0.28);
+            const double chroma_weight = 0.35 + 2.6 * qMin(chroma, 0.28);
             const double raw_lightness = 1.0 - std::abs(lab.m_l - 0.58) * 0.65;
-            const double lightness_weight = PMC_MAX(0.25, raw_lightness);
+            const double lightness_weight = qMax(0.25, raw_lightness);
             const double weight =
                 alpha_weight * chroma_weight * lightness_weight;
 
@@ -250,11 +249,11 @@ SampledAccent tuneForPalette(const QColor& rawcolor, const QPalette& base)
 
     const bool dark = ThemeUtils::isDarkPalette(base);
     const double tuned_l =
-        dark ? std::clamp(lab.m_l, 0.62, 0.74)
-             : std::clamp(lab.m_l, 0.42, 0.54);
+        dark ? qBound(0.62, lab.m_l, 0.74)
+             : qBound(0.42, lab.m_l, 0.54);
     const double tuned_c =
-        dark ? std::clamp(raw_chroma, 0.06, 0.145)
-             : std::clamp(raw_chroma, 0.07, 0.155);
+        dark ? qBound(0.06, raw_chroma, 0.145)
+             : qBound(0.07, raw_chroma, 0.155);
 
     SampledAccent result;
     result.m_accent = ThemeUtils::oklchToSrgb(tuned_l, tuned_c, hue);

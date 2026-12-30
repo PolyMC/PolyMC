@@ -19,7 +19,6 @@
 #include "BitCast.h"
 #include "FileSystem.h"
 #include "Logging.h"
-#include "MinMax.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -66,7 +65,7 @@ uint32_t computeCrc32(const char* data, size_t size) noexcept
     while (pos < size)
     {
         const size_t remaining = size - pos;
-        const size_t step = PMC_MIN(remaining, k_chunk);
+        const size_t step = qMin(remaining, k_chunk);
         crc = crc32(crc, bitCast<const Bytef*>(data + pos),
                     static_cast<uInt>(step));
         pos += step;

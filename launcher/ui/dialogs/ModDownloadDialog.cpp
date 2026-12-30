@@ -18,7 +18,6 @@
 
 #include "ModDownloadDialog.h"
 #include "Logging.h"
-#include "MinMax.h"
 
 #include "Application.h"
 #include "ReviewMessageBox.h"
@@ -61,8 +60,8 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
     {
         const double target_w = 0.5 * parent->width();
         const double target_h = 0.75 * parent->height();
-        resize(static_cast<int>(PMC_MAX(target_w, 400.0)),
-               static_cast<int>(PMC_MAX(target_h, 400.0)));
+        resize(static_cast<int>(qMax(target_w, 400.0)),
+               static_cast<int>(qMax(target_h, 400.0)));
     }
     else
     {

@@ -35,7 +35,6 @@
 
 #include "GZip.h"
 #include "BitCast.h"
-#include "MinMax.h"
 #define ZLIB_CONST
 #include <zlib.h>
 #include <QByteArray>
@@ -80,8 +79,8 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
 
     const size_t doubled_in =
         compressed_size > buffer_cap / 2 ? buffer_cap : compressed_size * 2;
-    const size_t min_capacity = PMC_MAX(doubled_in, size_t{4096});
-    size_t capacity = PMC_MIN(buffer_cap, min_capacity);
+    const size_t min_capacity = qMax(doubled_in, size_t{4096});
+    size_t capacity = qMin(buffer_cap, min_capacity);
     QByteArray uncompressed;
     uncompressed.resize(static_cast<qsizetype>(capacity));
 
@@ -95,7 +94,7 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
         {
             const size_t remaining_in = compressed_size - in_offset;
             const uInt chunk_in =
-                static_cast<uInt>(PMC_MIN(remaining_in, k_max_zlib_chunk));
+                static_cast<uInt>(qMin(remaining_in, k_max_zlib_chunk));
             stream.next_in =
                 bitCast<const Bytef*>(compressed.data() + in_offset);
             stream.avail_in = chunk_in;
@@ -110,7 +109,7 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
 
         const size_t remaining_out = capacity - total_out;
         const uInt chunk_out =
-            static_cast<uInt>(PMC_MIN(remaining_out, k_max_zlib_chunk));
+            static_cast<uInt>(qMin(remaining_out, k_max_zlib_chunk));
         stream.next_out = bitCast<Bytef*>(uncompressed.data() + total_out);
         stream.avail_out = chunk_out;
 

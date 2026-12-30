@@ -1,7 +1,6 @@
 #include "ProjectItem.h"
 
 #include "Common.h"
-#include "MinMax.h"
 
 #include <QPainter>
 #include <QStyle>
@@ -177,7 +176,7 @@ QSize ProjectItemDelegate::sizeHint(const QStyleOptionViewItem& option,
     if (index_size_hint.isValid())
     {
         const int hint_height = index_size_hint.height();
-        return QSize(index_size_hint.width(), PMC_MAX(hint_height, height));
+        return QSize(index_size_hint.width(), qMax(hint_height, height));
     }
 
     return QSize(0, height);

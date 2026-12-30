@@ -67,7 +67,7 @@ class TrimmedRegExValidator : public QRegularExpressionValidator
             ++leading;
         }
         input = input.trimmed();
-        npos = std::clamp(npos - leading, 0, static_cast<int>(input.size()));
+        npos = qBound(0, npos - leading, static_cast<int>(input.size()));
         return QRegularExpressionValidator::validate(input, npos);
     }
 };

@@ -47,7 +47,6 @@
 #include <utility>
 
 #include "BaseVersionList.h"
-#include "MinMax.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "tasks/Task.h"
@@ -127,7 +126,7 @@ int matchFilterRank(const ListItem& item, const QStringList& tokens,
         return label_score;
     }
     const int id_score = scoreCandidate(item.m_id, fullquery);
-    return PMC_MIN(label_score, id_score);
+    return qMin(label_score, id_score);
 }
 
 class CheckListModel : public QAbstractListModel

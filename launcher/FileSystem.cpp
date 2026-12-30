@@ -35,7 +35,6 @@
 
 #include "FileSystem.h"
 #include "Logging.h"
-#include "MinMax.h"
 #include "tasks/TransferProgress.h"
 
 #include <QDebug>
@@ -226,8 +225,8 @@ unsigned int chooseWorkerCount(size_t tasks, size_t threshold,
     }
     const unsigned int capped_tasks =
         tasks > maxworkers ? maxworkers : static_cast<unsigned int>(tasks);
-    const unsigned int worker_limit = PMC_MIN(hw, maxworkers);
-    return PMC_MIN(capped_tasks, worker_limit);
+    const unsigned int worker_limit = qMin(hw, maxworkers);
+    return qMin(capped_tasks, worker_limit);
 }
 
 QString canonicalKey(const QString& path)

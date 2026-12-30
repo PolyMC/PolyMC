@@ -269,9 +269,9 @@ void MSAOAuth::stopPolling()
 void MSAOAuth::startPolling(int expires, int interval)
 {
     m_expired = false;
-    m_poll_interval = std::clamp(interval, k_msa_min_poll_interval_s,
-                                 k_msa_max_poll_interval_s);
-    const int clamped_expires = std::clamp(expires, 1, k_msa_max_expires_in_s);
+    m_poll_interval = qBound(k_msa_min_poll_interval_s, interval,
+                             k_msa_max_poll_interval_s);
+    const int clamped_expires = qBound(1, expires, k_msa_max_expires_in_s);
 
     m_expiration_timer.start(clamped_expires * 1000);
     m_poll_timer.start(m_poll_interval * 1000);
@@ -371,9 +371,8 @@ void MSAOAuth::onPollReplyFinished()
         net_error == QNetworkReply::OperationCanceledError)
     {
         // RFC 8628 section 3.2: back off polling frequency on timeouts.
-        m_poll_interval = std::clamp(m_poll_interval * 2,
-                                     k_msa_min_poll_interval_s,
-                                     k_msa_max_poll_interval_s);
+        m_poll_interval = qBound(k_msa_min_poll_interval_s, m_poll_interval * 2,
+                                 k_msa_max_poll_interval_s);
         m_poll_timer.start(m_poll_interval * 1000);
         return;
     }
@@ -389,9 +388,8 @@ void MSAOAuth::onPollReplyFinished()
     if (oauth_error == "slow_down"_L1)
     {
         // RFC 8628 section 3.5: increase polling interval by 5 seconds.
-        m_poll_interval = std::clamp(m_poll_interval + 5,
-                                     k_msa_min_poll_interval_s,
-                                     k_msa_max_poll_interval_s);
+        m_poll_interval = qBound(k_msa_min_poll_interval_s, m_poll_interval + 5,
+                                 k_msa_max_poll_interval_s);
         m_poll_timer.start(m_poll_interval * 1000);
         return;
     }

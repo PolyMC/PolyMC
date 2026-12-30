@@ -15,7 +15,6 @@
 
 #include "ProgressDialog.h"
 #include "Logging.h"
-#include "MinMax.h"
 #include "ui_ProgressDialog.h"
 
 #include <QCloseEvent>
@@ -82,7 +81,7 @@ ProgressDialog::~ProgressDialog()
 void ProgressDialog::updateSize(bool shrink)
 {
     const int needed = minimumSizeHint().height();
-    const int target = shrink ? needed : PMC_MAX(m_min_height, needed);
+    const int target = shrink ? needed : qMax(m_min_height, needed);
     m_min_height = target;
 
     const QSize size(g_dialog_width, target);
@@ -269,7 +268,7 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total,
         return;
     }
 
-    current = std::clamp<qint64>(current, 0, total);
+    current = qBound<qint64>(0, current, total);
     while (total > std::numeric_limits<int>::max())
     {
         total /= 2;

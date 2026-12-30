@@ -16,7 +16,6 @@
  */
 
 #include "QRCode.h"
-#include "MinMax.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -462,7 +461,7 @@ void drawFinderPattern(QrMatrix& matrix, int cx, int cy)
             {
                 const int ax = abs(dx);
                 const int ay = abs(dy);
-                const int dist = PMC_MAX(ax, ay);
+                const int dist = qMax(ax, ay);
                 matrix.setFunction(x, y, dist != 2 && dist != 4);
             }
         }
@@ -477,7 +476,7 @@ void drawAlignmentPattern(QrMatrix& matrix, int cx, int cy)
         {
             const int ax = abs(dx);
             const int ay = abs(dy);
-            const int dist = PMC_MAX(ax, ay);
+            const int dist = qMax(ax, ay);
             matrix.setFunction(cx + dx, cy + dy, dist != 1);
         }
     }
@@ -786,7 +785,7 @@ EncodedQr encodeWithMode(QByteArrayView data, Mode mode, int level)
 
     // Terminator (up to 4 zero bits) and byte alignment.
     const int remaining_bits = capacity_bits - buffer.m_bit_length;
-    buffer.appendBits(0, PMC_MIN(4, remaining_bits));
+    buffer.appendBits(0, qMin(4, remaining_bits));
     buffer.appendBits(0, (8 - (buffer.m_bit_length & 7)) & 7);
 
     // Pad with alternating 0xEC and 0x11 codewords.

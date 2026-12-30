@@ -193,14 +193,14 @@ QImage ThemedIconEngine::tintMonochromeImage(const QImage& source,
                     (0.2126 * row[idx] + 0.7152 * row[idx + 1] +
                      0.0722 * row[idx + 2]) /
                     255.0;
-                out_alpha *= (1.0 - 0.52 * std::clamp(src_luma, 0.0, 1.0));
+                out_alpha *= (1.0 - 0.52 * qBound(0.0, src_luma, 1.0));
             }
 
             row[idx] = target_r;
             row[idx + 1] = target_g;
             row[idx + 2] = target_b;
             row[idx + 3] = static_cast<uchar>(
-                std::clamp(std::lround(out_alpha * 255.0), 0L, 255L));
+                qBound(0L, std::lround(out_alpha * 255.0), 255L));
         }
     }
 

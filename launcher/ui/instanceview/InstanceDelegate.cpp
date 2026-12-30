@@ -252,8 +252,8 @@ void drawInstanceProgressBar(QPainter* painter,
         return;
     }
 
-    const qreal percent = std::clamp<qreal>(
-        static_cast<qreal>(value) / static_cast<qreal>(maximum), 0.0, 1.0);
+    const qreal percent = qBound<qreal>(
+        0.0, static_cast<qreal>(value) / static_cast<qreal>(maximum), 1.0);
 
     constexpr int bar_height = 4;
     const QRect track_rect(option.rect.left() + 10,
