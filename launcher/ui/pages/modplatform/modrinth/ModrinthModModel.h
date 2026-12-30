@@ -53,12 +53,15 @@ private:
 
     QJsonArray documentToArray(QJsonDocument& obj) const override;
 
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-    static const char* sorts[5];
-    inline const char** getSorts() const override
-    {
-        return sorts;
+    static constexpr std::array<QLatin1StringView, 5> k_sorts = {
+        QLatin1StringView("relevance"), QLatin1StringView("downloads"),
+        QLatin1StringView("follows"), QLatin1StringView("updated"),
+        QLatin1StringView("newest"),
     };
+    std::span<const QLatin1StringView> getSorts() const override
+    {
+        return k_sorts;
+    }
 
     ModrinthExtraProjects* m_extra;
 };

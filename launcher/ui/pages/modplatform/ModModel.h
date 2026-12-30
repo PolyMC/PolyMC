@@ -4,12 +4,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLatin1StringView>
 #include <QList>
 #include <QSet>
 #include <QString>
 #include <QVariant>
 
+#include <array>
 #include <list>
+#include <span>
 
 #include "Result.h"
 #include "modplatform/ModIndex.h"
@@ -111,7 +114,7 @@ protected:
     void addExtraPacks(const QList<ModPlatform::IndexedPack>& packs);
 
     virtual QJsonArray documentToArray(QJsonDocument& doc) const = 0;
-    virtual const char** getSorts() const = 0;
+    virtual std::span<const QLatin1StringView> getSorts() const = 0;
 
     inline std::list<Version> getMineVersions() const;
 

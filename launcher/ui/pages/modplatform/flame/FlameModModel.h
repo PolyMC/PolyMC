@@ -35,12 +35,18 @@ private:
 
     QJsonArray documentToArray(QJsonDocument& obj) const override;
 
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-    static const char* sorts[6];
-    inline const char** getSorts() const override
-    {
-        return sorts;
+    static constexpr std::array<QLatin1StringView, 6> k_sorts = {
+        QLatin1StringView("Featured"),
+        QLatin1StringView("Popularity"),
+        QLatin1StringView("LastUpdated"),
+        QLatin1StringView("Name"),
+        QLatin1StringView("Author"),
+        QLatin1StringView("TotalDownloads"),
     };
+    std::span<const QLatin1StringView> getSorts() const override
+    {
+        return k_sorts;
+    }
 };
 
 }  // namespace FlameMod

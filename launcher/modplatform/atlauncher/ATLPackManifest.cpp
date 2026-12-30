@@ -36,6 +36,8 @@
 
 #include "ATLPackManifest.h"
 
+#include <array>
+
 #include "Json.h"
 
 using namespace Qt::StringLiterals;
@@ -66,7 +68,7 @@ static ATLauncher::ModType parseModType(const QString& type)
         QLatin1StringView name;
         ATLauncher::ModType value;
     };
-    static constexpr ModTypeEntry k_mod_types[] = {
+    static constexpr std::array<ModTypeEntry, 20> k_mod_types = {{
         {"root"_L1, ATLauncher::ModType::Root},
         {"forge"_L1, ATLauncher::ModType::Forge},
         {"jar"_L1, ATLauncher::ModType::Jar},
@@ -87,7 +89,7 @@ static ATLauncher::ModType parseModType(const QString& type)
         {"texturepackextract"_L1, ATLauncher::ModType::TexturePackExtract},
         {"resourcepackextract"_L1, ATLauncher::ModType::ResourcePackExtract},
         {"millenaire"_L1, ATLauncher::ModType::Millenaire},
-    };
+    }};
     for (const auto& entry : k_mod_types)
     {
         if (type == entry.name)

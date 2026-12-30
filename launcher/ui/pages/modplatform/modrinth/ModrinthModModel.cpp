@@ -34,10 +34,6 @@ using namespace Qt::StringLiterals;
 namespace Modrinth
 {
 
-// NOLINTNEXTLINE(modernize-avoid-c-arrays)
-const char* ListModel::sorts[5]{"relevance", "downloads", "follows", "updated",
-                                "newest"};
-
 ListModel::ListModel(ModrinthModPage* parent)
     : ModPlatform::ListModel(parent), m_extra(new ModrinthExtraProjects(this))
 {

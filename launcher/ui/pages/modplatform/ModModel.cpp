@@ -191,7 +191,13 @@ void ListModel::performPaginatedSearch()
     ModAPI::SearchArgs args;
     args.offset = nextSearchOffset;
     args.search = currentSearchTerm;
-    args.sorting = QString::fromLatin1(getSorts()[currentSort]);
+    const auto sorts = getSorts();
+    if (!sorts.empty())
+    {
+        const auto sort_index = static_cast<size_t>(
+            qBound(0, currentSort, static_cast<int>(sorts.size()) - 1));
+        args.sorting = QString(sorts[sort_index]);
+    }
     args.loaders = filter.loaders;
     args.versions = filter.versions;
     args.type = m_parent->resourceType();
