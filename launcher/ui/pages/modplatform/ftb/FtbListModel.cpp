@@ -220,11 +220,10 @@ void ListModel::request()
     const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     m_job_ptr.reset(net_job);
-    m_job_ptr->start();
-
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::requestFinished);
     QObject::connect(net_job, &NetJob::failed, this, &ListModel::requestFailed);
+    m_job_ptr->start();
 }
 
 void ListModel::requestFinished()
@@ -423,7 +422,7 @@ void ListModel::requestLogo(int64_t id, const QString& url)
 
     const QString full_path = entry->getFullPath();
     m_pendingLogos.insert(job, PendingLogo{id, stale});
-    QObject::connect(job, &NetJob::finished, this,
+    QObject::connect(job, &NetJob::succeeded, this,
                      &ListModel::onLogoJobFinished);
     QObject::connect(job, &QObject::destroyed, this,
                      &ListModel::onLogoJobDestroyed);

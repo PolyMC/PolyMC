@@ -77,6 +77,7 @@ public:
     {
         Mod,
         ResourcePack,
+        DataPack,
         TexturePack,
     };
 

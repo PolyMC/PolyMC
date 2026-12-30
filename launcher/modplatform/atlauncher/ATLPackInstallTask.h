@@ -80,6 +80,7 @@ public:
      * installed.
      */
     virtual QVector<QString> chooseOptionalMods(
+        const QString& pack, const QString& safename,
         const PackVersion& version, QVector<ATLauncher::VersionMod> mods) = 0;
 
     /**

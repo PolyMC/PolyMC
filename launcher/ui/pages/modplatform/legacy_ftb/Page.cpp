@@ -478,6 +478,10 @@ void Page::onRemovePackClicked()
     // keep track of the row.
     const QPersistentModelIndex source_index(
         private_tab.m_filter->mapToSource(index));
+    if (!source_index.isValid())
+    {
+        return;
+    }
     const Modpack pack = private_tab.m_list->at(source_index.row());
     const auto answer = QMessageBox::question(
         this, tr("Remove pack"),

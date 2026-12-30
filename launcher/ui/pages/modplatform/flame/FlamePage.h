@@ -89,6 +89,7 @@ public:
 private:
     void suggestCurrent();
     void onVersionsLoaded();
+    void onVersionsFailed(QString reason);
     void onLogoLoaded(const QString& logo);
     void updateAmbientAccent();
 

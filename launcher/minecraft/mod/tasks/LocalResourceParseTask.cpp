@@ -474,6 +474,18 @@ void LocalResourceParseTask::executeTask()
                 parse_res = pack_res.takeError();
             }
             break;
+        case Mode::DataPack:
+            if (auto pack_res = ResourcePackUtils::process(
+                    ResourcePack::Kind::Data, m_type, m_file_info);
+                pack_res)
+            {
+                m_result = std::move(pack_res).value();
+            }
+            else
+            {
+                parse_res = pack_res.takeError();
+            }
+            break;
         case Mode::TexturePack:
             if (auto pack_res = ResourcePackUtils::process(
                     ResourcePack::Kind::Texture, m_type, m_file_info);
@@ -513,6 +525,7 @@ void LocalResourceParseTask::applyTo(Resource& resource)
                 std::move(std::get<ModDetails>(m_result)));
             return;
         case Mode::ResourcePack:
+        case Mode::DataPack:
         case Mode::TexturePack:
             ResourcePackUtils::applyPackData(
                 static_cast<ResourcePack&>(resource),

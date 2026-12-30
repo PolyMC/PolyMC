@@ -120,6 +120,10 @@ QString loaderUidForType(const QString& type)
     {
         return QStringLiteral("net.fabricmc.fabric-loader");
     }
+    if (type == QStringLiteral("quilt"))
+    {
+        return QStringLiteral("org.quiltmc.quilt-loader");
+    }
     return {};
 }
 
@@ -1509,11 +1513,12 @@ void PackInstallTask::downloadMods()
 
     // Select optional mods, if pack contains any
     QVector<QString> selected_mods;
-    if (!optional_mods.isEmpty())
+    if (!optional_mods.isEmpty() && m_support)
     {
         setStatus(tr("Selecting optional mods"));
         const QPointer<PackInstallTask> self(this);
-        selected_mods = m_support->chooseOptionalMods(m_version, optional_mods);
+        selected_mods = m_support->chooseOptionalMods(
+            m_pack_name, m_pack_safe_name, m_version, optional_mods);
         if (!self || !isRunning())
         {
             return;

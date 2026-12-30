@@ -189,13 +189,13 @@ void ListModel::performPaginatedSearch()
 
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
     jobPtr.reset(net_job);
-    jobPtr->start();
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::searchRequestFinished);
     QObject::connect(net_job, &NetJob::failed, this,
                      &ListModel::searchRequestFailed);
     QObject::connect(net_job, &NetJob::aborted, this,
                      &ListModel::onSearchAborted);
+    jobPtr->start();
 }
 
 void ListModel::onSearchAborted()

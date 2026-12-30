@@ -114,8 +114,8 @@ static Result<> loadVersionLoader(ATLauncher::VersionLoader& loader,
         loader.version = Json::ensureString(metadata, "version", u""_s);
     }
 
-    // Fabric Loader
-    if (loader.type == "fabric"_L1)
+    // Fabric and Quilt Loader
+    if (loader.type == "fabric"_L1 || loader.type == "quilt"_L1)
     {
         loader.version = Json::ensureString(metadata, "loader", u""_s);
     }

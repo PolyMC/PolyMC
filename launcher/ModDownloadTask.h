@@ -69,7 +69,7 @@ private:
     ResourceFolderModel* mods;
 
     QPointer<Net::Request> m_download;
-    LocalModUpdateTask::Ptr m_update_task;
+    bool m_is_indexed = false;
 
     void downloadSucceeded();
 

@@ -43,7 +43,8 @@ private:
 };
 
 Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
-    const QJsonDocument& doc, const QSet<QString>& versions)
+    const QJsonDocument& doc, const QSet<QString>& versions,
+    ModAPI::ModLoaderTypes loaders)
 {
     PTRY_VAR(const auto obj, Json::requireObject(doc));
     PTRY_VAR(const auto data_array, Json::requireArray(obj, "data"));
@@ -55,6 +56,11 @@ Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
         PTRY_VAR(const auto file_version,
                  FlameMod::loadIndexedPackVersion(file_object));
         if (!file_version.addonId.isValid())
+        {
+            continue;
+        }
+        if (loaders != ModAPI::Unspecified &&
+            !FlameAPI::supportsLoaders(file_version, loaders))
         {
             continue;
         }
@@ -142,7 +148,8 @@ NetJob::Ptr FlameAPI::getModDescription(const QString& addon) const
 }
 
 Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
-    const QByteArray& response, const std::list<Version>& versions)
+    const QByteArray& response, const std::list<Version>& versions,
+    ModLoaderTypes loaders)
 {
     if (response.isEmpty())
     {
@@ -166,7 +173,7 @@ Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
     }
 
     auto version_res =
-        parseLatestVersionDoc(doc_res.value(), allowed_versions);
+        parseLatestVersionDoc(doc_res.value(), allowed_versions, loaders);
     if (!version_res)
     {
         qCCritical(lcModPlatform)

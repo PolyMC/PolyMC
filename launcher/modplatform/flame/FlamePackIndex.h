@@ -44,6 +44,7 @@ struct IndexedPack
     QString logoUrl;
 
     bool versionsLoaded = false;
+    bool thirdPartyDisabled = false;
     QVector<IndexedVersion> versions;
 
     bool extraInfoLoaded = false;

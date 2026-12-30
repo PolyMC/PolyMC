@@ -1,4 +1,5 @@
 #include "ChooseProviderDialog.h"
+#include "Application.h"
 #include "ui_ChooseProviderDialog.h"
 
 #include <QPushButton>
@@ -91,7 +92,10 @@ ChooseProviderDialog::Choice ChooseProviderDialog::getSelectedChoice() const
 void ChooseProviderDialog::addProviders()
 {
     m_choices.append({ModPlatform::Provider::MODRINTH, {}});
-    m_choices.append({ModPlatform::Provider::FLAME, {}});
+    if (APPLICATION->capabilities() & Application::SupportsFlame)
+    {
+        m_choices.append({ModPlatform::Provider::FLAME, {}});
+    }
     for (const auto& source : Modrinth::customSources())
     {
         m_choices.append({ModPlatform::Provider::MODRINTH, source});

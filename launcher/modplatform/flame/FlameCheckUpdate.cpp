@@ -213,7 +213,8 @@ void FlameCheckUpdate::onVersionsFinished()
         }
 
         auto latest_res = FlameAPI::parseLatestVersion(
-            check.m_download->response(), m_game_versions);
+            check.m_download->response(), m_game_versions,
+            m_resource_type == ModAPI::Mod ? m_loaders : ModAPI::Unspecified);
         if (!latest_res)
         {
             Q_EMIT checkFailed(mod,
@@ -316,13 +317,15 @@ void FlameCheckUpdate::finishUpdates()
                 }
             }
         }
-        const QString recover_url =
-            u"%1/download/%2"_s
-                .arg(pack.websiteUrl, blocked.version.fileId.toString());
+        const QUrl recover_url =
+            pack.websiteUrl.isEmpty()
+                ? QUrl()
+                : QUrl(u"%1/download/%2"_s.arg(
+                      pack.websiteUrl, blocked.version.fileId.toString()));
         Q_EMIT checkFailed(blocked.mod,
                            tr("Mod has a new update available, but is not "
                               "downloadable using CurseForge."),
-                           QUrl(recover_url));
+                           recover_url);
     }
 
     for (auto& update : m_updates)

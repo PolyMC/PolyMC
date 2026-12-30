@@ -69,11 +69,13 @@ namespace
 {
 QString authorToStr(const Flame::ModpackAuthor& author)
 {
+    const QString escaped_name = author.name.toHtmlEscaped();
     if (author.url.isEmpty())
     {
-        return author.name;
+        return escaped_name;
     }
-    return u"<a href=\"%1\">%2</a>"_s.arg(author.url, author.name);
+    return u"<a href=\"%1\">%2</a>"_s.arg(author.url.toHtmlEscaped(),
+                                          escaped_name);
 }
 }  // namespace
 
@@ -202,6 +204,8 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
                 &FlamePage::onVersionsLoaded);
+        connect(m_versions_job.get(), &NetJob::failed, this,
+                &FlamePage::onVersionsFailed);
         m_versions_job->start();
     }
     else
@@ -215,12 +219,13 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
         suggestCurrent();
     }
 
-    // TODO: Check whether it's a connection issue or the project disabled
-    // 3rd-party distribution.
     if (current.versionsLoaded && m_ui->m_version_selection_box->count() < 1)
     {
-        m_ui->m_version_selection_box->addItem(tr("No version is available!"),
-                                               -1);
+        const QString empty_text =
+            current.thirdPartyDisabled
+                ? tr("Third-party downloads are disabled for this modpack.")
+                : tr("No version is available!");
+        m_ui->m_version_selection_box->addItem(empty_text, -1);
     }
 
     updateUi();
@@ -298,13 +303,24 @@ void FlamePage::onVersionsLoaded()
         }
     }
 
-    // TODO: Check whether it's a connection issue or the project
-    // disabled 3rd-party distribution.
     if (current.versionsLoaded && m_ui->m_version_selection_box->count() < 1)
     {
-        m_ui->m_version_selection_box->addItem(tr("No version is available!"),
-                                               -1);
+        const QString empty_text =
+            current.thirdPartyDisabled
+                ? tr("Third-party downloads are disabled for this modpack.")
+                : tr("No version is available!");
+        m_ui->m_version_selection_box->addItem(empty_text, -1);
     }
+    suggestCurrent();
+}
+
+void FlamePage::onVersionsFailed(QString reason)
+{
+    m_versions_job.reset();
+    qCWarning(lcModPlatform) << "Failed to fetch CurseForge pack versions:"
+                             << reason;
+    m_ui->m_version_selection_box->clear();
+    m_ui->m_version_selection_box->addItem(tr("Failed to load versions!"), -1);
     suggestCurrent();
 }
 
@@ -366,7 +382,7 @@ void FlamePage::onVersionSelectionChanged(QString version)
 void FlamePage::updateUi()
 {
     QString text = u""_s;
-    const QString& name = current.name;
+    const QString name = current.name.toHtmlEscaped();
 
     if (current.extra.websiteUrl.isEmpty())
     {
@@ -374,8 +390,8 @@ void FlamePage::updateUi()
     }
     else
     {
-        text = u"<a href=\""_s + current.extra.websiteUrl + u"\">"_s + name +
-               u"</a>"_s;
+        text = u"<a href=\""_s + current.extra.websiteUrl.toHtmlEscaped() +
+               u"\">"_s + name + u"</a>"_s;
     }
     if (!current.authors.empty())
     {
@@ -398,29 +414,30 @@ void FlamePage::updateUi()
 
         if (!current.extra.issuesUrl.isEmpty())
         {
-            text +=
-                u"- "_s +
-                tr("Issues: <a href=%1>%1</a>").arg(current.extra.issuesUrl) +
-                u"<br>"_s;
+            text += u"- "_s +
+                    tr("Issues: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.issuesUrl.toHtmlEscaped()) +
+                    u"<br>"_s;
         }
         if (!current.extra.wikiUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Wiki: <a href=%1>%1</a>").arg(current.extra.wikiUrl) +
+                    tr("Wiki: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.wikiUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
         if (!current.extra.sourceUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Source code: <a href=%1>%1</a>")
-                        .arg(current.extra.sourceUrl) +
+                    tr("Source code: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.sourceUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
     }
 
     text += u"<hr>"_s;
 
-    m_ui->m_pack_description->setHtml(text + current.description);
+    m_ui->m_pack_description->setHtml(text + current.description.toHtmlEscaped());
 }
 
 #include "moc_FlamePage.cpp"

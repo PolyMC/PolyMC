@@ -57,6 +57,7 @@ private:
     QString chooseVersion(Meta::VersionListPtr vlist,
                           QString minecraft) override;
     QVector<QString> chooseOptionalMods(
+        const QString& pack, const QString& safename,
         const ATLauncher::PackVersion& version,
         QVector<ATLauncher::VersionMod> mods) override;
     void displayMessage(QString message) override;

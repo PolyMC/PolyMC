@@ -525,7 +525,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
         {
             qCDebug(lcModPlatform) << version_res.error();
             qCDebug(lcModPlatform) << doc;
-            return;
+            continue;
         }
 
         m_temp_versions.insert(fingerprint, std::move(version_res).value());

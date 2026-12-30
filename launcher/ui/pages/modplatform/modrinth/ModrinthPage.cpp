@@ -80,7 +80,8 @@ void stopModrinthPageJob(NetJob* job, const QObject* receiver)
 
 QString donateToStr(const Modrinth::DonationData& donate)
 {
-    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
+    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url.toHtmlEscaped(),
+                                          donate.platform.toHtmlEscaped());
 }
 }  // namespace
 
@@ -363,14 +364,15 @@ void ModrinthPage::updateUI()
 {
     QString text = u""_s;
 
+    const QString escaped_name = current.name.toHtmlEscaped();
     if (current.extra.projectUrl.isEmpty())
     {
-        text = current.name;
+        text = escaped_name;
     }
     else
     {
-        text = u"<a href=\""_s + current.extra.projectUrl + u"\">"_s + current.name +
-               u"</a>"_s;
+        text = u"<a href=\""_s + current.extra.projectUrl.toHtmlEscaped() +
+               u"\">"_s + escaped_name + u"</a>"_s;
     }
 
     // TODO: Implement multiple authors with links
@@ -409,30 +411,31 @@ void ModrinthPage::updateUI()
 
         if (!current.extra.issuesUrl.isEmpty())
         {
-            text +=
-                u"- "_s +
-                tr("Issues: <a href=%1>%1</a>").arg(current.extra.issuesUrl) +
-                u"<br>"_s;
+            text += u"- "_s +
+                    tr("Issues: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.issuesUrl.toHtmlEscaped()) +
+                    u"<br>"_s;
         }
         if (!current.extra.wikiUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Wiki: <a href=%1>%1</a>").arg(current.extra.wikiUrl) +
+                    tr("Wiki: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.wikiUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
         if (!current.extra.sourceUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Source code: <a href=%1>%1</a>")
-                        .arg(current.extra.sourceUrl) +
+                    tr("Source code: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.sourceUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
         if (!current.extra.discordUrl.isEmpty())
         {
-            text +=
-                u"- "_s +
-                tr("Discord: <a href=%1>%1</a>").arg(current.extra.discordUrl) +
-                u"<br>"_s;
+            text += u"- "_s +
+                    tr("Discord: <a href=\"%1\">%1</a>")
+                        .arg(current.extra.discordUrl.toHtmlEscaped()) +
+                    u"<br>"_s;
         }
     }
 
@@ -440,7 +443,7 @@ void ModrinthPage::updateUI()
 
     if (current.extra.body.isEmpty())
     {
-        text += current.description;
+        text += current.description.toHtmlEscaped();
     }
     else
     {

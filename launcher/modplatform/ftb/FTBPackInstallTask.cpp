@@ -765,6 +765,11 @@ void PackInstallTask::finishInstall()
             components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                             target.version);
         }
+        else if (target.name == "quilt"_L1)
+        {
+            components->setComponentVersion(u"org.quiltmc.quilt-loader"_s,
+                                            target.version);
+        }
         else if (target.name == "neoforge"_L1)
         {
             components->setComponentVersion(u"net.neoforged.neoforge"_s,

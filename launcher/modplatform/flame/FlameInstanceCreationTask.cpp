@@ -465,8 +465,8 @@ void FlameCreationTask::startCreation()
 
     QString forge_version;
     QString fabric_version;
+    QString quilt_version;
     QString neoforge_version;
-    // TODO: is Quilt relevant here?
     for (const auto& loader : std::as_const(m_pack.minecraft.modLoaders))
     {
         const QStringView id(loader.id);
@@ -478,6 +478,11 @@ void FlameCreationTask::startCreation()
         if (id.startsWith("fabric-"_L1))
         {
             fabric_version = id.sliced(7).toString();
+            continue;
+        }
+        if (id.startsWith("quilt-"_L1))
+        {
+            quilt_version = id.sliced(6).toString();
             continue;
         }
         if (id.startsWith("neoforge-"_L1))
@@ -537,6 +542,11 @@ void FlameCreationTask::startCreation()
         {
             components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                             fabric_version);
+        }
+        if (!quilt_version.isEmpty())
+        {
+            components->setComponentVersion(u"org.quiltmc.quilt-loader"_s,
+                                            quilt_version);
         }
         if (!neoforge_version.isEmpty())
         {

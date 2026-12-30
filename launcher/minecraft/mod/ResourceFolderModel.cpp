@@ -136,8 +136,9 @@ std::optional<LocalResourceParseTask::Mode> parseModeForKind(Kind kind)
         case Kind::Mod:
             return LocalResourceParseTask::Mode::Mod;
         case Kind::ResourcePack:
-        case Kind::DataPack:
             return LocalResourceParseTask::Mode::ResourcePack;
+        case Kind::DataPack:
+            return LocalResourceParseTask::Mode::DataPack;
         case Kind::TexturePack:
             return LocalResourceParseTask::Mode::TexturePack;
         case Kind::Generic:

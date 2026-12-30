@@ -61,10 +61,12 @@ AtlUserInteractionSupportImpl::AtlUserInteractionSupportImpl(QWidget* widget,
 }
 
 QVector<QString> AtlUserInteractionSupportImpl::chooseOptionalMods(
+    const QString& pack, const QString& safename,
     const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
 {
-    AtlOptionalModDialog optional_mod_dialog(m_parent, version, mods);
+    AtlOptionalModDialog optional_mod_dialog(m_parent, pack, safename, version,
+                                             std::move(mods));
     optional_mod_dialog.exec();
     return optional_mod_dialog.getResult();
 }

@@ -23,6 +23,7 @@
 #include "modplatform/flame/FlameCheckUpdate.h"
 #include "modplatform/modrinth/ModrinthCheckUpdate.h"
 
+#include "MMCStrings.h"
 #include "Markdown.h"
 #include "Version.h"
 #include "ui/widgets/RemoteTextBrowser.h"
@@ -35,6 +36,7 @@
 #include <QStringList>
 #include <QTextBrowser>
 #include <QTreeWidgetItem>
+#include <algorithm>
 #include <list>
 #include <utility>
 
@@ -286,32 +288,42 @@ void ModUpdateDialog::checkCandidates()
         m_checked_count =
             m_modrinth_to_update.size() + m_flame_to_update.size();
 
-        // Add found updates for Modrinth
+        // Collect and sort found updates before inserting into the tree so
+        // child rows stay in their logical order regardless of locale
+        std::vector<CheckUpdateTask::UpdatableMod> all_updates;
         if (modrinth_check_task)
         {
             auto modrinth_updates = modrinth_check_task->getUpdatable();
             for (auto& updatable : modrinth_updates)
             {
-                qCDebug(lcLauncher) << u"Mod %1 has an update available!"_s
-                                .arg(updatable.name);
-
-                auto* item = appendMod(updatable);
-                m_tasks.emplace(item, std::move(updatable.download));
+                all_updates.push_back(std::move(updatable));
             }
         }
-
-        // Add found updated for Flame
         if (flame_check_task)
         {
             auto flame_updates = flame_check_task->getUpdatable();
             for (auto& updatable : flame_updates)
             {
-                qCDebug(lcLauncher) << u"Mod %1 has an update available!"_s
-                                .arg(updatable.name);
-
-                auto* item = appendMod(updatable);
-                m_tasks.emplace(item, std::move(updatable.download));
+                all_updates.push_back(std::move(updatable));
             }
+        }
+        struct UpdatableNameLess
+        {
+            bool operator()(const CheckUpdateTask::UpdatableMod& first,
+                            const CheckUpdateTask::UpdatableMod& second) const
+            {
+                return Strings::naturalCompare(first.name, second.name,
+                                               Qt::CaseInsensitive) < 0;
+            }
+        };
+        std::sort(all_updates.begin(), all_updates.end(), UpdatableNameLess{});
+        for (auto& updatable : all_updates)
+        {
+            qCDebug(lcLauncher)
+                << u"Mod %1 has an update available!"_s.arg(updatable.name);
+
+            auto* item = appendMod(updatable);
+            m_tasks.emplace(item, std::move(updatable.download));
         }
 
         // Updated mods may need mods that aren't installed yet
@@ -382,19 +394,6 @@ void ModUpdateDialog::checkCandidates()
         }
         else
         {
-            // FIXME: Find a more efficient way of doing this!
-
-            // Sort major items in alphabetical order (also sorts the children
-            // unfortunately)
-            ui->modTreeWidget->sortItems(0, Qt::SortOrder::AscendingOrder);
-
-            // Re-sort the children
-            auto* item = ui->modTreeWidget->topLevelItem(0);
-            for (int i = 1; item != nullptr; ++i)
-            {
-                item->sortChildren(0, Qt::SortOrder::DescendingOrder);
-                item = ui->modTreeWidget->topLevelItem(i);
-            }
             m_status = CheckStatus::UpdatesAvailable;
         }
     } while (0);

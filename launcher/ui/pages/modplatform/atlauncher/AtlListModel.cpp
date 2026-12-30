@@ -107,11 +107,10 @@ void ListModel::request()
         BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     jobPtr.reset(net_job);
-    jobPtr->start();
-
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::requestFinished);
     QObject::connect(net_job, &NetJob::failed, this, &ListModel::requestFailed);
+    jobPtr->start();
 }
 
 void ListModel::requestFinished()
@@ -144,11 +143,10 @@ void ListModel::requestFinished()
         const auto pack_res = ATLauncher::loadIndexedPack(pack, pack_object);
         if (!pack_res)
         {
-            qCDebug(lcModPlatform) << QString::fromUtf8(response);
             qCWarning(lcModPlatform)
                 << "Error while reading pack manifest from ATLauncher: "
                 << pack_res.error();
-            return;
+            continue;
         }
 
         // ignore packs without a published version

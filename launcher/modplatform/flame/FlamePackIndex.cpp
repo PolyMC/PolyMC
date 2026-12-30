@@ -121,6 +121,7 @@ Result<> Flame::loadIndexedPackVersions(Flame::IndexedPack& pack,
                                         QJsonArray& array) noexcept
 {
     QVector<Flame::IndexedVersion> unsorted_versions;
+    int total_entries = 0;
     for (const auto& version_entry : std::as_const(array))
     {
         PTRY_VAR(const auto version, Json::requireObject(version_entry));
@@ -135,6 +136,7 @@ Result<> Flame::loadIndexedPackVersions(Flame::IndexedPack& pack,
         {
             continue;
         }
+        ++total_entries;
 
         // pick the latest version supported
         file.mcVersion = version_array.at(0).toString();
@@ -151,6 +153,7 @@ Result<> Flame::loadIndexedPackVersions(Flame::IndexedPack& pack,
 
     std::sort(unsorted_versions.begin(), unsorted_versions.end(), isNewerFile);
     pack.versions = unsorted_versions;
+    pack.thirdPartyDisabled = (total_entries > 0 && unsorted_versions.isEmpty());
     pack.versionsLoaded = true;
     return {};
 }

@@ -25,7 +25,7 @@ class ChooseProviderDialog : public QDialog
 
         bool try_others = false;
 
-        ModPlatform::Provider chosen;
+        ModPlatform::Provider chosen = ModPlatform::Provider::MODRINTH;
         // Only used with Modrinth
         Modrinth::Source source;
     };

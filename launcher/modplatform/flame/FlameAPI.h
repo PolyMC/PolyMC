@@ -25,7 +25,8 @@ public:
     }
     QString getModFileChangelogURL(int mod, int file) const;
     [[nodiscard]] static Result<ModPlatform::IndexedVersion> parseLatestVersion(
-        const QByteArray& response, const std::list<Version>& versions = {});
+        const QByteArray& response, const std::list<Version>& versions = {},
+        ModLoaderTypes loaders = Unspecified);
     [[nodiscard]] static Result<QString> parseModFileChangelog(
         const QByteArray& response);
 

@@ -24,7 +24,11 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
+#include "net/ChecksumValidator.h"
 #include "net/Request.h"
+
+#include <QCryptographicHash>
+#include <optional>
 
 using namespace Qt::StringLiterals;
 
@@ -53,22 +57,38 @@ bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
     }
     return true;
 }
+std::optional<QCryptographicHash::Algorithm> checksumAlgorithmFor(
+    QStringView hashtype)
+{
+    if (hashtype.compare("sha512"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QCryptographicHash::Sha512;
+    }
+    if (hashtype.compare("sha256"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QCryptographicHash::Sha256;
+    }
+    if (hashtype.compare("sha1"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QCryptographicHash::Sha1;
+    }
+    if (hashtype.compare("md5"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QCryptographicHash::Md5;
+    }
+    return std::nullopt;
+}
 }  // namespace
 
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
     const ModPlatform::IndexedVersion& version, ResourceFolderModel* mods,
     bool indexed)
-    : m_mod(mod), m_mod_version(version), mods(mods)
+    : m_mod(mod),
+      m_mod_version(version),
+      mods(mods),
+      m_is_indexed(indexed && mods && mods->isIndexed())
 {
-    if (indexed && mods->isIndexed())
-    {
-        m_update_task.reset(
-            new LocalModUpdateTask(mods->indexDir(), m_mod, m_mod_version));
-        connect(m_update_task.get(), &LocalModUpdateTask::hasOldMod, this,
-                &ModDownloadTask::hasOldMod);
-    }
-
     auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
                                                       APPLICATION->network());
     files_net_job->setStatusSubject(tr("Downloading mod"));
@@ -81,13 +101,32 @@ ModDownloadTask::ModDownloadTask(
         download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
+    if (const auto algo = checksumAlgorithmFor(m_mod_version.hash_type);
+        algo && !m_mod_version.hash.isEmpty())
+    {
+        const QByteArray expected =
+            QByteArray::fromHex(m_mod_version.hash.toLatin1());
+        if (expected.size() == QCryptographicHash::hashLength(*algo))
+        {
+            download->addValidator(new Net::ChecksumValidator(*algo, expected));
+        }
+    }
     m_download = download.get();
     files_net_job->addNetAction(std::move(download));
-    connect(files_net_job.get(), &NetJob::succeeded, this,
-            &ModDownloadTask::downloadSucceeded);
 
     setStatusSubject(tr("Downloading mod"));
     addTask(std::move(files_net_job));
+
+    if (m_is_indexed)
+    {
+        auto update_task = makeUniqueQObjectPtr<LocalModUpdateTask>(
+            mods->indexDir(), m_mod, m_mod_version);
+        connect(update_task.get(), &LocalModUpdateTask::hasOldMod, this,
+                &ModDownloadTask::hasOldMod);
+        connect(update_task.get(), &Task::succeeded, this,
+                &ModDownloadTask::downloadSucceeded);
+        addTask(std::move(update_task));
+    }
 }
 
 bool ModDownloadTask::wasCacheHit() const
@@ -118,22 +157,13 @@ void ModDownloadTask::executeTask()
                     .arg(file_name));
             return;
         }
-        if (m_update_task &&
+        if (m_is_indexed &&
             indexedPackAlreadyInstalled(mods->indexDir(), m_mod))
         {
             emitFailed(
                 tr("Cannot replace existing '%1' while the instance is "
                    "running.")
                     .arg(m_mod.name));
-            return;
-        }
-    }
-    if (m_update_task)
-    {
-        m_update_task->start();
-        if (!m_update_task->wasSuccessful())
-        {
-            emitFailed(m_update_task->failReason());
             return;
         }
     }

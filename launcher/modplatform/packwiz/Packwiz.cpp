@@ -111,15 +111,15 @@ QString stringEntry(const toml::table& table, std::string_view key)
     return {};
 }
 
-int intEntry(const toml::table& table, std::string_view key)
+QVariant int64Entry(const toml::table& table, std::string_view key)
 {
-    if (const auto value = table[key].value<int>())
+    if (const auto value = table[key].value<int64_t>())
     {
-        return *value;
+        return QVariant::fromValue<qint64>(*value);
     }
     qCCritical(lcModPlatform)
         << "Failed to read int property" << fromUtf8(key) << "in mod metadata.";
-    return 0;
+    return {};
 }
 
 }  // namespace
@@ -351,8 +351,8 @@ Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
             ModPlatform::ProviderCapabilities::name(Provider::FLAME)))
     {
         mod.provider = Provider::FLAME;
-        mod.file_id = intEntry(*flame_table, "file-id");
-        mod.project_id = intEntry(*flame_table, "project-id");
+        mod.file_id = int64Entry(*flame_table, "file-id");
+        mod.project_id = int64Entry(*flame_table, "project-id");
     }
     else if (const auto* modrinth_table = update_table->get_as<toml::table>(
                  ModPlatform::ProviderCapabilities::name(Provider::MODRINTH)))

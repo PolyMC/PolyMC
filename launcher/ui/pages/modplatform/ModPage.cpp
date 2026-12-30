@@ -65,16 +65,19 @@ namespace
 {
 QString authorToStr(const ModPlatform::ModpackAuthor& author)
 {
+    const QString escaped_name = author.name.toHtmlEscaped();
     if (author.url.isEmpty())
     {
-        return author.name;
+        return escaped_name;
     }
-    return u"<a href=\"%1\">%2</a>"_s.arg(author.url, author.name);
+    return u"<a href=\"%1\">%2</a>"_s.arg(author.url.toHtmlEscaped(),
+                                          escaped_name);
 }
 
 QString donateToStr(const ModPlatform::DonationData& donate)
 {
-    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
+    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url.toHtmlEscaped(),
+                                          donate.platform.toHtmlEscaped());
 }
 }  // namespace
 
@@ -628,7 +631,7 @@ void ModPage::updateSelectionButton()
 void ModPage::updateUi()
 {
     QString text;
-    const QString& name = current.name;
+    const QString name = current.name.toHtmlEscaped();
 
     if (current.websiteUrl.isEmpty())
     {
@@ -636,7 +639,8 @@ void ModPage::updateUi()
     }
     else
     {
-        text = u"<a href=\""_s + current.websiteUrl + u"\">"_s + name + u"</a>"_s;
+        text = u"<a href=\""_s + current.websiteUrl.toHtmlEscaped() +
+               u"\">"_s + name + u"</a>"_s;
     }
 
     if (!current.authors.empty())
@@ -673,29 +677,29 @@ void ModPage::updateUi()
         if (!current.extraData.issuesUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Issues: <a href=%1>%1</a>")
-                        .arg(current.extraData.issuesUrl) +
+                    tr("Issues: <a href=\"%1\">%1</a>")
+                        .arg(current.extraData.issuesUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
         if (!current.extraData.wikiUrl.isEmpty())
         {
-            text +=
-                u"- "_s +
-                tr("Wiki: <a href=%1>%1</a>").arg(current.extraData.wikiUrl) +
-                u"<br>"_s;
+            text += u"- "_s +
+                    tr("Wiki: <a href=\"%1\">%1</a>")
+                        .arg(current.extraData.wikiUrl.toHtmlEscaped()) +
+                    u"<br>"_s;
         }
         if (!current.extraData.sourceUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Source code: <a href=%1>%1</a>")
-                        .arg(current.extraData.sourceUrl) +
+                    tr("Source code: <a href=\"%1\">%1</a>")
+                        .arg(current.extraData.sourceUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
         if (!current.extraData.discordUrl.isEmpty())
         {
             text += u"- "_s +
-                    tr("Discord: <a href=%1>%1</a>")
-                        .arg(current.extraData.discordUrl) +
+                    tr("Discord: <a href=\"%1\">%1</a>")
+                        .arg(current.extraData.discordUrl.toHtmlEscaped()) +
                     u"<br>"_s;
         }
     }
@@ -704,7 +708,7 @@ void ModPage::updateUi()
 
     if (current.extraData.body.isEmpty())
     {
-        text += current.description;
+        text += current.description.toHtmlEscaped();
     }
     else if (current.provider == ModPlatform::Provider::FLAME)
     {

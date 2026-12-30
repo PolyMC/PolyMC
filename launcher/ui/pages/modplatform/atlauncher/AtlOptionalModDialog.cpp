@@ -57,9 +57,14 @@
 using namespace Qt::StringLiterals;
 
 AtlOptionalModListModel::AtlOptionalModListModel(
-    QWidget* parent, const ATLauncher::PackVersion& version,
+    QWidget* parent, QString pack, QString safename,
+    const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
-    : QAbstractListModel(parent), m_version(version), m_mods(std::move(mods))
+    : QAbstractListModel(parent),
+      m_pack_name(std::move(pack)),
+      m_pack_safe_name(std::move(safename)),
+      m_version(version),
+      m_mods(std::move(mods))
 {
     // fill mod index
     for (int i = 0; i < m_mods.size(); i++)
@@ -274,7 +279,17 @@ void AtlOptionalModListModel::shareCodeSuccess()
     }
     const auto share_code = std::move(share_code_res).value();
 
-    // FIXME: verify pack and version, error if not matching.
+    const bool pack_matches =
+        share_code.pack.compare(m_pack_name, Qt::CaseInsensitive) == 0 ||
+        share_code.pack.compare(m_pack_safe_name, Qt::CaseInsensitive) == 0;
+    if (!pack_matches || share_code.version != m_version.version)
+    {
+        Q_EMIT shareCodeFailed(
+            tr("This share code is for %1 (%2), not %3 (%4).")
+                .arg(share_code.pack, share_code.version, m_pack_name,
+                     m_version.version));
+        return;
+    }
 
     // Clear the current selection
     for (const auto& mod : std::as_const(m_mods))
@@ -472,13 +487,15 @@ void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
 }
 
 AtlOptionalModDialog::AtlOptionalModDialog(
-    QWidget* parent, const ATLauncher::PackVersion& version,
+    QWidget* parent, const QString& pack, const QString& safename,
+    const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
     : QDialog(parent), ui(new Ui::AtlOptionalModDialog)
 {
     ui->setupUi(this);
 
-    listModel = new AtlOptionalModListModel(this, version, std::move(mods));
+    listModel = new AtlOptionalModListModel(this, pack, safename, version,
+                                            std::move(mods));
     ui->treeView->setModel(listModel);
 
     ui->treeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

@@ -62,7 +62,7 @@ public:
         DescriptionColumn,
     };
 
-    AtlOptionalModListModel(QWidget* parent,
+    AtlOptionalModListModel(QWidget* parent, QString pack, QString safename,
                             const ATLauncher::PackVersion& version,
                             QVector<ATLauncher::VersionMod> mods);
     ~AtlOptionalModListModel() override;
@@ -100,6 +100,8 @@ private:
 private:
     NetJob::Ptr m_jobPtr;
 
+    QString m_pack_name;
+    QString m_pack_safe_name;
     ATLauncher::PackVersion m_version;
     QVector<ATLauncher::VersionMod> m_mods;
 
@@ -113,7 +115,8 @@ class AtlOptionalModDialog : public QDialog
     Q_OBJECT
 
 public:
-    AtlOptionalModDialog(QWidget* parent,
+    AtlOptionalModDialog(QWidget* parent, const QString& pack,
+                         const QString& safename,
                          const ATLauncher::PackVersion& version,
                          QVector<ATLauncher::VersionMod> mods);
     ~AtlOptionalModDialog() override;

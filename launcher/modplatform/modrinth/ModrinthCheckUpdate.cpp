@@ -373,9 +373,19 @@ Result<> ModrinthCheckUpdate::parseLatestVersions(
         // case) Such is the pain of having arbitrary files for a
         // given version .-.
 
-        PTRY_VAR(const auto project_ver,
-                 Modrinth::loadIndexedPackVersion(project_obj, format,
-                                                  loader_filter));
+        auto project_ver_res = Modrinth::loadIndexedPackVersion(
+            project_obj, format, loader_filter);
+        if (!project_ver_res)
+        {
+            qCWarning(lcModPlatform)
+                << "Failed to parse Modrinth version for" << mod->name() << ":"
+                << project_ver_res.error();
+            Q_EMIT checkFailed(mod,
+                               tr("Failed to parse Modrinth response: %1")
+                                   .arg(project_ver_res.error()));
+            continue;
+        }
+        const auto project_ver = std::move(project_ver_res).value();
         if (project_ver.downloadUrl.isEmpty())
         {
             qCCritical(lcModPlatform) << "Modrinth mod without download url!";
