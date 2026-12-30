@@ -48,6 +48,7 @@
 #include <QFileSystemWatcher>
 #include <QMenu>
 #include <QTcpSocket>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QElapsedTimer>
@@ -255,6 +256,37 @@ QString stripMinecraftFormatting(const QString& text)
     }
     return result;
 }
+QString extractMotdText(const QJsonValue& value, int depth = 0)
+{
+    if (depth > 16)
+    {
+        return {};
+    }
+    if (value.isString())
+    {
+        return value.toString();
+    }
+    if (value.isArray())
+    {
+        QString out;
+        for (const QJsonValue& item : value.toArray())
+        {
+            out += extractMotdText(item, depth + 1);
+        }
+        return out;
+    }
+    if (value.isObject())
+    {
+        const QJsonObject obj = value.toObject();
+        QString out = obj.value("text"_L1).toString();
+        if (obj.contains("extra"_L1))
+        {
+            out += extractMotdText(obj.value("extra"_L1), depth + 1);
+        }
+        return out;
+    }
+    return {};
+}
 }  // namespace
 
 class ServerPinger : public QObject
@@ -290,6 +322,26 @@ public:
             new QDnsLookup(QDnsLookup::SRV, u"_minecraft._tcp."_s + host, this);
         connect(m_dns, &QDnsLookup::finished, this,
                 &ServerPinger::onSrvLookupDone);
+    }
+
+    ~ServerPinger() override
+    {
+        m_finished = true;
+        m_timeout.stop();
+        m_attemptTimeout.stop();
+        if (m_lookupId >= 0)
+        {
+            QHostInfo::abortHostLookup(m_lookupId);
+            m_lookupId = -1;
+        }
+        if (m_dns)
+        {
+            m_dns->abort();
+        }
+        if (m_socket)
+        {
+            m_socket->abort();
+        }
     }
 
     void ping()
@@ -613,15 +665,7 @@ private:
 
                     const QJsonValue description =
                         root.value("description"_L1);
-                    if (description.isObject())
-                    {
-                        m_motd =
-                            description.toObject().value("text"_L1).toString();
-                    }
-                    else if (description.isString())
-                    {
-                        m_motd = description.toString();
-                    }
+                    m_motd = extractMotdText(description);
 
                     const QJsonObject players =
                         root.value("players"_L1).toObject();
@@ -1090,6 +1134,7 @@ public:
         }
         m_servers.swap(servers);
         m_loaded = true;
+        updateServersDatStamp();
         endResetModel();
     }
 
@@ -1148,6 +1193,16 @@ public:
 public Q_SLOTS:
     void dirChanged(const QString& path)
     {
+        const QFileInfo info(serversPath());
+        const bool exists = info.exists();
+        const qint64 mtime =
+            exists ? info.lastModified().toMSecsSinceEpoch() : -1;
+        const qint64 size = exists ? info.size() : -1;
+        if (exists == m_servers_dat_exists && mtime == m_servers_dat_mtime &&
+            size == m_servers_dat_size)
+        {
+            return;
+        }
         qCDebug(lcLauncher) << "Changed:" << path;
         load();
     }
@@ -1155,6 +1210,7 @@ public Q_SLOTS:
 private Q_SLOTS:
     void save_internal()
     {
+        constexpr int k_max_save_retries = 3;
         cancelSave();
         const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
@@ -1171,10 +1227,24 @@ private Q_SLOTS:
 
         if (const auto res = serializeServerDat(path, out); !res)
         {
-            qCWarning(lcLauncher) << "Failed to save server list:" << path
-                                  << ":" << res.error() << "Will try again.";
-            scheduleSave();
+            ++m_save_retries;
+            if (m_save_retries < k_max_save_retries)
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to save server list:" << path << ":"
+                    << res.error() << "Will try again.";
+                scheduleSave();
+            }
+            else
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to save server list after" << m_save_retries
+                    << "attempts:" << path << ":" << res.error();
+            }
+            return;
         }
+        m_save_retries = 0;
+        updateServersDatStamp();
     }
 
 private:
@@ -1283,6 +1353,16 @@ private:
         return info.filePath();
     }
 
+    void updateServersDatStamp()
+    {
+        const QFileInfo info(serversPath());
+        m_servers_dat_exists = info.exists();
+        m_servers_dat_mtime = m_servers_dat_exists
+                                  ? info.lastModified().toMSecsSinceEpoch()
+                                  : -1;
+        m_servers_dat_size = m_servers_dat_exists ? info.size() : -1;
+    }
+
 private:
     struct PendingPing
     {
@@ -1294,6 +1374,10 @@ private:
     bool m_locked = false;
     bool m_observed = false;
     bool m_dirty = false;
+    bool m_servers_dat_exists = false;
+    qint64 m_servers_dat_mtime = -1;
+    qint64 m_servers_dat_size = -1;
+    int m_save_retries = 0;
     QString m_path;
     QList<Server> m_servers;
     QFileSystemWatcher* m_watcher = nullptr;
@@ -1453,6 +1537,7 @@ void ServersPage::addressEdited(const QString& address)
 {
     const int row = currentServerRow();
     m_model->setAddress(row, address);
+    ui->actionJoin->setEnabled(!m_locked && !address.trimmed().isEmpty());
     if (!address.trimmed().isEmpty())
     {
         m_pingDebounceTarget = m_model->index(row, 0);
@@ -1468,16 +1553,19 @@ void ServersPage::resourceIndexChanged(int index)
 
 void ServersPage::updateState()
 {
-    const auto* server = m_model->at(currentServerRow());
+    const int row = currentServerRow();
+    const auto* server = m_model->at(row);
 
     const bool server_edit_enabled = server && !m_locked;
     ui->addressLine->setEnabled(server_edit_enabled);
     ui->nameLine->setEnabled(server_edit_enabled);
     ui->resourceComboBox->setEnabled(server_edit_enabled);
-    ui->actionMove_Down->setEnabled(server_edit_enabled);
-    ui->actionMove_Up->setEnabled(server_edit_enabled);
+    ui->actionMove_Up->setEnabled(server_edit_enabled && row > 0);
+    ui->actionMove_Down->setEnabled(server_edit_enabled &&
+                                    row + 1 < m_model->rowCount());
     ui->actionRemove->setEnabled(server_edit_enabled);
-    ui->actionJoin->setEnabled(server_edit_enabled);
+    ui->actionJoin->setEnabled(server_edit_enabled &&
+                               !server->m_address.trimmed().isEmpty());
 
     const QSignalBlocker blocker(ui->resourceComboBox);
     if (server)
@@ -1543,10 +1631,13 @@ void ServersPage::on_actionJoin_triggered()
     {
         return;
     }
-    const auto& address = server->m_address;
+    const auto target = MinecraftServerTarget::parse(server->m_address);
+    if (target.address.isEmpty())
+    {
+        return;
+    }
     APPLICATION->launch(m_inst, true, false, nullptr,
-                        std::make_shared<MinecraftServerTarget>(
-                            MinecraftServerTarget::parse(address)));
+                        std::make_shared<MinecraftServerTarget>(target));
 }
 
 void ServersPage::on_actionRefresh_triggered()

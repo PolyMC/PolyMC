@@ -144,7 +144,7 @@ QString GuiUtil::uploadPaste(const QString& text, QWidget* parent)
         parent, QObject::tr("Upload finished"),
         QObject::tr("The <a href=\"%1\">link to the uploaded log</a> has "
                     "been placed in your clipboard.")
-            .arg(link),
+            .arg(link.toHtmlEscaped()),
         QMessageBox::Information)
         ->exec();
     return link;

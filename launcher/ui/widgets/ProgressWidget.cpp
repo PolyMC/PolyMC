@@ -98,7 +98,7 @@ void ProgressWidget::start(Task* task)
     }
 
     watch(task);
-    if (!m_task->isRunning())
+    if (!m_task->isRunning() && !m_task->isFinished())
     {
         QMetaObject::invokeMethod(m_task, &Task::start, Qt::QueuedConnection);
     }

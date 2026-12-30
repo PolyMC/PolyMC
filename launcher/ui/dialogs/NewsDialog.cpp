@@ -7,17 +7,16 @@
 using namespace Qt::StringLiterals;
 
 NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
-    : QDialog(parent), ui(new Ui::NewsDialog())
+    : QDialog(parent), ui(new Ui::NewsDialog()), m_entries(entries)
 {
     ui->setupUi(this);
 
-    for (const auto& entry : entries)
+    for (const auto& entry : m_entries)
     {
         ui->articleListWidget->addItem(entry.title);
-        m_entries.insert(entry.title, entry);
     }
 
-    connect(ui->articleListWidget, &QListWidget::currentTextChanged, this,
+    connect(ui->articleListWidget, &QListWidget::currentRowChanged, this,
             &NewsDialog::selectedArticleChanged);
     connect(ui->toggleListButton, &QPushButton::clicked, this,
             &NewsDialog::toggleArticleList);
@@ -25,26 +24,12 @@ NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
     m_article_list_hidden = ui->articleListWidget->isHidden();
 
     // The news may not have loaded (yet), for example when offline
-    auto* first_item = ui->articleListWidget->item(0);
-    if (!first_item)
+    if (m_entries.isEmpty())
     {
         ui->articleTitleLabel->clear();
         return;
     }
-    first_item->setSelected(true);
-
-    const auto article_entry_it = m_entries.constFind(first_item->text());
-    if (article_entry_it == m_entries.constEnd())
-    {
-        ui->articleTitleLabel->clear();
-        return;
-    }
-    const auto& article_entry = article_entry_it.value();
-    ui->articleTitleLabel->setText(
-        u"<a href=\"%1\">%2</a>"_s
-            .arg(article_entry.link.toHtmlEscaped(),
-                 first_item->text().toHtmlEscaped()));
-    ui->currentArticleContentBrowser->setText(article_entry.content);
+    ui->articleListWidget->setCurrentRow(0);
 }
 
 NewsDialog::~NewsDialog()
@@ -52,19 +37,18 @@ NewsDialog::~NewsDialog()
     delete ui;
 }
 
-void NewsDialog::selectedArticleChanged(const QString& title)
+void NewsDialog::selectedArticleChanged(int row)
 {
-    const auto article_entry_it = m_entries.constFind(title);
-    if (article_entry_it == m_entries.constEnd())
+    if (row < 0 || row >= m_entries.size())
     {
         return;
     }
-    const auto& article_entry = article_entry_it.value();
+    const auto& article_entry = m_entries.at(row);
 
     ui->articleTitleLabel->setText(
         u"<a href=\"%1\">%2</a>"_s
             .arg(article_entry.link.toHtmlEscaped(),
-                 title.toHtmlEscaped()));
+                 article_entry.title.toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry.content);
 }
 

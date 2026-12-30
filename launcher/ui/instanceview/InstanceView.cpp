@@ -224,7 +224,7 @@ void InstanceView::updateScrollbar()
         const int rows_per_page = qMax(viewport()->height() / item_scroll, 1);
         verticalScrollBar()->setPageStep(rows_per_page * item_scroll);
 
-        verticalScrollBar()->setRange(0, total_height - height());
+        verticalScrollBar()->setRange(0, total_height - viewport()->height());
     }
 
     verticalScrollBar()->setValue(
@@ -384,7 +384,7 @@ int InstanceView::calculateItemsPerRow() const
 
 int InstanceView::contentWidth() const
 {
-    return width() - m_leftMargin - m_rightMargin;
+    return viewport()->width() - m_leftMargin - m_rightMargin;
 }
 
 int InstanceView::itemWidth() const

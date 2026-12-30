@@ -278,11 +278,25 @@ public:
         {
             return false;
         }
-        // Workaround for QFileSystemModel not re-sorting after renames
-        fs_model->setNameFilterDisables(true);
-        fs_model->setNameFilterDisables(false);
-        return fs_model->setData(mapToSource(index),
-                                 QString(value.toString() + u".png"_s), role);
+        QString new_name = value.toString().trimmed();
+        if (new_name.isEmpty())
+        {
+            return false;
+        }
+        if (!new_name.endsWith(".png"_L1, Qt::CaseInsensitive))
+        {
+            new_name += u".png"_s;
+        }
+        if (!FS::isSafeFileName(new_name))
+        {
+            return false;
+        }
+        const QModelIndex source_index = mapToSource(index);
+        if (!fs_model->setData(source_index, new_name, role))
+        {
+            return false;
+        }
+        return true;
     }
 
 private Q_SLOTS:
@@ -572,7 +586,7 @@ void ScreenshotsPage::onCurrentSelectionChanged()
     ui->actionCopy_Image->setEnabled(all_readable);
     ui->actionCopy_File_s->setEnabled(all_readable);
     ui->actionDelete->setEnabled(all_writable);
-    ui->actionRename->setEnabled(all_writable);
+    ui->actionRename->setEnabled(all_writable && selected.size() == 1);
 }
 
 void ScreenshotsPage::on_actionView_Folder_triggered()
@@ -582,14 +596,22 @@ void ScreenshotsPage::on_actionView_Folder_triggered()
 
 bool ScreenshotsPage::runUploadTask(Task* task)
 {
+    const QPointer<ScreenshotsPage> self(this);
     m_uploadActive = true;
     ProgressDialog dialog(this);
     const bool accepted = dialog.execWithTask(task) == QDialog::Accepted;
-    m_uploadActive = false;
-    if (!accepted)
+    if (!self)
     {
+        return false;
+    }
+    m_uploadActive = false;
+    if (!accepted && task && task->getState() != Task::State::AbortedByUser)
+    {
+        const QString reason = task->failReason().isEmpty()
+                                   ? tr("Unknown error")
+                                   : task->failReason();
         CustomMessageBox::selectable(this, tr("Failed to upload screenshots!"),
-                                     tr("Unknown error"), QMessageBox::Warning)
+                                     reason, QMessageBox::Warning)
             ->exec();
     }
     return accepted;
@@ -604,7 +626,8 @@ void ScreenshotsPage::showUploadLink(const QString& link, bool album)
                  "placed in your clipboard.")
             : tr("The <a href=\"%1\">link to the uploaded screenshot</a> has "
                  "been placed in your clipboard.");
-    CustomMessageBox::selectable(this, tr("Upload finished"), message.arg(link),
+    CustomMessageBox::selectable(this, tr("Upload finished"),
+                                 message.arg(link.toHtmlEscaped()),
                                  QMessageBox::Information)
         ->exec();
 }
@@ -704,6 +727,12 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
 
 void ScreenshotsPage::on_actionDelete_triggered()
 {
+    const auto initial_selected = ui->listView->selectionModel()->selectedRows();
+    if (initial_selected.isEmpty())
+    {
+        return;
+    }
+
     QPointer<ScreenshotsPage> self(this);
     auto* message_box = CustomMessageBox::selectable(
         this, tr("Are you sure?"),
@@ -716,9 +745,18 @@ void ScreenshotsPage::on_actionDelete_triggered()
     }
 
     const auto selected = ui->listView->selectionModel()->selectedRows();
+    QList<QPersistentModelIndex> source_items;
+    source_items.reserve(selected.size());
     for (const auto& item : selected)
     {
         const auto source_item = m_filterModel->mapToSource(item);
+        if (source_item.isValid())
+        {
+            source_items.append(QPersistentModelIndex(source_item));
+        }
+    }
+    for (const auto& source_item : source_items)
+    {
         if (source_item.isValid())
         {
             m_model->remove(source_item);

@@ -477,6 +477,11 @@ void MemorySettingsWidget::setPermGenVisible(bool visible)
     m_permgen_note->setVisible(m_show_permgen_note && visible);
 }
 
+bool MemorySettingsWidget::isPermGenVisible() const
+{
+    return !m_permgen_spin->isHidden();
+}
+
 int MemorySettingsWidget::minMemory() const
 {
     return m_min_spin->value();

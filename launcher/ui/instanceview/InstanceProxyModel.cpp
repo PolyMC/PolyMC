@@ -49,6 +49,8 @@ void InstanceProxyModel::onSettingChanged(const QString& id,
     if (id == "InstSortMode"_L1)
     {
         m_sortByLastLaunch = (value.toString() == "LastLaunch"_L1);
+        invalidate();
+        sort(0);
     }
 }
 

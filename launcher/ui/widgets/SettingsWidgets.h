@@ -121,6 +121,7 @@ public:
 
     void setShowPermGenNote(bool show);
     void setPermGenVisible(bool visible);
+    [[nodiscard]] bool isPermGenVisible() const;
 
     int minMemory() const;
     int maxMemory() const;

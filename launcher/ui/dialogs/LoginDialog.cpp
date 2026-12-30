@@ -53,6 +53,8 @@ LoginDialog::LoginDialog(QWidget* parent, const QString& message,
         m_base_url_edit->setAccessibleName(tr("AuthlibInjector base URL"));
         m_base_url_edit->setPlaceholderText(
             tr("AuthlibInjector base URL (e.g. ely.by)"));
+        connect(m_base_url_edit, &QLineEdit::textEdited, this,
+                &LoginDialog::onInputsChanged);
         layout->addWidget(m_base_url_edit);
     }
 
@@ -178,7 +180,10 @@ void LoginDialog::setUserInputsEnabled(bool enable)
     {
         m_ignore_rules_check->setEnabled(enable);
     }
-    m_button_box->setEnabled(enable);
+    if (auto* ok_button = m_button_box->button(QDialogButtonBox::Ok))
+    {
+        ok_button->setEnabled(enable);
+    }
 }
 
 void LoginDialog::onIgnoreUsernameGuidelinesToggled(bool checked)
@@ -206,6 +211,10 @@ void LoginDialog::updateAcceptButton()
     else
     {
         valid = valid && !m_pass_edit->text().isEmpty();
+        if (m_base_url_edit)
+        {
+            valid = valid && !m_base_url_edit->text().trimmed().isEmpty();
+        }
     }
     m_button_box->button(QDialogButtonBox::Ok)->setEnabled(valid);
 }

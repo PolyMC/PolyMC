@@ -210,6 +210,8 @@ void InstanceSettingsPage::applySettings()
     // Memory
     const bool memory = ui->memoryGroupBox->isChecked();
     m_settings->set(u"OverrideMemory"_s, memory);
+    m_settings->set(u"PermGenVisible"_s,
+                    memory && ui->memoryWidget->isPermGenVisible());
     if (memory)
     {
         ui->memoryWidget->apply(m_settings.get());
@@ -505,9 +507,8 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
         ui->javaPathTextBox->setText(java->path);
 
         const bool visible = java->id.requiresPermGen() &&
-                             m_settings->get(u"OverrideMemory"_s).toBool();
+                             ui->memoryGroupBox->isChecked();
         ui->memoryWidget->setPermGenVisible(visible);
-        m_settings->set(u"PermGenVisible"_s, visible);
 
         m_secWarnJavaPath = FS::resolveExecutable(java->path);
         m_secWarnJavaVersion = java->id;
@@ -538,8 +539,6 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
 
     // custom Java could be anything... enable perm gen option
     ui->memoryWidget->setPermGenVisible(true);
-
-    m_settings->set(u"PermGenVisible"_s, true);
 
     updateSecWarnVisibility(FS::resolveExecutable(cooked_path));
 }

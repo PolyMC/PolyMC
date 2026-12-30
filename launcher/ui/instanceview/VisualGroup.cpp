@@ -188,7 +188,7 @@ VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
     const int y_start = verticalPosition();
     const int body_start = y_start + headerHeight();
     const int body_end =
-        body_start + contentHeight() + effectiveHeaderGap();
+        body_start + contentHeight() + (collapsed ? 0 : effectiveHeaderGap());
     const int y = pos.y();
     if (y < y_start)
     {

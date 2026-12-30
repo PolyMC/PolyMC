@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QDialog>
-#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -24,11 +23,11 @@ public Q_SLOTS:
     void toggleArticleList();
 
 private Q_SLOTS:
-    void selectedArticleChanged(const QString& title);
+    void selectedArticleChanged(int row);
 
 private:
     Ui::NewsDialog* ui;
 
-    QHash<QString, NewsEntry> m_entries;
+    QList<NewsEntry> m_entries;
     bool m_article_list_hidden = false;
 };

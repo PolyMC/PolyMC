@@ -227,8 +227,7 @@ void PageContainer::refreshContainer()
         }
         else
         {
-            // FIXME: unhandled corner case: what to do when there's no page to
-            // select?
+            showPage(-1);
         }
     }
 }
@@ -335,7 +334,7 @@ void PageContainer::refreshIcons()
     }
     else
     {
-        m_iconHeader->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
+        m_iconHeader->setIcon(QIcon());
     }
 }
 
@@ -364,7 +363,7 @@ void PageContainer::showPage(int row)
     {
         m_pageStack->setCurrentIndex(0);
         m_header->setText(QString());
-        m_iconHeader->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
+        m_iconHeader->setIcon(QIcon());
     }
 }
 

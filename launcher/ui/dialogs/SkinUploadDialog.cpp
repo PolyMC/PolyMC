@@ -129,15 +129,29 @@ void SkinUploadDialog::on_buttonBox_accepted()
         }
 
         const auto selected_cape = ui->capeCombo->currentData().toString();
-        if (selected_cape != m_acct->accountData()->minecraftProfile.currentCape)
+        const bool cape_changed =
+            selected_cape != m_acct->accountData()->minecraftProfile.currentCape;
+        if (cape_changed)
         {
             skin_upload.addTask(ProfileServiceAction::changeCape(
                 m_acct->accessToken(), selected_cape));
         }
+        if (input.isEmpty() && !cape_changed)
+        {
+            accept();
+            return;
+        }
         if (progress.execWithTask(&skin_upload) != QDialog::Accepted)
         {
-            message = tr("Failed to upload skin!");
+            const QString reason = skin_upload.failReason();
+            message = reason.isEmpty()
+                          ? tr("Failed to upload skin!")
+                          : tr("Failed to upload skin: %1").arg(reason);
             break;
+        }
+        if (cape_changed)
+        {
+            m_acct->accountData()->minecraftProfile.currentCape = selected_cape;
         }
         message = tr("Success");
         icon = QMessageBox::Information;
@@ -187,7 +201,8 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
         if (!cape.data.isEmpty())
         {
             QPixmap cape_image;
-            if (cape_image.loadFromData(cape.data, "PNG"))
+            if (cape_image.loadFromData(cape.data, "PNG") &&
+                cape_image.width() >= 11 && cape_image.height() >= 17)
             {
                 ui->capeCombo->addItem(cape_image.copy(1, 1, 10, 16), cape.alias,
                                        cape.id);

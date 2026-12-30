@@ -60,6 +60,7 @@ ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr account,
       ui(new Ui::ProfileSetupDialog)
 {
     ui->setupUi(this);
+    ui->errorLabel->setTextFormat(Qt::PlainText);
     ui->errorLabel->setVisible(false);
 
     goodIcon = APPLICATION->getThemedIcon(u"status-good"_s);

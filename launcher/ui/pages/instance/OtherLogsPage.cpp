@@ -166,8 +166,13 @@ void OtherLogsPage::populateSelectLogBox()
     {
         blocker.unblock();
     }
+    const QPointer<OtherLogsPage> self(this);
     ui->selectLogBox->clear();
     ui->selectLogBox->addItems(m_watcher->files());
+    if (!self)
+    {
+        return;
+    }
     if (m_currentFile.isEmpty())
     {
         setControlsEnabled(false);

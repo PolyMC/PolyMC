@@ -110,7 +110,7 @@ AccountListPage::AccountListPage(QWidget* parent)
 
     // Xbox authentication won't work without a client identifier, so disable
     // the button if it is missing
-    if (~APPLICATION->capabilities() & Application::SupportsMSA)
+    if (!(APPLICATION->capabilities() & Application::SupportsMSA))
     {
         ui->actionAddMicrosoft->setVisible(false);
         ui->actionAddMicrosoft->setToolTip(
@@ -276,7 +276,10 @@ void AccountListPage::on_actionRefresh_triggered()
         const MinecraftAccountPtr account =
             selected.data(AccountList::PointerRole)
                 .value<MinecraftAccountPtr>();
-        m_accounts->requestRefresh(account->internalId());
+        if (account)
+        {
+            m_accounts->requestRefresh(account->internalId());
+        }
     }
 }
 
@@ -290,7 +293,10 @@ void AccountListPage::on_actionSetDefault_triggered()
         const MinecraftAccountPtr account =
             selected.data(AccountList::PointerRole)
                 .value<MinecraftAccountPtr>();
-        m_accounts->setDefaultAccount(account);
+        if (account)
+        {
+            m_accounts->setDefaultAccount(account);
+        }
     }
 }
 
@@ -313,8 +319,11 @@ void AccountListPage::updateButtonStates()
         const MinecraftAccountPtr account =
             selected.data(AccountList::PointerRole)
                 .value<MinecraftAccountPtr>();
-        account_is_ready = !account->isActive();
-        account_is_online = !account->isOffline();
+        if (account)
+        {
+            account_is_ready = !account->isActive();
+            account_is_online = !account->isOffline();
+        }
     }
     ui->actionRemove->setEnabled(account_is_ready);
     ui->actionSetDefault->setEnabled(account_is_ready);
@@ -344,8 +353,11 @@ void AccountListPage::on_actionUploadSkin_triggered()
         const MinecraftAccountPtr account =
             selected.data(AccountList::PointerRole)
                 .value<MinecraftAccountPtr>();
-        SkinUploadDialog dialog(account, this);
-        dialog.exec();
+        if (account)
+        {
+            SkinUploadDialog dialog(account, this);
+            dialog.exec();
+        }
     }
 }
 
@@ -361,6 +373,10 @@ void AccountListPage::on_actionDeleteSkin_triggered()
     const QModelIndex selected = selection.first();
     const MinecraftAccountPtr account =
         selected.data(AccountList::PointerRole).value<MinecraftAccountPtr>();
+    if (!account)
+    {
+        return;
+    }
     const QPointer<AccountListPage> self(this);
     ProgressDialog progress_dialog(this);
     const auto delete_skin_task =

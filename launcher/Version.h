@@ -60,6 +60,9 @@ public:
     }
 
     bool isPreAuthlib() const;
+    bool supportsFabricOrQuilt() const;
+    bool supportsNeoForge() const;
+    bool supportsLiteLoader() const;
 
 private:
     QString m_string;

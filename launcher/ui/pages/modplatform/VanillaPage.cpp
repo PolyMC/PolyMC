@@ -202,9 +202,7 @@ void VanillaPage::loaderFilterChanged()
     }
     else if (ui->fabricFilter->isChecked())
     {
-        // FIXME: dirty hack because the launcher is unaware of Fabric's
-        // dependencies
-        if (Version(minecraft_version) >= Version(u"1.14"_s))
+        if (Version(minecraft_version).supportsFabricOrQuilt())
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);
@@ -218,9 +216,7 @@ void VanillaPage::loaderFilterChanged()
     }
     else if (ui->quiltFilter->isChecked())
     {
-        // FIXME: dirty hack because the launcher is unaware of Quilt's
-        // dependencies (same as Fabric)
-        if (Version(minecraft_version) >= Version(u"1.14"_s))
+        if (Version(minecraft_version).supportsFabricOrQuilt())
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);

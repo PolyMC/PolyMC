@@ -282,6 +282,10 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance,
         connect(m_model, &ResourceFolderModel::updateFinished, this,
                 &ExternalResourcesPage::onResourcesUpdateFinished);
     }
+    else
+    {
+        ui->actionDisableUpdates->setVisible(false);
+    }
 
     applyActionLabels();
     runningStateChanged(m_instance->isRunning());
@@ -420,7 +424,7 @@ void ExternalResourcesPage::itemActivated(const QModelIndex&)
 void ExternalResourcesPage::filterTextChanged(const QString& contents)
 {
     m_view_filter = contents;
-    m_filter_model->setFilterRegularExpression(m_view_filter);
+    m_filter_model->setFilterFixedString(m_view_filter);
 }
 
 void ExternalResourcesPage::runningStateChanged(bool running)
@@ -568,7 +572,7 @@ void ExternalResourcesPage::downloadResources()
 void ExternalResourcesPage::updateDisableUpdatesAction()
 {
     ui->actionDisableUpdates->setEnabled(
-        ui->treeView->selectionModel()->hasSelection());
+        m_controls_enabled && ui->treeView->selectionModel()->hasSelection());
     onDisableUpdatesChange();
 }
 
@@ -656,9 +660,19 @@ void ExternalResourcesPage::updateResources()
         return;
     }
 
+    const QPointer<ExternalResourcesPage> self(this);
+    auto* model = m_model;
     ModUpdateDialog update_dialog(this, m_spec.m_resource_type, m_instance,
                                   m_model, resource_list);
     update_dialog.checkCandidates();
+    if (!self)
+    {
+        if (was_watching)
+        {
+            model->startWatching();
+        }
+        return;
+    }
 
     switch (update_dialog.status())
     {
@@ -698,7 +712,7 @@ void ExternalResourcesPage::updateResources()
         }
 
         case ModUpdateDialog::CheckStatus::UpdatesAvailable:
-            if (update_dialog.exec())
+            if (update_dialog.exec() && self)
             {
                 runTasks(update_dialog.getTasks());
             }
@@ -711,12 +725,16 @@ void ExternalResourcesPage::updateResources()
 
     if (was_watching)
     {
-        m_model->startWatching();
+        model->startWatching();
     }
 }
 
 void ExternalResourcesPage::disableUpdates()
 {
+    if (!m_controls_enabled)
+    {
+        return;
+    }
     const bool was_watching = m_model->stopWatching();
 
     const auto selection =

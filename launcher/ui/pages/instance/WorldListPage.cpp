@@ -102,6 +102,10 @@ public:
         if (index.column() == 0 && role == Qt::DecorationRole)
         {
             const auto* worlds = qobject_cast<WorldList*>(sourceModel());
+            if (!worlds)
+            {
+                return {};
+            }
             const auto icon_file =
                 worlds->data(source_index, WorldList::IconFileRole).toString();
             if (icon_file.isNull())
@@ -231,18 +235,25 @@ void WorldListPage::on_actionRemove_triggered()
         return;
     }
 
-    // The world list can be reloaded while the question below is shown.
+    // The world list can be reloaded while the questions below are shown.
     // Remember which world was picked, so we never delete another one that
     // ended up in its row.
+    const QPointer<WorldListPage> self(this);
     QPersistentModelIndex world_index(selected_index);
+
+    if (!worldSafetyNagQuestion(tr("Remove World")) || !self ||
+        !world_index.isValid())
+    {
+        return;
+    }
 
     const auto result = QMessageBox::question(
         this, tr("Are you sure?"),
-        tr("This will remove the selected world permenantly.\n"
+        tr("This will remove the selected world permanently.\n"
            "The world will be gone forever (A LONG TIME).\n"
            "\n"
            "Do you want to continue?"));
-    if (result != QMessageBox::Yes)
+    if (result != QMessageBox::Yes || !self)
     {
         return;
     }

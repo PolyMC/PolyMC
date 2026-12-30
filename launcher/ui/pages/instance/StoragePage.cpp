@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPen>
+#include <QPointer>
 #include <QRectF>
 #include <QSizePolicy>
 #include <QStorageInfo>
@@ -330,27 +331,42 @@ StoragePage::~StoragePage()
 
 void StoragePage::gotoResourcePacks()
 {
-    m_container->selectPage(u"resourcepacks"_s);
+    if (m_container)
+    {
+        m_container->selectPage(u"resourcepacks"_s);
+    }
 }
 
 void StoragePage::gotoMods()
 {
-    m_container->selectPage(u"mods"_s);
+    if (m_container)
+    {
+        m_container->selectPage(u"mods"_s);
+    }
 }
 
 void StoragePage::gotoWorlds()
 {
-    m_container->selectPage(u"worlds"_s);
+    if (m_container)
+    {
+        m_container->selectPage(u"worlds"_s);
+    }
 }
 
 void StoragePage::gotoScreenshots()
 {
-    m_container->selectPage(u"screenshots"_s);
+    if (m_container)
+    {
+        m_container->selectPage(u"screenshots"_s);
+    }
 }
 
 void StoragePage::gotoOtherLogs()
 {
-    m_container->selectPage(u"logs"_s);
+    if (m_container)
+    {
+        m_container->selectPage(u"logs"_s);
+    }
 }
 
 void StoragePage::openedImpl()
@@ -396,7 +412,13 @@ void StoragePage::clearLogs()
 
 void StoragePage::handleClearScreenshotsButton()
 {
-    if (m_confirmation_box->exec() != QMessageBox::Yes)
+    if (m_inst->isRunning())
+    {
+        return;
+    }
+    const QPointer<StoragePage> self(this);
+    if (m_confirmation_box->exec() != QMessageBox::Yes || !self ||
+        m_inst->isRunning())
     {
         return;
     }
@@ -407,7 +429,13 @@ void StoragePage::handleClearScreenshotsButton()
 
 void StoragePage::handleClearLogsButton()
 {
-    if (m_confirmation_box->exec() != QMessageBox::Yes)
+    if (m_inst->isRunning())
+    {
+        return;
+    }
+    const QPointer<StoragePage> self(this);
+    if (m_confirmation_box->exec() != QMessageBox::Yes || !self ||
+        m_inst->isRunning())
     {
         return;
     }
@@ -418,7 +446,13 @@ void StoragePage::handleClearLogsButton()
 
 void StoragePage::handleClearAllButton()
 {
-    if (m_confirmation_box->exec() != QMessageBox::Yes)
+    if (m_inst->isRunning())
+    {
+        return;
+    }
+    const QPointer<StoragePage> self(this);
+    if (m_confirmation_box->exec() != QMessageBox::Yes || !self ||
+        m_inst->isRunning())
     {
         return;
     }

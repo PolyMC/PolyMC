@@ -559,6 +559,10 @@ void ListViewDelegate::setEditorData(QWidget* editor,
 {
     const QString text = index.data(Qt::EditRole).toString();
     QTextEdit* text_edit = qobject_cast<NoReturnTextEdit*>(editor);
+    if (!text_edit)
+    {
+        return;
+    }
     text_edit->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     text_edit->append(text);
     text_edit->selectAll();
@@ -569,6 +573,10 @@ void ListViewDelegate::setModelData(QWidget* editor, QAbstractItemModel* model,
                                     const QModelIndex& index) const
 {
     const QTextEdit* text_edit = qobject_cast<NoReturnTextEdit*>(editor);
+    if (!text_edit)
+    {
+        return;
+    }
     QString text = text_edit->toPlainText();
     text.replace(QChar(u'\n'), QChar(u' '));
     text = text.trimmed();
@@ -593,6 +601,10 @@ QWidget* ListViewDelegate::createEditor(QWidget* parent,
 void ListViewDelegate::editingDone()
 {
     NoReturnTextEdit* editor = qobject_cast<NoReturnTextEdit*>(sender());
+    if (!editor)
+    {
+        return;
+    }
     Q_EMIT commitData(editor);
     Q_EMIT closeEditor(editor);
 }

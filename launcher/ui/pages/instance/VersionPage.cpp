@@ -343,25 +343,18 @@ void VersionPage::updateRunningStatus(bool running)
 
 void VersionPage::updateVersionControls()
 {
-    // FIXME: this is a dirty hack
     const auto minecraft_version =
         Version(m_profile->getComponentVersion(u"net.minecraft"_s));
 
     ui->actionInstall_Forge->setEnabled(controlsEnabled);
-
-    const bool supports_neoforge = minecraft_version >= Version(u"1.20.1"_s);
-    ui->actionInstall_NeoForge->setEnabled(controlsEnabled &&
-                                           supports_neoforge);
-
-    const bool supports_fabric = minecraft_version >= Version(u"1.14"_s);
-    ui->actionInstall_Fabric->setEnabled(controlsEnabled && supports_fabric);
-
-    const bool supports_quilt = minecraft_version >= Version(u"1.14"_s);
-    ui->actionInstall_Quilt->setEnabled(controlsEnabled && supports_quilt);
-
-    const bool supports_liteloader = minecraft_version <= Version(u"1.12.2"_s);
-    ui->actionInstall_LiteLoader->setEnabled(controlsEnabled &&
-                                             supports_liteloader);
+    ui->actionInstall_NeoForge->setEnabled(
+        controlsEnabled && minecraft_version.supportsNeoForge());
+    ui->actionInstall_Fabric->setEnabled(
+        controlsEnabled && minecraft_version.supportsFabricOrQuilt());
+    ui->actionInstall_Quilt->setEnabled(
+        controlsEnabled && minecraft_version.supportsFabricOrQuilt());
+    ui->actionInstall_LiteLoader->setEnabled(
+        controlsEnabled && minecraft_version.supportsLiteLoader());
 
     updateButtons();
 }
@@ -465,13 +458,23 @@ void VersionPage::on_actionReplace_Minecraft_jar_triggered()
 
 void VersionPage::on_actionMove_up_triggered()
 {
-    m_profile->move(currentRow(), PackProfile::MoveUp);
+    const int row = currentRow();
+    if (row < 0)
+    {
+        return;
+    }
+    m_profile->move(row, PackProfile::MoveUp);
     updateButtons();
 }
 
 void VersionPage::on_actionMove_down_triggered()
 {
-    m_profile->move(currentRow(), PackProfile::MoveDown);
+    const int row = currentRow();
+    if (row < 0)
+    {
+        return;
+    }
+    m_profile->move(row, PackProfile::MoveDown);
     updateButtons();
 }
 
@@ -554,11 +557,19 @@ void VersionPage::on_actionDownload_All_triggered()
     }
 
     auto update_task = m_inst->createUpdateTask(Net::Mode::Online);
+    if (!update_task)
+    {
+        return;
+    }
+    const QPointer<VersionPage> self(this);
     ProgressDialog progress_dialog(this);
     connect(update_task.get(), &Task::failed, this,
             &VersionPage::onGameUpdateError);
-    // FIXME: unused return value
     progress_dialog.execWithTask(update_task.get());
+    if (!self)
+    {
+        return;
+    }
     updateButtons();
     if (m_container)
     {
@@ -728,15 +739,25 @@ void VersionPage::on_actionCustomize_triggered()
     auto* patch = m_profile->getComponent(row);
     if (!patch || !patch->getVersionFile())
     {
-        // TODO: wait for the update task to finish here...
+        CustomMessageBox::selectable(
+            this, tr("Cannot customize"),
+            tr("Component metadata is not loaded yet. Please wait for "
+               "metadata to finish loading and try again."),
+            QMessageBox::Warning)
+            ->exec();
         return;
     }
     if (!m_profile->customize(row))
     {
-        // TODO: some error box here
+        CustomMessageBox::selectable(
+            this, tr("Customize failed"),
+            tr("Failed to create a customized copy of %1.")
+                .arg(patch->getName()),
+            QMessageBox::Critical)
+            ->exec();
     }
     updateButtons();
-    preselect(currentIdx);
+    preselect(row);
 }
 
 void VersionPage::on_actionEdit_triggered()
@@ -763,12 +784,18 @@ void VersionPage::on_actionRevert_triggered()
     {
         return;
     }
+    auto* patch = m_profile->getComponent(row);
     if (!m_profile->revertToBase(row))
     {
-        // TODO: some error box here
+        const QString name = patch ? patch->getName() : tr("component");
+        CustomMessageBox::selectable(
+            this, tr("Revert failed"),
+            tr("Failed to revert %1 to the base version.").arg(name),
+            QMessageBox::Critical)
+            ->exec();
     }
     updateButtons();
-    preselect(currentIdx);
+    preselect(row);
     if (m_container)
     {
         m_container->refreshContainer();

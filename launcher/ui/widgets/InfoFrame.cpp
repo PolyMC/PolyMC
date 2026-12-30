@@ -37,6 +37,7 @@
 #include <QChar>
 #include <QLabel>
 #include <QList>
+#include <QUrl>
 
 #include "InfoFrame.h"
 #include "ui_InfoFrame.h"
@@ -211,8 +212,13 @@ void InfoFrame::updateWithResource(Resource* resource)
     const QString name =
         resource->name().isEmpty() ? resource->internal_id() : resource->name();
     const QString escaped_name = name.toHtmlEscaped();
+    const QUrl home_url(resource->homeurl());
+    const bool valid_home_url =
+        home_url.isValid() &&
+        (home_url.scheme().compare("http"_L1, Qt::CaseInsensitive) == 0 ||
+         home_url.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0);
     QString text;
-    if (resource->homeurl().isEmpty())
+    if (!valid_home_url)
     {
         text = escaped_name;
     }

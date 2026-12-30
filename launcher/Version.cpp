@@ -78,6 +78,23 @@ bool Version::operator!=(const Version& other) const noexcept
     return !operator==(other);
 }
 
+namespace
+{
+bool parseSnapshot(QStringView text, int& year, int& week)
+{
+    static const QRegularExpression snapshot_regex(
+        uR"(^(\d{2})w(\d{2})[a-z]?$)"_s);
+    const auto match = snapshot_regex.matchView(text.trimmed());
+    if (!match.hasMatch())
+    {
+        return false;
+    }
+    year = match.capturedView(1).toInt();
+    week = match.capturedView(2).toInt();
+    return true;
+}
+}  // namespace
+
 bool Version::isPreAuthlib() const
 {
     if (m_era < 0)
@@ -85,18 +102,69 @@ bool Version::isPreAuthlib() const
         return true;
     }
 
-    static const QRegularExpression snapshot_regex(
-        uR"(^(\d{2})w(\d{2})[a-z]?$)"_s);
-    const auto match = snapshot_regex.matchView(QStringView{m_string}.trimmed());
-    if (match.hasMatch())
+    int year = 0;
+    int week = 0;
+    if (parseSnapshot(m_string, year, week))
     {
-        const int year = match.capturedView(1).toInt();
-        const int week = match.capturedView(2).toInt();
         return year < 13 || (year == 13 && week < 41);
     }
 
     static const Version authlib_version(QStringLiteral("1.7.2"));
     return *this < authlib_version;
+}
+
+bool Version::supportsFabricOrQuilt() const
+{
+    if (m_string.trimmed().isEmpty() || m_era < 0)
+    {
+        return false;
+    }
+
+    int year = 0;
+    int week = 0;
+    if (parseSnapshot(m_string, year, week))
+    {
+        return year > 18 || (year == 18 && week >= 43);
+    }
+
+    static const Version min_version(QStringLiteral("1.14"));
+    return *this >= min_version;
+}
+
+bool Version::supportsNeoForge() const
+{
+    if (m_string.trimmed().isEmpty() || m_era < 0)
+    {
+        return false;
+    }
+
+    int year = 0;
+    int week = 0;
+    if (parseSnapshot(m_string, year, week))
+    {
+        return year > 23 || (year == 23 && week >= 31);
+    }
+
+    static const Version min_version(QStringLiteral("1.20.1"));
+    return *this >= min_version;
+}
+
+bool Version::supportsLiteLoader() const
+{
+    if (m_string.trimmed().isEmpty() || m_era < 0)
+    {
+        return false;
+    }
+
+    int year = 0;
+    int week = 0;
+    if (parseSnapshot(m_string, year, week))
+    {
+        return false;
+    }
+
+    static const Version max_version(QStringLiteral("1.12.2"));
+    return *this <= max_version;
 }
 
 void Version::parse()

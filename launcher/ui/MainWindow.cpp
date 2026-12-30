@@ -2401,8 +2401,6 @@ void MainWindow::on_actionSettings_triggered()
 
 void MainWindow::globalSettingsClosed()
 {
-    // FIXME: quick HACK to make this work. improve, optimize.
-    APPLICATION->instances()->loadList();
     proxymodel->invalidate();
     proxymodel->sort(0);
     updateMainToolBar();
@@ -2536,6 +2534,8 @@ void MainWindow::on_actionUpdateInstanceFromFile_triggered()
         return;
     }
 
+    const InstancePtr instance = m_selectedInstance;
+
     const QString filter =
         tr("Modpacks (*.zip *.mrpack);;Zip archive (*.zip);;Modrinth pack "
            "(*.mrpack)");
@@ -2555,19 +2555,19 @@ void MainWindow::on_actionUpdateInstanceFromFile_triggered()
             tr("Update '%1' from '%2'?\n\nMake sure you have backed up "
                "important worlds and configs before updating, as pack "
                "overrides may overwrite existing files.")
-                .arg(m_selectedInstance->name(), file_name),
+                .arg(instance->name(), file_name),
             QMessageBox::Warning, QMessageBox::Yes | QMessageBox::Cancel,
             QMessageBox::Cancel)
             ->exec();
-    if (response != QMessageBox::Yes)
+    if (response != QMessageBox::Yes || instance->isRunning())
     {
         return;
     }
 
     auto* import_task = new InstanceImportTask(url, this);
-    import_task->setName(m_selectedInstance->name());
-    import_task->setIcon(m_selectedInstance->iconKey());
-    import_task->setTargetInstanceId(m_selectedInstance->id());
+    import_task->setName(instance->name());
+    import_task->setIcon(instance->iconKey());
+    import_task->setTargetInstanceId(instance->id());
     const unique_qobject_ptr<Task> task(
         APPLICATION->instances()->wrapInstanceTask(import_task));
     runModalTask(task.get());
@@ -2597,7 +2597,12 @@ void MainWindow::on_actionViewSelectedMCFolder_triggered()
         const QString game_root = m_selectedInstance->gameRoot();
         if (!FS::ensureFilePathExists(game_root))
         {
-            // TODO: report error
+            CustomMessageBox::selectable(
+                this, tr("Error"),
+                tr("Failed to create the Minecraft folder at '%1'.")
+                    .arg(game_root),
+                QMessageBox::Warning)
+                ->exec();
             return;
         }
         DesktopServices::openPath(QDir(game_root).absolutePath());
@@ -2811,6 +2816,10 @@ void MainWindow::selectionBad()
     m_selectedInstance = nullptr;
 
     statusBar()->clearMessage();
+    if (m_statusLeft)
+    {
+        m_statusLeft->setText(tr("No instance selected"));
+    }
     ui->instanceToolBar->setEnabled(false);
     ui->setInstanceActionsEnabled(false);
     ui->actionKillInstance->setEnabled(false);
