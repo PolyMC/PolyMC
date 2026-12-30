@@ -205,22 +205,14 @@ namespace
 [[nodiscard]] Result<NBT::Compound> parseServersDat(
     const QString& filename) noexcept
 {
-    const auto input = FS::read(filename);
-    if (!input)
-    {
-        return Unexpected(input.error());
-    }
-    auto parsed = NBT::parse(input.value());
-    if (!parsed)
-    {
-        return Unexpected(std::move(parsed).error());
-    }
-    if (!parsed.value().m_name.isEmpty())
+    PTRY_VAR(const auto input, FS::read(filename));
+    PTRY_VAR(auto parsed, NBT::parse(input));
+    if (!parsed.m_name.isEmpty())
     {
         return Unexpected(
             u"Unexpected non-empty root compound name in servers.dat."_s);
     }
-    return std::move(parsed.value().m_compound);
+    return std::move(parsed.m_compound);
 }
 
 [[nodiscard]] Result<> serializeServerDat(

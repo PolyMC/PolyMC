@@ -431,12 +431,8 @@ Result<> exportInstanceFiles(const QString& root, const QString& output,
                              const QStringList& blocked,
                              std::shared_ptr<TransferProgress> progress)
 {
-    auto all_files_res = MMCZip::collectFileListRecursively(root);
-    if (!all_files_res)
-    {
-        return Unexpected(std::move(all_files_res).error());
-    }
-    const QFileInfoList& all_files = all_files_res.value();
+    PTRY_VAR(const QFileInfoList all_files,
+             MMCZip::collectFileListRecursively(root));
 
     const SeparatorPrefixTree<'/'> blocked_tree(blocked);
     const QDir root_dir(root);

@@ -170,31 +170,16 @@ Result<> parseCustomThemeJson(const QString& path, QPalette& palette,
                               double& amount, QColor& fadecolor, QString& name,
                               QString& widgets)
 {
-    auto doc = Json::requireDocument(path, u"Theme JSON file"_s);
-    if (!doc)
-    {
-        return Unexpected(std::move(doc).error());
-    }
-    const QJsonObject root = doc.value().object();
-    auto name_res = Json::requireString(root, "name", u"Theme name"_s);
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    auto widgets_res =
-        Json::requireString(root, "widgets", u"Qt widget theme"_s);
-    if (!widgets_res)
-    {
-        return Unexpected(std::move(widgets_res).error());
-    }
-    auto colors_res = Json::requireObject(root, "colors", u"colors object"_s);
-    if (!colors_res)
-    {
-        return Unexpected(std::move(colors_res).error());
-    }
-    name = std::move(name_res).value();
-    widgets = std::move(widgets_res).value();
-    const QJsonObject colors_root = std::move(colors_res).value();
+    PTRY_VAR(const auto doc, Json::requireDocument(path, u"Theme JSON file"_s));
+    const QJsonObject root = doc.object();
+    PTRY_VAR(auto parsed_name,
+             Json::requireString(root, "name", u"Theme name"_s));
+    PTRY_VAR(auto parsed_widgets,
+             Json::requireString(root, "widgets", u"Qt widget theme"_s));
+    PTRY_VAR(const QJsonObject colors_root,
+             Json::requireObject(root, "colors", u"colors object"_s));
+    name = std::move(parsed_name);
+    widgets = std::move(parsed_widgets);
 
     bool has_base = false;
     bool has_text = false;

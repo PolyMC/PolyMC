@@ -175,10 +175,7 @@ Result<> FileSink::finalize(QNetworkReply& reply)
         // ask validators for data consistency
         // we only do this for actual downloads, not 'your data is still the
         // same' cache hits
-        if (auto res = finalizeAllValidators(); !res)
-        {
-            return res;
-        }
+        PTRY(finalizeAllValidators());
 
         // nothing went wrong...
         m_output_file->close();

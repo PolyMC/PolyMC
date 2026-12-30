@@ -147,10 +147,7 @@ Result<> extract(const QString& archive, const QString& target,
         }
         if (name.isEmpty() || name == "."_L1)
         {
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
 
@@ -168,11 +165,7 @@ Result<> extract(const QString& archive, const QString& target,
 
         if (info.m_is_regular)
         {
-            auto write_res = reader.extractEntryToFile(path, progress.get());
-            if (!write_res)
-            {
-                return Unexpected(std::move(write_res).error());
-            }
+            PTRY(reader.extractEntryToFile(path, progress.get()));
             if (info.m_has_mode && info.m_mode != 0)
             {
                 QFile::setPermissions(path, toPermissions(info.m_mode));
@@ -188,10 +181,7 @@ Result<> extract(const QString& archive, const QString& target,
             {
                 return Unexpected(u"Could not create %1"_s.arg(path));
             }
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
         }
         else if (info.m_is_symlink || info.m_is_hardlink)
         {
@@ -237,17 +227,11 @@ Result<> extract(const QString& archive, const QString& target,
                         .arg(name));
             }
             links.append({path, link_target, info.m_is_hardlink});
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
         }
         else
         {
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
         }
     }
 

@@ -81,12 +81,8 @@ Result<QJsonDocument> requireDocument(const QByteArray& data,
 Result<QJsonDocument> requireDocument(const QString& filename,
                                       QAnyStringView what) noexcept
 {
-    const auto data = FS::read(filename);
-    if (!data)
-    {
-        return Unexpected(data.error());
-    }
-    return requireDocument(data.value(), what);
+    PTRY_VAR(const auto data, FS::read(filename));
+    return requireDocument(data, what);
 }
 Result<QJsonObject> requireObject(const QJsonDocument& doc,
                                   QAnyStringView what) noexcept

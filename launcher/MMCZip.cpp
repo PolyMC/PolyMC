@@ -102,10 +102,7 @@ Result<> mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,
 
         if (info.m_is_symlink || info.m_is_hardlink)
         {
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
 
@@ -113,28 +110,19 @@ Result<> mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,
         {
             qCDebug(lcFS) << "Skipping file " << info.m_name << " from "
                           << from.fileName() << " - filtered";
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
         if (contained.contains(info.m_name))
         {
             qCDebug(lcFS) << "Skipping already contained file " << info.m_name
                           << " from " << from.fileName();
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
         contained.insert(info.m_name);
 
-        if (auto add_res = writer.addEntryFromReader(reader, info); !add_res)
-        {
-            return add_res;
-        }
+        PTRY(writer.addEntryFromReader(reader, info));
     }
     return {};
 }
@@ -167,10 +155,7 @@ Result<> compressFilesIntoWriter(Archive::ZipWriter& writer, const QString& dir,
     {
         const QString relative_path =
             directory.relativeFilePath(entry.absoluteFilePath());
-        if (auto add_res = writer.addDiskFile(entry, relative_path); !add_res)
-        {
-            return add_res;
-        }
+        PTRY(writer.addDiskFile(entry, relative_path));
         if (progress)
         {
             progress->addProgress(1, entry.size() > 0 ? entry.size() : 0);
@@ -265,29 +250,19 @@ Result<QStringList> listEntries(const QString& archive)
     }
 
     Archive::Reader reader;
-    if (auto res = reader.open(archive, Archive::ReadMode::ZipOnly); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(reader.open(archive, Archive::ReadMode::ZipOnly));
 
     QStringList entries;
     Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry(info);
-        if (!next_res)
-        {
-            return Unexpected(std::move(next_res).error());
-        }
-        if (!next_res.value())
+        PTRY_VAR(const bool has_entry, reader.nextEntry(info));
+        if (!has_entry)
         {
             break;
         }
         entries.append(info.m_name);
-        if (auto skip_res = reader.skipEntry(); !skip_res)
-        {
-            return Unexpected(std::move(skip_res).error());
-        }
+        PTRY(reader.skipEntry());
     }
     return entries;
 }
@@ -694,12 +669,7 @@ Result<QStringList> extractDir(const QString& archive, const QString& subdir,
                                std::shared_ptr<TransferProgress> progress)
 {
     QStringList extracted;
-    if (auto res =
-            extractDirImpl(archive, subdir, dir, std::move(progress), &extracted);
-        !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(extractDirImpl(archive, subdir, dir, std::move(progress), &extracted));
     return extracted;
 }
 
@@ -783,16 +753,10 @@ Result<> extractFile(const QString& archive, QStringView file,
                 return Unexpected(u"Archive entry %1 is not a regular file"_s.arg(
                     info.m_name));
             }
-            if (auto write_res = reader.extractEntryToFile(target); !write_res)
-            {
-                return Unexpected(std::move(write_res).error());
-            }
+            PTRY(reader.extractEntryToFile(target));
             return {};
         }
-        if (auto skip_res = reader.skipEntry(); !skip_res)
-        {
-            return skip_res;
-        }
+        PTRY(reader.skipEntry());
     }
 }
 
@@ -816,11 +780,7 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     const QString& archive, std::initializer_list<QByteArrayView> files)
 {
     Archive::Reader reader;
-    if (auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
-        !open_res)
-    {
-        return Unexpected(std::move(open_res).error());
-    }
+    PTRY(reader.open(archive, Archive::ReadMode::ZipOnly));
 
     QHash<QByteArray, QByteArray> results;
     if (files.size() == 0)
@@ -832,12 +792,8 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     Archive::EntryInfo info;
     while (remaining > 0)
     {
-        auto next_res = reader.nextEntry(info);
-        if (!next_res)
-        {
-            return Unexpected(std::move(next_res).error());
-        }
-        if (!next_res.value())
+        PTRY_VAR(const bool has_entry, reader.nextEntry(info));
+        if (!has_entry)
         {
             break;
         }

@@ -72,23 +72,23 @@ public: /* methods */
         }
         auto* entity = *m_entity;
         const QString filename = entity->localFilename();
-        const auto document = Json::requireDocument(payload, filename);
+        auto document = Json::requireDocument(payload, filename);
         if (!document)
         {
             qCWarning(lcMeta)
                 << "Unable to parse response:" << document.error();
-            return Unexpected(document.error());
+            return document.takeError();
         }
-        const auto object = Json::requireObject(document.value(), filename);
+        auto object = Json::requireObject(document.value(), filename);
         if (!object)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << object.error();
-            return Unexpected(object.error());
+            return object.takeError();
         }
-        if (const auto res = entity->parseRemote(object.value(), payload); !res)
+        if (auto res = entity->parseRemote(object.value(), payload); !res)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << res.error();
-            return Unexpected(res.error());
+            return res.takeError();
         }
         return {};
     }
@@ -301,10 +301,7 @@ void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
 Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
                                        const QByteArray& data) noexcept
 {
-    if (auto res = parse(obj); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(parse(obj));
     m_file_sha256 = metaFileSha256(data);
     m_load_status = LoadStatus::Remote;
     return {};

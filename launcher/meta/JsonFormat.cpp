@@ -116,28 +116,14 @@ Result<RequireSet> parseRequiresPooled(const QJsonObject& obj,
     RequireSet result;
     if (obj.contains(key))
     {
-        auto requires_array_res = requireArray(obj, key);
-        if (!requires_array_res)
-        {
-            return Unexpected(std::move(requires_array_res).error());
-        }
-        const QJsonArray requires_array = std::move(requires_array_res).value();
+        PTRY_VAR(const QJsonArray requires_array, requireArray(obj, key));
         result.reserve(static_cast<size_t>(requires_array.size()));
         for (const QJsonValue& item : requires_array)
         {
-            auto require_object_res = requireObject(item);
-            if (!require_object_res)
-            {
-                return Unexpected(std::move(require_object_res).error());
-            }
-            const QJsonObject require_object =
-                std::move(require_object_res).value();
-            auto uid_res = requireString(require_object, "uid");
-            if (!uid_res)
-            {
-                return Unexpected(std::move(uid_res).error());
-            }
-            const QString uid = internComponentUid(uid_res.value());
+            PTRY_VAR(const QJsonObject require_object, requireObject(item));
+            PTRY_VAR(const QString raw_uid,
+                     requireString(require_object, "uid"));
+            const QString uid = internComponentUid(raw_uid);
             const QString equals =
                 internPooled(ensureString(require_object, "equals"), pool);
             const QString suggests =
@@ -159,12 +145,8 @@ struct ParsedVersionList
 // Index
 static Result<VersionListPtr> parseIndexEntry(const QJsonObject& obj)
 {
-    auto uid = requireString(obj, "uid");
-    if (!uid)
-    {
-        return Unexpected(std::move(uid).error());
-    }
-    VersionListPtr list = std::make_shared<VersionList>(uid.value());
+    PTRY_VAR(const auto uid, requireString(obj, "uid"));
+    VersionListPtr list = std::make_shared<VersionList>(uid);
     list->setName(ensureString(obj, "name", QString()));
     list->setSha256(ensureString(obj, "sha256", QString()));
     return list;
@@ -172,27 +154,14 @@ static Result<VersionListPtr> parseIndexEntry(const QJsonObject& obj)
 
 static Result<std::shared_ptr<Index>> parseIndexInternal(const QJsonObject& obj)
 {
-    auto packages_res = requireArray(obj, "packages");
-    if (!packages_res)
-    {
-        return Unexpected(std::move(packages_res).error());
-    }
-    const QJsonArray packages = std::move(packages_res).value();
+    PTRY_VAR(const QJsonArray packages, requireArray(obj, "packages"));
     QVector<VersionListPtr> lists;
     lists.reserve(packages.size());
     for (const QJsonValue& item : packages)
     {
-        auto item_obj = requireObject(item, "'packages'"_L1);
-        if (!item_obj)
-        {
-            return Unexpected(std::move(item_obj).error());
-        }
-        auto entry = parseIndexEntry(item_obj.value());
-        if (!entry)
-        {
-            return Unexpected(std::move(entry).error());
-        }
-        lists.push_back(std::move(entry).value());
+        PTRY_VAR(const auto item_obj, requireObject(item, "'packages'"_L1));
+        PTRY_VAR(auto entry, parseIndexEntry(item_obj));
+        lists.push_back(std::move(entry));
     }
     return std::make_shared<Index>(lists);
 }
@@ -202,62 +171,32 @@ static Result<VersionPtr> parseCommonVersion(const QString& uid,
                                              const QJsonObject& obj,
                                              QHash<QString, QString>* pool)
 {
-    auto version_str = requireString(obj, "version");
-    if (!version_str)
-    {
-        return Unexpected(std::move(version_str).error());
-    }
-    auto release_time = requireString(obj, "releaseTime");
-    if (!release_time)
-    {
-        return Unexpected(std::move(release_time).error());
-    }
-    VersionPtr version = std::make_shared<Version>(uid, version_str.value());
-    version->setTime(QDateTime::fromString(release_time.value(), Qt::ISODate)
-                         .toMSecsSinceEpoch() /
-                     1000);
+    PTRY_VAR(const auto version_str, requireString(obj, "version"));
+    PTRY_VAR(const auto release_time, requireString(obj, "releaseTime"));
+    VersionPtr version = std::make_shared<Version>(uid, version_str);
+    version->setTime(
+        QDateTime::fromString(release_time, Qt::ISODate).toMSecsSinceEpoch() /
+        1000);
     version->setType(internVersionType(ensureString(obj, "type", QString())));
     version->setRecommended(ensureBoolean(obj, "recommended", false));
     version->setVolatile(ensureBoolean(obj, "volatile", false));
-    auto required = parseRequiresPooled(obj, u"requires"_s, pool);
-    if (!required)
-    {
-        return Unexpected(std::move(required).error());
-    }
-    auto conflicts = parseRequiresPooled(obj, u"conflicts"_s, pool);
-    if (!conflicts)
-    {
-        return Unexpected(std::move(conflicts).error());
-    }
-    version->setRequires(std::move(required).value(),
-                         std::move(conflicts).value());
+    PTRY_VAR(auto required, parseRequiresPooled(obj, u"requires"_s, pool));
+    PTRY_VAR(auto conflicts, parseRequiresPooled(obj, u"conflicts"_s, pool));
+    version->setRequires(std::move(required), std::move(conflicts));
     return version;
 }
 
 static Result<std::shared_ptr<Version>> parseVersionInternal(
     const QJsonObject& obj)
 {
-    auto uid = requireString(obj, "uid");
-    if (!uid)
-    {
-        return Unexpected(std::move(uid).error());
-    }
-    auto version_res = parseCommonVersion(uid.value(), obj, nullptr);
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    VersionPtr version = std::move(version_res).value();
-
-    auto data_res = OneSixVersionFormat::versionFileFromJson(
-        QJsonDocument(obj),
-        u"%1/%2.json"_s.arg(version->uid(), version->version()),
-        obj.contains("order"_L1));
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    version->setData(std::move(data_res).value());
+    PTRY_VAR(const auto uid, requireString(obj, "uid"));
+    PTRY_VAR(VersionPtr version, parseCommonVersion(uid, obj, nullptr));
+    PTRY_VAR(auto data,
+             OneSixVersionFormat::versionFileFromJson(
+                 QJsonDocument(obj),
+                 u"%1/%2.json"_s.arg(version->uid(), version->version()),
+                 obj.contains("order"_L1)));
+    version->setData(std::move(data));
     return version;
 }
 
@@ -265,37 +204,18 @@ static Result<std::shared_ptr<Version>> parseVersionInternal(
 static Result<ParsedVersionList> parseVersionListInternal(
     const QJsonObject& obj)
 {
-    auto uid_res = requireString(obj, "uid");
-    if (!uid_res)
-    {
-        return Unexpected(std::move(uid_res).error());
-    }
-    const QString uid = std::move(uid_res).value();
-
-    auto raw_versions_res = requireArray(obj, "versions");
-    if (!raw_versions_res)
-    {
-        return Unexpected(std::move(raw_versions_res).error());
-    }
-    const QJsonArray raw_versions = std::move(raw_versions_res).value();
+    PTRY_VAR(const QString uid, requireString(obj, "uid"));
+    PTRY_VAR(const QJsonArray raw_versions, requireArray(obj, "versions"));
     ParsedVersionList out;
     out.m_name = ensureString(obj, "name", QString());
     out.m_versions.reserve(raw_versions.size());
     QHash<QString, QString> intern_pool;
     for (const QJsonValue& item : raw_versions)
     {
-        auto version_obj_res = requireObject(item, "'versions'"_L1);
-        if (!version_obj_res)
-        {
-            return Unexpected(std::move(version_obj_res).error());
-        }
-        const QJsonObject version_obj = std::move(version_obj_res).value();
-        auto version_res = parseCommonVersion(uid, version_obj, &intern_pool);
-        if (!version_res)
-        {
-            return Unexpected(std::move(version_res).error());
-        }
-        VersionPtr version = std::move(version_res).value();
+        PTRY_VAR(const QJsonObject version_obj,
+                 requireObject(item, "'versions'"_L1));
+        PTRY_VAR(VersionPtr version,
+                 parseCommonVersion(uid, version_obj, &intern_pool));
         version->setProvidesRecommendations();
         version->setSha256(ensureString(version_obj, "sha256", QString()));
         out.m_versions.push_back(std::move(version));
@@ -344,46 +264,25 @@ void serializeFormatVersion(QJsonObject& obj,
 
 Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept
 {
-    if (auto version = parseFormatVersion(obj); !version)
-    {
-        return Unexpected(std::move(version).error());
-    }
-    auto parsed = parseIndexInternal(obj);
-    if (!parsed)
-    {
-        return Unexpected(std::move(parsed).error());
-    }
-    ptr->merge(parsed.value());
+    PTRY(parseFormatVersion(obj));
+    PTRY_VAR(const auto parsed, parseIndexInternal(obj));
+    ptr->merge(parsed);
     return {};
 }
 
 Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr) noexcept
 {
-    if (auto version = parseFormatVersion(obj); !version)
-    {
-        return Unexpected(std::move(version).error());
-    }
-    auto parsed = parseVersionListInternal(obj);
-    if (!parsed)
-    {
-        return Unexpected(std::move(parsed).error());
-    }
-    ptr->mergeParsed(parsed.value().m_name, parsed.value().m_versions);
+    PTRY(parseFormatVersion(obj));
+    PTRY_VAR(auto parsed, parseVersionListInternal(obj));
+    ptr->mergeParsed(parsed.m_name, parsed.m_versions);
     return {};
 }
 
 Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
 {
-    if (auto version = parseFormatVersion(obj); !version)
-    {
-        return Unexpected(std::move(version).error());
-    }
-    auto parsed = parseVersionInternal(obj);
-    if (!parsed)
-    {
-        return Unexpected(std::move(parsed).error());
-    }
-    ptr->merge(parsed.value());
+    PTRY(parseFormatVersion(obj));
+    PTRY_VAR(const auto parsed, parseVersionInternal(obj));
+    ptr->merge(parsed);
     return {};
 }
 

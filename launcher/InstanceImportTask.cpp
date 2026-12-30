@@ -91,22 +91,14 @@ Result<ModpackProbe> probeModpackArchive(const QString& archive)
 {
     ModpackProbe result;
     Archive::Reader reader;
-    if (auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
-        !open_res)
-    {
-        return Unexpected(std::move(open_res).error());
-    }
+    PTRY(reader.open(archive, Archive::ReadMode::ZipOnly));
 
     int best_depth = std::numeric_limits<int>::max();
     Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry(info);
-        if (!next_res)
-        {
-            return Unexpected(std::move(next_res).error());
-        }
-        if (!next_res.value())
+        PTRY_VAR(const bool has_entry, reader.nextEntry(info));
+        if (!has_entry)
         {
             break;
         }
@@ -160,10 +152,7 @@ Result<ModpackProbe> probeModpackArchive(const QString& archive)
             }
         }
 
-        if (auto skip_res = reader.skipEntry(); !skip_res)
-        {
-            return Unexpected(std::move(skip_res).error());
-        }
+        PTRY(reader.skipEntry());
     }
 
     return result;

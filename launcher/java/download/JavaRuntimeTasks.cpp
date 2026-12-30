@@ -758,12 +758,8 @@ void VersionListTask::fetchFromProvider()
 
 Result<> VersionListTask::parseProviderData(const QByteArray& data)
 {
-    const auto doc_res = Json::requireDocument(data, u"Java version list"_s);
-    if (!doc_res)
-    {
-        return Unexpected(doc_res.error());
-    }
-    const QJsonDocument& doc = doc_res.value();
+    PTRY_VAR(const QJsonDocument doc,
+             Json::requireDocument(data, u"Java version list"_s));
     std::set<int> majors;
 
     switch (m_provider)
@@ -890,12 +886,8 @@ void ReleaseListTask::fetchFromProvider()
 
 Result<> ReleaseListTask::parseProviderData(const QByteArray& data)
 {
-    const auto doc_res = Json::requireDocument(data, u"Java release list"_s);
-    if (!doc_res)
-    {
-        return Unexpected(doc_res.error());
-    }
-    const QJsonDocument& doc = doc_res.value();
+    PTRY_VAR(const QJsonDocument doc,
+             Json::requireDocument(data, u"Java release list"_s));
     switch (m_provider)
     {
         case Provider::Mojang:

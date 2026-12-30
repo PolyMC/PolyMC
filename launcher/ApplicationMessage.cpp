@@ -42,21 +42,15 @@ using namespace Qt::StringLiterals;
 
 Result<> ApplicationMessage::parse(const QByteArray& input) noexcept
 {
-    auto doc = Json::requireDocument(input, "ApplicationMessage"_L1);
-    if (!doc)
-    {
-        return Unexpected(std::move(doc).error());
-    }
-    auto root = Json::requireObject(doc.value(), "ApplicationMessage"_L1);
-    if (!root)
-    {
-        return Unexpected(std::move(root).error());
-    }
+    PTRY_VAR(const auto doc,
+             Json::requireDocument(input, "ApplicationMessage"_L1));
+    PTRY_VAR(const auto root,
+             Json::requireObject(doc, "ApplicationMessage"_L1));
 
-    command = root.value().value("command"_L1).toString();
+    command = root.value("command"_L1).toString();
     args.clear();
 
-    const auto parsed_args = root.value().value("args"_L1).toObject();
+    const auto parsed_args = root.value("args"_L1).toObject();
     for (auto iter = parsed_args.begin(); iter != parsed_args.end(); ++iter)
     {
         args[iter.key()] = iter.value().toString();

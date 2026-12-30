@@ -282,80 +282,40 @@ namespace
 Result<> parseIndexJson(const QByteArray& data,
                         QMap<QString, Language>& languages)
 {
-    auto toplevel_doc = Json::requireDocument(data);
-    if (!toplevel_doc)
-    {
-        return Unexpected(std::move(toplevel_doc).error());
-    }
-    auto doc_res = Json::requireObject(toplevel_doc.value());
-    if (!doc_res)
-    {
-        return Unexpected(std::move(doc_res).error());
-    }
-    const QJsonObject doc = std::move(doc_res).value();
-    auto file_type = Json::requireString(doc, "file_type");
-    if (!file_type)
-    {
-        return Unexpected(std::move(file_type).error());
-    }
-    if (file_type.value() != "MMC-TRANSLATION-INDEX"_L1)
+    PTRY_VAR(const auto toplevel_doc, Json::requireDocument(data));
+    PTRY_VAR(const QJsonObject doc, Json::requireObject(toplevel_doc));
+    PTRY_VAR(const auto file_type, Json::requireString(doc, "file_type"));
+    if (file_type != "MMC-TRANSLATION-INDEX"_L1)
     {
         return Unexpected(
-            u"Translations index file has unknown file type: "_s +
-            file_type.value());
+            u"Translations index file has unknown file type: "_s + file_type);
     }
-    auto version = Json::requireInteger(doc, "version");
-    if (!version)
-    {
-        return Unexpected(std::move(version).error());
-    }
-    if (version.value() > 2)
+    PTRY_VAR(const auto version, Json::requireInteger(doc, "version"));
+    if (version > 2)
     {
         return Unexpected(
             u"Translations index file has unknown format version: %1"_s.arg(
-                version.value()));
+                version));
     }
-    auto language_objects_res = Json::requireObject(doc, "languages");
-    if (!language_objects_res)
-    {
-        return Unexpected(std::move(language_objects_res).error());
-    }
-    const QJsonObject language_objects =
-        std::move(language_objects_res).value();
+    PTRY_VAR(const QJsonObject language_objects,
+             Json::requireObject(doc, "languages"));
     for (auto iter = language_objects.begin(); iter != language_objects.end();
          iter++)
     {
         Language language(iter.key());
 
-        auto language_object_res = Json::requireObject(iter.value());
-        if (!language_object_res)
-        {
-            return Unexpected(std::move(language_object_res).error());
-        }
-        const QJsonObject language_object =
-            std::move(language_object_res).value();
+        PTRY_VAR(const QJsonObject language_object,
+                 Json::requireObject(iter.value()));
         language.setTranslationStats(
             Json::ensureInteger(language_object, "translated", 0),
             Json::ensureInteger(language_object, "untranslated", 0),
             Json::ensureInteger(language_object, "fuzzy", 0));
-        auto file_name = Json::requireString(language_object, "file");
-        if (!file_name)
-        {
-            return Unexpected(std::move(file_name).error());
-        }
-        auto file_sha1 = Json::requireString(language_object, "sha1");
-        if (!file_sha1)
-        {
-            return Unexpected(std::move(file_sha1).error());
-        }
-        auto file_size = Json::requireInteger(language_object, "size");
-        if (!file_size)
-        {
-            return Unexpected(std::move(file_size).error());
-        }
-        language.file_name = std::move(file_name).value();
-        language.file_sha1 = std::move(file_sha1).value();
-        language.file_size = file_size.value();
+        PTRY_ASSIGN(language.file_name,
+                    Json::requireString(language_object, "file"));
+        PTRY_ASSIGN(language.file_sha1,
+                    Json::requireString(language_object, "sha1"));
+        PTRY_ASSIGN(language.file_size,
+                    Json::requireInteger(language_object, "size"));
 
         languages.insert(language.key, language);
     }

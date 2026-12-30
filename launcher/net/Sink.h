@@ -102,10 +102,7 @@ protected:
     {
         for (auto& validator : m_validators)
         {
-            if (auto res = validator->validate(); !res)
-            {
-                return res;
-            }
+            PTRY(validator->validate());
         }
         return {};
     }

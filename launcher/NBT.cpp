@@ -114,12 +114,8 @@ public:
 
     [[nodiscard]] Result<QByteArray> readStringBytes() noexcept
     {
-        auto len = readU16();
-        if (!len)
-        {
-            return Unexpected(std::move(len).error());
-        }
-        return readBytes(len.value());
+        PTRY_VAR(const auto len, readU16());
+        return readBytes(len);
     }
 
     [[nodiscard]] Result<Compound> readCompound(int depth) noexcept
@@ -131,33 +127,19 @@ public:
         Compound compound;
         while (true)
         {
-            auto raw_type = readU8();
-            if (!raw_type)
-            {
-                return Unexpected(std::move(raw_type).error());
-            }
-            if (raw_type.value() == static_cast<uint8_t>(TagType::End))
+            PTRY_VAR(const auto raw_type, readU8());
+            if (raw_type == static_cast<uint8_t>(TagType::End))
             {
                 return compound;
             }
-            if (raw_type.value() > static_cast<uint8_t>(TagType::LongArray))
+            if (raw_type > static_cast<uint8_t>(TagType::LongArray))
             {
-                return Unexpected(
-                    u"Unknown NBT tag type %1"_s.arg(raw_type.value()));
+                return Unexpected(u"Unknown NBT tag type %1"_s.arg(raw_type));
             }
-            auto name = readStringBytes();
-            if (!name)
-            {
-                return Unexpected(std::move(name).error());
-            }
-            auto value =
-                readPayload(static_cast<TagType>(raw_type.value()), depth + 1);
-            if (!value)
-            {
-                return Unexpected(std::move(value).error());
-            }
-            compound.m_entries.push_back(
-                {std::move(name).value(), std::move(value).value()});
+            PTRY_VAR(auto name, readStringBytes());
+            PTRY_VAR(auto value,
+                     readPayload(static_cast<TagType>(raw_type), depth + 1));
+            compound.m_entries.push_back({std::move(name), std::move(value)});
         }
     }
 
@@ -167,85 +149,49 @@ public:
         {
             case TagType::Byte:
             {
-                auto val = readU8();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeByte(static_cast<int8_t>(val.value()));
+                PTRY_VAR(const auto val, readU8());
+                return Tag::makeByte(static_cast<int8_t>(val));
             }
             case TagType::Short:
             {
-                auto val = readU16();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeShort(static_cast<int16_t>(val.value()));
+                PTRY_VAR(const auto val, readU16());
+                return Tag::makeShort(static_cast<int16_t>(val));
             }
             case TagType::Int:
             {
-                auto val = readU32();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeInt(static_cast<int32_t>(val.value()));
+                PTRY_VAR(const auto val, readU32());
+                return Tag::makeInt(static_cast<int32_t>(val));
             }
             case TagType::Long:
             {
-                auto val = readU64();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeLong(static_cast<int64_t>(val.value()));
+                PTRY_VAR(const auto val, readU64());
+                return Tag::makeLong(static_cast<int64_t>(val));
             }
             case TagType::Float:
             {
-                auto val = readU32();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeFloatBits(val.value());
+                PTRY_VAR(const auto val, readU32());
+                return Tag::makeFloatBits(val);
             }
             case TagType::Double:
             {
-                auto val = readU64();
-                if (!val)
-                {
-                    return Unexpected(std::move(val).error());
-                }
-                return Tag::makeDoubleBits(val.value());
+                PTRY_VAR(const auto val, readU64());
+                return Tag::makeDoubleBits(val);
             }
             case TagType::ByteArray:
             {
-                auto raw_len = readU32();
-                if (!raw_len)
-                {
-                    return Unexpected(std::move(raw_len).error());
-                }
-                const int32_t count = static_cast<int32_t>(raw_len.value());
+                PTRY_VAR(const auto raw_len, readU32());
+                const int32_t count = static_cast<int32_t>(raw_len);
                 if (count < 0)
                 {
                     return Unexpected(u"Negative NBT byte array length"_s);
                 }
-                auto bytes = readBytes(static_cast<size_t>(count));
-                if (!bytes)
-                {
-                    return Unexpected(std::move(bytes).error());
-                }
-                return Tag::makeByteArray(std::move(bytes).value());
+                PTRY_VAR(auto bytes, readBytes(static_cast<size_t>(count)));
+                return Tag::makeByteArray(std::move(bytes));
             }
             case TagType::String:
             {
-                auto bytes = readStringBytes();
-                if (!bytes)
-                {
-                    return Unexpected(std::move(bytes).error());
-                }
-                return Tag::makeString(std::move(bytes).value());
+                PTRY_VAR(auto bytes, readStringBytes());
+                return Tag::makeString(std::move(bytes));
             }
             case TagType::List:
             {
@@ -253,26 +199,16 @@ public:
                 {
                     return Unexpected(u"NBT nesting depth exceeded"_s);
                 }
-                auto raw_elem = readU8();
-                if (!raw_elem)
-                {
-                    return Unexpected(std::move(raw_elem).error());
-                }
-                if (raw_elem.value() >
-                    static_cast<uint8_t>(TagType::LongArray))
+                PTRY_VAR(const auto raw_elem, readU8());
+                if (raw_elem > static_cast<uint8_t>(TagType::LongArray))
                 {
                     return Unexpected(
-                        u"Unknown NBT list element type %1"_s.arg(
-                            raw_elem.value()));
+                        u"Unknown NBT list element type %1"_s.arg(raw_elem));
                 }
-                auto raw_count = readU32();
-                if (!raw_count)
-                {
-                    return Unexpected(std::move(raw_count).error());
-                }
-                const int32_t count = static_cast<int32_t>(raw_count.value());
+                PTRY_VAR(const auto raw_count, readU32());
+                const int32_t count = static_cast<int32_t>(raw_count);
                 List list;
-                list.m_element_type = static_cast<TagType>(raw_elem.value());
+                list.m_element_type = static_cast<TagType>(raw_elem);
                 if (count <= 0)
                 {
                     return Tag::makeList(std::move(list));
@@ -292,32 +228,21 @@ public:
                 list.m_elements.reserve(elem_count);
                 for (size_t i = 0; i < elem_count; ++i)
                 {
-                    auto elem = readPayload(list.m_element_type, depth + 1);
-                    if (!elem)
-                    {
-                        return Unexpected(std::move(elem).error());
-                    }
-                    list.m_elements.push_back(std::move(elem).value());
+                    PTRY_VAR(auto elem,
+                             readPayload(list.m_element_type, depth + 1));
+                    list.m_elements.push_back(std::move(elem));
                 }
                 return Tag::makeList(std::move(list));
             }
             case TagType::Compound:
             {
-                auto compound = readCompound(depth);
-                if (!compound)
-                {
-                    return Unexpected(std::move(compound).error());
-                }
-                return Tag::makeCompound(std::move(compound).value());
+                PTRY_VAR(auto compound, readCompound(depth));
+                return Tag::makeCompound(std::move(compound));
             }
             case TagType::IntArray:
             {
-                auto raw_len = readU32();
-                if (!raw_len)
-                {
-                    return Unexpected(std::move(raw_len).error());
-                }
-                const int32_t count = static_cast<int32_t>(raw_len.value());
+                PTRY_VAR(const auto raw_len, readU32());
+                const int32_t count = static_cast<int32_t>(raw_len);
                 if (count < 0)
                 {
                     return Unexpected(u"Negative NBT int array length"_s);
@@ -328,21 +253,13 @@ public:
                     return Unexpected(
                         u"NBT int array exceeds remaining data"_s);
                 }
-                auto bytes = readBytes(elem_count * 4);
-                if (!bytes)
-                {
-                    return Unexpected(std::move(bytes).error());
-                }
-                return Tag::makeIntArray(std::move(bytes).value());
+                PTRY_VAR(auto bytes, readBytes(elem_count * 4));
+                return Tag::makeIntArray(std::move(bytes));
             }
             case TagType::LongArray:
             {
-                auto raw_len = readU32();
-                if (!raw_len)
-                {
-                    return Unexpected(std::move(raw_len).error());
-                }
-                const int32_t count = static_cast<int32_t>(raw_len.value());
+                PTRY_VAR(const auto raw_len, readU32());
+                const int32_t count = static_cast<int32_t>(raw_len);
                 if (count < 0)
                 {
                     return Unexpected(u"Negative NBT long array length"_s);
@@ -353,12 +270,8 @@ public:
                     return Unexpected(
                         u"NBT long array exceeds remaining data"_s);
                 }
-                auto bytes = readBytes(elem_count * 8);
-                if (!bytes)
-                {
-                    return Unexpected(std::move(bytes).error());
-                }
-                return Tag::makeLongArray(std::move(bytes).value());
+                PTRY_VAR(auto bytes, readBytes(elem_count * 8));
+                return Tag::makeLongArray(std::move(bytes));
             }
             case TagType::End:
                 break;
@@ -473,14 +386,8 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
             return Unexpected(u"Invalid End tag inside NBT compound"_s);
         }
         writeU8(out, static_cast<uint8_t>(entry.m_value.type()));
-        if (auto res = writeStringBytes(out, entry.m_name); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
-        if (auto res = writePayload(out, entry.m_value, depth + 1); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(writeStringBytes(out, entry.m_name));
+        PTRY(writePayload(out, entry.m_value, depth + 1));
     }
     writeU8(out, static_cast<uint8_t>(TagType::End));
     return {};
@@ -549,10 +456,7 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
                     return Unexpected(
                         u"Mismatched element type inside NBT list"_s);
                 }
-                if (auto res = writePayload(out, elem, depth + 1); !res)
-                {
-                    return Unexpected(std::move(res).error());
-                }
+                PTRY(writePayload(out, elem, depth + 1));
             }
             return {};
         }
@@ -847,41 +751,23 @@ void Compound::set(QByteArray name, Tag value) noexcept
 Result<Root> parse(QByteArrayView data) noexcept
 {
     Reader reader(data);
-    auto root_type = reader.readU8();
-    if (!root_type)
+    PTRY_VAR(const auto root_type, reader.readU8());
+    if (root_type != static_cast<uint8_t>(TagType::Compound))
     {
-        return Unexpected(std::move(root_type).error());
+        return Unexpected(
+            u"Expected root NBT compound, got tag type %1"_s.arg(root_type));
     }
-    if (root_type.value() != static_cast<uint8_t>(TagType::Compound))
-    {
-        return Unexpected(u"Expected root NBT compound, got tag type %1"_s.arg(
-            root_type.value()));
-    }
-    auto root_name = reader.readStringBytes();
-    if (!root_name)
-    {
-        return Unexpected(std::move(root_name).error());
-    }
-    auto compound = reader.readCompound(1);
-    if (!compound)
-    {
-        return Unexpected(std::move(compound).error());
-    }
-    return Root{std::move(root_name).value(), std::move(compound).value()};
+    PTRY_VAR(auto root_name, reader.readStringBytes());
+    PTRY_VAR(auto compound, reader.readCompound(1));
+    return Root{std::move(root_name), std::move(compound)};
 }
 
 Result<QByteArray> serialize(const Compound& root, QByteArrayView name) noexcept
 {
     QByteArray out;
     writeU8(out, static_cast<uint8_t>(TagType::Compound));
-    if (auto res = writeStringBytes(out, name); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    if (auto res = writeCompound(out, root, 1); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(writeStringBytes(out, name));
+    PTRY(writeCompound(out, root, 1));
     return out;
 }
 
