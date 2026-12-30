@@ -4,7 +4,7 @@
 #include "tasks/TransferProgress.h"
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include <QFuture>
 #include <QFutureWatcher>

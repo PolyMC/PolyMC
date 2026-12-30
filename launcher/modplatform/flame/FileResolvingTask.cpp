@@ -2,7 +2,7 @@
 #include "Logging.h"
 
 #include "Json.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "net/Request.h"

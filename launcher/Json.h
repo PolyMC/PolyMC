@@ -48,7 +48,7 @@
 
 #include <cstdint>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace Json
 {

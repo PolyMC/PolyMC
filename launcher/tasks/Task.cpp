@@ -34,7 +34,7 @@
  */
 
 #include "Task.h"
-#include "BitCast.h"
+#include <pmc/BitCast.h>
 #include "Logging.h"
 
 #include <QDebug>
@@ -177,7 +177,7 @@ QString Task::describe() const
     const QString name = objectName();
     if (name.isEmpty())
     {
-        out << u"0x%1"_s.arg(bitCast<uintptr_t>(this), 0, 16);
+        out << u"0x%1"_s.arg(pmc::bitCast<uintptr_t>(this), 0, 16);
     }
     else
     {

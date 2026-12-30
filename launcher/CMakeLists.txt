@@ -280,8 +280,6 @@ if(APPLE)
         SKIP_PRECOMPILE_HEADERS ON
         SKIP_UNITY_BUILD_INCLUSION ON
     )
-elseif(WIN32 AND Qt6_VERSION VERSION_LESS "6.8.0")
-    list(APPEND LAUNCHER_SOURCES ui/WinDarkmode.cpp)
 endif()
 
 set(LAUNCHER_QRCS
@@ -360,6 +358,7 @@ target_precompile_headers(Launcher_logic PRIVATE
     <QWidget>
 )
 target_link_libraries(Launcher_logic
+    pmc
     BuildConfig
     Launcher_murmur2
     LocalPeer

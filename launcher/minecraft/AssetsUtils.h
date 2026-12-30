@@ -19,7 +19,7 @@
 #include <QMap>
 #include <QUrl>
 #include <QDir>
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/NetAction.h"
 #include "net/NetJob.h"
 

@@ -4,7 +4,7 @@
 #include <QString>
 
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModIndex.h"
 #include "tasks/Task.h"
 

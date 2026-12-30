@@ -36,7 +36,7 @@
 
 #include <QByteArray>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace Net
 {

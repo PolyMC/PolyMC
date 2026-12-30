@@ -25,7 +25,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/Mode.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"

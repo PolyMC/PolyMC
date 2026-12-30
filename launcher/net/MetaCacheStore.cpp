@@ -16,7 +16,9 @@
  */
 
 #include "MetaCacheStore.h"
-#include "BitCast.h"
+#include <pmc/BitCast.h>
+#include <pmc/Endian.h>
+#include <pmc/Zlib.h>
 #include "FileSystem.h"
 #include "Logging.h"
 
@@ -59,18 +61,10 @@ std::string_view toView(const QByteArray& bytes) noexcept
 
 uint32_t computeCrc32(const char* data, size_t size) noexcept
 {
-    uLong crc = crc32(0L, Z_NULL, 0);
-    constexpr size_t k_chunk = 1U << 30;
-    size_t pos = 0;
-    while (pos < size)
-    {
-        const size_t remaining = size - pos;
-        const size_t step = qMin(remaining, k_chunk);
-        crc = crc32(crc, bitCast<const Bytef*>(data + pos),
-                    static_cast<uInt>(step));
-        pos += step;
-    }
-    return static_cast<uint32_t>(crc);
+    return pmc::crc32Chunked(
+        0, std::span<const uint8_t>(
+               static_cast<const uint8_t*>(static_cast<const void*>(data)),
+               size));
 }
 
 int hexNibble(char ch) noexcept
@@ -235,7 +229,7 @@ public:
     {
         if (size > 0)
         {
-            m_out.append(bitCast<const char*>(src),
+            m_out.append(pmc::bitCast<const char*>(src),
                          static_cast<qsizetype>(size));
         }
     }
@@ -274,63 +268,9 @@ private:
 // CRC32 covers all bytes following FileHeader.
 struct MetaCacheStore::Wire
 {
-    template <typename T>
-    struct LittleEndian
-    {
-        static_assert(std::is_integral_v<T>);
-        static_assert(sizeof(T) >= 2);
-        using Unsigned = std::make_unsigned_t<T>;
-
-        std::array<uint8_t, sizeof(T)> m_bytes{};
-
-        constexpr LittleEndian() noexcept = default;
-        constexpr LittleEndian(const LittleEndian&) noexcept = default;
-        constexpr LittleEndian& operator=(const LittleEndian&) noexcept =
-            default;
-
-        explicit constexpr LittleEndian(T value) noexcept
-        {
-            *this = value;
-        }
-
-        constexpr LittleEndian& operator=(T value) noexcept
-        {
-            const Unsigned raw = bitCast<Unsigned>(value);
-            if constexpr (std::endian::native == std::endian::little)
-            {
-                m_bytes = bitCast<std::array<uint8_t, sizeof(T)>>(raw);
-            }
-            else
-            {
-                for (size_t i = 0; i < sizeof(T); ++i)
-                {
-                    m_bytes[i] = static_cast<uint8_t>((raw >> (i * 8)) & 0xFFU);
-                }
-            }
-            return *this;
-        }
-
-        [[nodiscard]] constexpr T value() const noexcept
-        {
-            Unsigned raw = 0;
-            if constexpr (std::endian::native == std::endian::little)
-            {
-                raw = bitCast<Unsigned>(m_bytes);
-            }
-            else
-            {
-                for (size_t i = 0; i < sizeof(T); ++i)
-                {
-                    raw |= static_cast<Unsigned>(m_bytes[i]) << (i * 8);
-                }
-            }
-            return bitCast<T>(raw);
-        }
-    };
-
-    using LeU16 = LittleEndian<uint16_t>;
-    using LeU32 = LittleEndian<uint32_t>;
-    using LeI64 = LittleEndian<int64_t>;
+    using LeU16 = pmc::LittleEndian<uint16_t>;
+    using LeU32 = pmc::LittleEndian<uint32_t>;
+    using LeI64 = pmc::LittleEndian<int64_t>;
 
     struct FileHeader
     {

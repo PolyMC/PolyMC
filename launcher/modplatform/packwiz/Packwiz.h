@@ -18,7 +18,7 @@
 
 #pragma once
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModIndex.h"
 
 #include <QString>

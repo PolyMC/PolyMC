@@ -20,7 +20,7 @@
 #include <QString>
 
 #include "MessageLevel.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "launch/LaunchStep.h"
 
 class SyncLaunchStep final : public LaunchStep

@@ -4,7 +4,7 @@
 #include <QStringList>
 
 #include "InstanceTask.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 class QWidget;
 

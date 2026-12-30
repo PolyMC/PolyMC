@@ -17,7 +17,7 @@
 #pragma once
 
 #include "ATLPackManifest.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include <QJsonObject>
 #include <QString>

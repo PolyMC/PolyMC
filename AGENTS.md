@@ -8,11 +8,11 @@ your system by default if it finds them before deciding to build submodules.
 
 ### Strict C++20
 For example, we have written and verified a std::expected alternative in
-launcher/Result.h that fits our needs. We currently see no use case for 
+pmc/include/pmc/Result.h that fits our needs. We currently see no use case for 
 C++23 and above.
 
 ### House rules
-* Zero reinterpret_cast. No use case, use BitCast.h when appropriate.
+* Zero reinterpret_cast. No use case, use pmc/include/pmc/BitCast.h when appropriate.
 * std::min, std::max, and std::clamp are banned. Use qMin / qMax / qBound instead.
 * Exceptions are banned.
 * Lambdas are completely banned - you may see how to avoid them in practice when reading the code.

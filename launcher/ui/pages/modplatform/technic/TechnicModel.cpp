@@ -38,7 +38,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/Request.h"
 
 #include <QDebug>

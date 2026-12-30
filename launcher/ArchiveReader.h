@@ -23,7 +23,7 @@
 #include <QString>
 #include <cstdint>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 struct TransferProgress;
 struct archive;

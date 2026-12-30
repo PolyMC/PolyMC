@@ -24,7 +24,7 @@
 #include <QVariant>
 #include <QVector>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModTypes.h"
 
 class QIODevice;

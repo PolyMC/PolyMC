@@ -38,7 +38,7 @@
 #include <QAbstractListModel>
 #include <QString>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include <QStringList>
 #include <memory>
 

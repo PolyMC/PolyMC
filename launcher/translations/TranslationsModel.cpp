@@ -168,7 +168,7 @@ struct Language
     bool updated;
 
     QString file_name = QString();
-    std::size_t file_size = 0;
+    size_t file_size = 0;
     QString file_sha1 = QString();
 
     unsigned translated = 0;

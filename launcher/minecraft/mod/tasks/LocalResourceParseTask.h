@@ -36,7 +36,7 @@
 #include <utility>
 #include <variant>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "minecraft/mod/ModDetails.h"
 #include "minecraft/mod/ResourcePack.h"
 #include "tasks/Task.h"

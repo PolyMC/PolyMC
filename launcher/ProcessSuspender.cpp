@@ -16,10 +16,10 @@
  */
 
 #include "ProcessSuspender.h"
-#include "BitCast.h"
+#include <pmc/BitCast.h>
 
 #if defined(Q_OS_WIN)
-#include <windows.h>
+#include <pmc/WinHandle.h>
 #elif defined(Q_OS_LINUX)
 #include <csignal>
 #include <cstdio>
@@ -63,9 +63,8 @@ using NtProcessFunction = LONG(NTAPI*)(HANDLE);
 
 static NtProcessFunction ntProcessFunction(const char* name)
 {
-    auto ntdll = GetModuleHandleW(L"ntdll.dll");
-    return ntdll ? bitCast<NtProcessFunction>(GetProcAddress(ntdll, name))
-                 : nullptr;
+    return pmc::loadProc<NtProcessFunction>(GetModuleHandleW(L"ntdll.dll"),
+                                            name);
 }
 
 static NtProcessFunction ntSuspendProcess()
@@ -152,7 +151,7 @@ using SignalWithAuditToken = int (*)(audit_token_t*, int);
 
 static SignalWithAuditToken signalWithAuditToken()
 {
-    static const auto function = bitCast<SignalWithAuditToken>(
+    static const auto function = pmc::bitCast<SignalWithAuditToken>(
         dlsym(RTLD_DEFAULT, "proc_signal_with_audittoken"));
     return function;
 }

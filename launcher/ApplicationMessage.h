@@ -4,7 +4,7 @@
 #include <QMap>
 #include <QString>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 struct ApplicationMessage
 {

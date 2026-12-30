@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace InstallerConfig
+{
+
+inline constexpr wchar_t k_app_name_z[] = L"@Launcher_Name@";
+inline constexpr std::wstring_view k_app_name = k_app_name_z;
+inline constexpr std::wstring_view k_binary_stem = L"@Launcher_APP_BINARY_NAME@";
+inline constexpr std::wstring_view k_binary_name =
+    L"@Launcher_APP_BINARY_NAME@.exe";
+inline constexpr std::wstring_view k_version_name = L"@Launcher_VERSION_NAME@";
+inline constexpr std::wstring_view k_version_name4 =
+    L"@Launcher_VERSION_NAME4@";
+inline constexpr uint32_t k_version_major = @Launcher_VERSION_MAJOR@u;
+inline constexpr uint32_t k_version_minor = @Launcher_VERSION_MINOR@u;
+inline constexpr std::wstring_view k_publisher =
+    L"@Launcher_Name@ Contributors";
+inline constexpr std::wstring_view k_url_info_about =
+    L"https://@Launcher_Domain@";
+inline constexpr std::wstring_view k_url_help = L"@Launcher_BUG_TRACKER_URL@";
+inline constexpr std::wstring_view k_url_update = L"@Launcher_Git@/releases";
+inline constexpr std::wstring_view k_uninstaller_name = L"uninstall.exe";
+inline constexpr std::wstring_view k_manifest_name = L"install-manifest.txt";
+inline constexpr std::wstring_view k_portable_marker = L"portable.txt";
+inline constexpr std::wstring_view k_shortcut_description =
+    L"Custom Minecraft launcher for managing multiple installations.";
+
+}  // namespace InstallerConfig

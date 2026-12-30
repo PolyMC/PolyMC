@@ -7,7 +7,7 @@
 #include <cstdint>
 
 #include "AccountData.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace Parsers
 {

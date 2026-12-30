@@ -19,7 +19,7 @@
 #include <QJsonObject>
 #include <QString>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include <algorithm>
 #include <utility>

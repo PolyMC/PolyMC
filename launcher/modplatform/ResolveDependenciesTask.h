@@ -9,7 +9,7 @@
 
 #include <optional>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 #include "modplatform/modrinth/ModrinthSource.h"

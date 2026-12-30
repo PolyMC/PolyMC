@@ -42,7 +42,7 @@
 #include <QUrl>
 #include <QVector>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace Flame
 {

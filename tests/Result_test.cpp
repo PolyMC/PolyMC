@@ -21,7 +21,7 @@
 #include <memory>
 #include <utility>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 using namespace Qt::StringLiterals;
 

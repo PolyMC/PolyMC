@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include <QString>
 #include <memory>

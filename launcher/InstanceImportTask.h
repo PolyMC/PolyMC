@@ -37,7 +37,7 @@
 
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/NetJob.h"
 #include "tasks/TransferProgress.h"
 #include <QUrl>

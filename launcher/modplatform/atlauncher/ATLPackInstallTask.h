@@ -40,7 +40,7 @@
 #include "ATLPackManifest.h"
 
 #include "InstanceTask.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/NetJob.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"

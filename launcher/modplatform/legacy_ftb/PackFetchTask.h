@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace LegacyFTB
 {

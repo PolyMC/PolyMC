@@ -21,7 +21,7 @@
 #include <QString>
 #include <optional>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 /**
  * Java runtimes downloaded and managed by the launcher.

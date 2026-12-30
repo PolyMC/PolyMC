@@ -45,7 +45,6 @@ jobs:
             qt6-base:p qt6-svg:p
             qt6-imageformats:p libarchive:p
             ccache:p
-            nsis:u
 
       - name: Expose MSYS2 paths
         shell: pwsh

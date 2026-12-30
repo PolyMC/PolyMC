@@ -14,7 +14,7 @@
 #include <list>
 #include <span>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModIndex.h"
 #include "net/NetJob.h"
 

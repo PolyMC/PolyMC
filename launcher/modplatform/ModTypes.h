@@ -52,7 +52,7 @@ enum ModLoaderType
 };
 Q_DECLARE_FLAGS(ModLoaderTypes, ModLoaderType)
 
-enum class Side : std::uint8_t
+enum class Side : uint8_t
 {
     NoSide = 0,
     ClientSide = 1 << 0,
@@ -60,7 +60,7 @@ enum class Side : std::uint8_t
     UniversalSide = ClientSide | ServerSide
 };
 
-enum class ReleaseType : std::uint8_t
+enum class ReleaseType : uint8_t
 {
     Unknown = 1 << 0,
     Release = 1 << 1,

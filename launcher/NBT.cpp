@@ -17,6 +17,9 @@
 
 #include "NBT.h"
 
+#include <pmc/Endian.h>
+
+#include <array>
 #include <limits>
 #include <utility>
 
@@ -60,8 +63,7 @@ public:
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
-        const uint16_t val = static_cast<uint16_t>(
-            (static_cast<uint16_t>(byteAt(m_pos)) << 8) | byteAt(m_pos + 1));
+        const uint16_t val = pmc::readBe16(bytePtr(m_pos));
         m_pos += 2;
         return val;
     }
@@ -72,11 +74,7 @@ public:
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
-        const uint32_t val =
-            (static_cast<uint32_t>(byteAt(m_pos)) << 24) |
-            (static_cast<uint32_t>(byteAt(m_pos + 1)) << 16) |
-            (static_cast<uint32_t>(byteAt(m_pos + 2)) << 8) |
-            static_cast<uint32_t>(byteAt(m_pos + 3));
+        const uint32_t val = pmc::readBe32(bytePtr(m_pos));
         m_pos += 4;
         return val;
     }
@@ -87,15 +85,7 @@ public:
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
-        const uint64_t val =
-            (static_cast<uint64_t>(byteAt(m_pos)) << 56) |
-            (static_cast<uint64_t>(byteAt(m_pos + 1)) << 48) |
-            (static_cast<uint64_t>(byteAt(m_pos + 2)) << 40) |
-            (static_cast<uint64_t>(byteAt(m_pos + 3)) << 32) |
-            (static_cast<uint64_t>(byteAt(m_pos + 4)) << 24) |
-            (static_cast<uint64_t>(byteAt(m_pos + 5)) << 16) |
-            (static_cast<uint64_t>(byteAt(m_pos + 6)) << 8) |
-            static_cast<uint64_t>(byteAt(m_pos + 7));
+        const uint64_t val = pmc::readBe64(bytePtr(m_pos));
         m_pos += 8;
         return val;
     }
@@ -307,6 +297,12 @@ private:
         return 1;
     }
 
+    const uint8_t* bytePtr(size_t index) const noexcept
+    {
+        return static_cast<const uint8_t*>(
+            static_cast<const void*>(m_data + index));
+    }
+
     uint8_t byteAt(size_t index) const noexcept
     {
         return static_cast<uint8_t>(m_data[index]);
@@ -324,37 +320,26 @@ void writeU8(QByteArray& out, uint8_t value) noexcept
 
 void writeU16(QByteArray& out, uint16_t value) noexcept
 {
-    const char buf[2] = {
-        static_cast<char>((value >> 8) & 0xFF),
-        static_cast<char>(value & 0xFF),
-    };
-    out.append(buf, 2);
+    std::array<uint8_t, 2> buf{};
+    pmc::writeBe16(buf.data(), value);
+    out.append(static_cast<const char*>(static_cast<const void*>(buf.data())),
+               2);
 }
 
 void writeU32(QByteArray& out, uint32_t value) noexcept
 {
-    const char buf[4] = {
-        static_cast<char>((value >> 24) & 0xFF),
-        static_cast<char>((value >> 16) & 0xFF),
-        static_cast<char>((value >> 8) & 0xFF),
-        static_cast<char>(value & 0xFF),
-    };
-    out.append(buf, 4);
+    std::array<uint8_t, 4> buf{};
+    pmc::writeBe32(buf.data(), value);
+    out.append(static_cast<const char*>(static_cast<const void*>(buf.data())),
+               4);
 }
 
 void writeU64(QByteArray& out, uint64_t value) noexcept
 {
-    const char buf[8] = {
-        static_cast<char>((value >> 56) & 0xFF),
-        static_cast<char>((value >> 48) & 0xFF),
-        static_cast<char>((value >> 40) & 0xFF),
-        static_cast<char>((value >> 32) & 0xFF),
-        static_cast<char>((value >> 24) & 0xFF),
-        static_cast<char>((value >> 16) & 0xFF),
-        static_cast<char>((value >> 8) & 0xFF),
-        static_cast<char>(value & 0xFF),
-    };
-    out.append(buf, 8);
+    std::array<uint8_t, 8> buf{};
+    pmc::writeBe64(buf.data(), value);
+    out.append(static_cast<const char*>(static_cast<const void*>(buf.data())),
+               8);
 }
 
 [[nodiscard]] Result<> writeStringBytes(QByteArray& out,

@@ -34,12 +34,11 @@
  */
 
 #include "GZip.h"
-#include "BitCast.h"
+#include <pmc/BitCast.h>
 #define ZLIB_CONST
-#include <zlib.h>
+#include <pmc/Zlib.h>
 #include <QByteArray>
 #include <cstddef>
-#include <cstring>
 #include <limits>
 
 Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
@@ -65,13 +64,12 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
     }
     const size_t buffer_cap = max_bytes + 1;
 
-    z_stream stream;
-    memset(&stream, 0, sizeof(stream));
-
-    if (inflateInit2(&stream, (16 + MAX_WBITS)) != Z_OK)
+    pmc::InflateGuard guard;
+    if (guard.init2(16 + MAX_WBITS) != Z_OK)
     {
         return Unexpected(UnzipError::InitFailed);
     }
+    z_stream& stream = guard.m_stream;
 
     const size_t compressed_size = static_cast<size_t>(compressed.size());
     size_t in_offset = 0;
@@ -96,7 +94,7 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
             const uInt chunk_in =
                 static_cast<uInt>(qMin(remaining_in, k_max_zlib_chunk));
             stream.next_in =
-                bitCast<const Bytef*>(compressed.data() + in_offset);
+                pmc::bitCast<const Bytef*>(compressed.data() + in_offset);
             stream.avail_in = chunk_in;
             in_offset += chunk_in;
         }
@@ -110,7 +108,7 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
         const size_t remaining_out = capacity - total_out;
         const uInt chunk_out =
             static_cast<uInt>(qMin(remaining_out, k_max_zlib_chunk));
-        stream.next_out = bitCast<Bytef*>(uncompressed.data() + total_out);
+        stream.next_out = pmc::bitCast<Bytef*>(uncompressed.data() + total_out);
         stream.avail_out = chunk_out;
 
         const int status = inflate(&stream, Z_NO_FLUSH);
@@ -132,7 +130,7 @@ Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
         }
     }
 
-    const int end_status = inflateEnd(&stream);
+    const int end_status = guard.end();
     if (hit_limit)
     {
         return Unexpected(UnzipError::LimitExceeded);
@@ -154,17 +152,16 @@ Result<QByteArray> GZip::zip(QByteArrayView uncompressed) noexcept
         return QByteArray();
     }
 
-    z_stream stream;
-    memset(&stream, 0, sizeof(stream));
-
-    if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED,
-                     (16 + MAX_WBITS), 8, Z_DEFAULT_STRATEGY) != Z_OK)
+    pmc::DeflateGuard guard;
+    if (guard.init2(Z_DEFAULT_COMPRESSION, Z_DEFLATED, (16 + MAX_WBITS), 8,
+                    Z_DEFAULT_STRATEGY) != Z_OK)
     {
         return Unexpected(
             QStringLiteral("Failed to initialize gzip deflate stream."));
     }
+    z_stream& stream = guard.m_stream;
 
-    stream.next_in = bitCast<const Bytef*>(uncompressed.data());
+    stream.next_in = pmc::bitCast<const Bytef*>(uncompressed.data());
     stream.avail_in = static_cast<uInt>(uncompressed.size());
 
     const auto bound =
@@ -182,13 +179,13 @@ Result<QByteArray> GZip::zip(QByteArrayView uncompressed) noexcept
         }
         const auto available =
             static_cast<uInt>(compressed.size() - offset);
-        stream.next_out = bitCast<Bytef*>(compressed.data() + offset);
+        stream.next_out = pmc::bitCast<Bytef*>(compressed.data() + offset);
         stream.avail_out = available;
         status = deflate(&stream, Z_FINISH);
         offset += static_cast<qsizetype>(available - stream.avail_out);
     } while (status == Z_OK);
 
-    if (deflateEnd(&stream) != Z_OK || status != Z_STREAM_END)
+    if (guard.end() != Z_OK || status != Z_STREAM_END)
     {
         return Unexpected(QStringLiteral("Failed to compress gzip stream."));
     }

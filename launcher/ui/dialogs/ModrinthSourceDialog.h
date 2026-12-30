@@ -7,7 +7,7 @@
 #include <QString>
 #include <QStringList>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/modrinth/ModrinthSource.h"
 
 class QLabel;

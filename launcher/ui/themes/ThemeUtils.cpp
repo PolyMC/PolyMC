@@ -24,12 +24,9 @@
 #include <QWindow>
 
 #ifdef Q_OS_WIN
-#include "BitCast.h"
+#include <pmc/BitCast.h>
+#include <pmc/WinDarkmode.h>
 #include <cstdint>
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
 #endif
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
@@ -376,29 +373,6 @@ void clearSparseAccentPalette(QWidget* widget)
 namespace
 {
 #ifdef Q_OS_WIN
-using FnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
-
-FnDwmSetWindowAttribute loadDwmSetWindowAttribute()
-{
-    HMODULE dwmapi = GetModuleHandleW(L"dwmapi.dll");
-    if (!dwmapi)
-    {
-        dwmapi = LoadLibraryW(L"dwmapi.dll");
-    }
-    if (!dwmapi)
-    {
-        return nullptr;
-    }
-    return bitCast<FnDwmSetWindowAttribute>(
-        GetProcAddress(dwmapi, "DwmSetWindowAttribute"));
-}
-
-FnDwmSetWindowAttribute resolveDwmSetWindowAttribute()
-{
-    static const FnDwmSetWindowAttribute fn = loadDwmSetWindowAttribute();
-    return fn;
-}
-
 constexpr DWORD k_dwmwa_color_default = 0xFFFFFFFFu;
 
 DWORD toDwmColorRef(const QColor& color)
@@ -467,13 +441,8 @@ void applyWin11WindowChrome(QWindow* window, const QColor& caption,
     {
         return;
     }
-    const HWND hwnd = bitCast<HWND>(wid);
+    const HWND hwnd = pmc::bitCast<HWND>(wid);
     if (!hwnd)
-    {
-        return;
-    }
-    const auto dwm_set_attr = resolveDwmSetWindowAttribute();
-    if (!dwm_set_attr)
     {
         return;
     }
@@ -484,20 +453,21 @@ void applyWin11WindowChrome(QWindow* window, const QColor& caption,
 
     if (caption_changed)
     {
-        dwm_set_attr(hwnd, k_dwmwa_caption_color, &caption_ref,
-                     sizeof(caption_ref));
+        (void)pmc::setDwmWindowAttribute(hwnd, k_dwmwa_caption_color,
+                                         &caption_ref, sizeof(caption_ref));
         window->setProperty("polymc_dwm_caption",
                             static_cast<quint32>(caption_ref));
     }
     if (text_changed)
     {
-        dwm_set_attr(hwnd, k_dwmwa_text_color, &text_ref, sizeof(text_ref));
+        (void)pmc::setDwmWindowAttribute(hwnd, k_dwmwa_text_color, &text_ref,
+                                         sizeof(text_ref));
         window->setProperty("polymc_dwm_text", static_cast<quint32>(text_ref));
     }
     if (border_changed)
     {
-        dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref,
-                     sizeof(border_ref));
+        (void)pmc::setDwmWindowAttribute(hwnd, k_dwmwa_border_color,
+                                         &border_ref, sizeof(border_ref));
         window->setProperty("polymc_dwm_border",
                             static_cast<quint32>(border_ref));
     }
@@ -531,18 +501,14 @@ void applyWin11BorderTint(QWidget* widget, const QColor& border,
     {
         return;
     }
-    const HWND hwnd = bitCast<HWND>(widget->winId());
+    const HWND hwnd = pmc::bitCast<HWND>(widget->winId());
     if (!hwnd)
     {
         return;
     }
-    const auto dwm_set_attr = resolveDwmSetWindowAttribute();
-    if (!dwm_set_attr)
-    {
-        return;
-    }
     constexpr DWORD k_dwmwa_border_color = 34;
-    dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref, sizeof(border_ref));
+    (void)pmc::setDwmWindowAttribute(hwnd, k_dwmwa_border_color, &border_ref,
+                                     sizeof(border_ref));
     if (window)
     {
         window->setProperty("polymc_dwm_border",

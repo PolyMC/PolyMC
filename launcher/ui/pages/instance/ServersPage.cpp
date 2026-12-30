@@ -39,7 +39,7 @@
 #include "ui_ServersPage.h"
 
 #include "Application.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "ui/themes/ThemeUtils.h"
 #include <FileSystem.h>
 #include <NBT.h>

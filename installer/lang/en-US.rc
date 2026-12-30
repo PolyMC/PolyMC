@@ -1,0 +1,128 @@
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+/* Shared UI strings */
+STRINGTABLE
+BEGIN
+    IDS_BTN_INSTALL                 "Install"
+    IDS_BTN_UPDATE                  "Update"
+    IDS_BTN_INSTALLING              "Installing..."
+    IDS_BTN_UNINSTALL               "Uninstall"
+    IDS_BTN_REMOVING                "Removing..."
+    IDS_BTN_BROWSE                  "Browse..."
+    IDS_BTN_CANCEL                  "Cancel"
+    IDS_BTN_CANCELLING              "Cancelling..."
+    IDS_BTN_FINISH                  "Finish"
+    IDS_BTN_BACK                    "Back"
+    IDS_BTN_CLOSE                   "Close"
+    IDS_BROWSE_TITLE                "Select Installation Folder"
+    IDS_ERR_UNKNOWN                 "Unknown error."
+END
+
+/* Installer window strings */
+STRINGTABLE
+BEGIN
+    IDS_INST_WINDOW_TITLE           "%1 Setup"
+    IDS_INST_TITLE_INSTALL          "Install %1 %2"
+    IDS_INST_TITLE_UPDATE           "Update %1 %2"
+    IDS_INST_SUBTITLE_FRESH         "Custom Minecraft launcher"
+    IDS_INST_SUBTITLE_UPDATE_VER    "Updating existing %1 %2 installation"
+    IDS_INST_SUBTITLE_UPDATE        "Updating existing %1 installation"
+    IDS_INST_SUBTITLE_LEGACY        "Upgrading legacy %1 installation"
+    IDS_INST_SCOPE_HEADER           "Install for:"
+    IDS_INST_SCOPE_USER_ACCESS      "Current user only"
+    IDS_INST_SCOPE_USER_LABEL       "Current user only (recommended)"
+    IDS_INST_SCOPE_MACHINE_ACCESS   "All users on this computer"
+    IDS_INST_SCOPE_MACHINE_LABEL    "All users on this computer (requires administrator)"
+    IDS_INST_OTHER_MACHINE_NOTE     "Note: A system-wide install also exists at %1"
+    IDS_INST_OTHER_USER_NOTE        "Note: A current-user install also exists at %1"
+    IDS_INST_DIR_HEADER             "Install location:"
+    IDS_INST_SHORTCUTS_HEADER       "Shortcuts:"
+    IDS_INST_SHORTCUT_STARTMENU     "Create Start Menu shortcut"
+    IDS_INST_SHORTCUT_DESKTOP       "Create Desktop shortcut"
+    IDS_INST_REQUIRED_SPACE         "Required space: %1"
+    IDS_INST_LAUNCH_APP             "Launch %1"
+    IDS_INST_DESTINATION            "Destination: %1"
+    IDS_INST_PREPARING              "Preparing installation..."
+    IDS_INST_CLOSE_RUNNING_PROMPT   "%1 is currently running from this folder.\n\nClose it automatically to continue installing?"
+    IDS_INST_WORKER_FAILED          "Failed to start installation worker thread."
+    IDS_INST_DONE_INSTALLED         "%1 %2 has been installed."
+    IDS_INST_DONE_UPDATED           "%1 %2 has been updated."
+    IDS_INST_DONE_DETAIL            "Location: %1\r\nInstalled %2 files (%3)."
+    IDS_INST_DONE_STALE             "\r\nCleaned up %1 obsolete file(s) from the previous version."
+    IDS_INST_FAILED_TITLE           "Installation did not complete"
+END
+
+/* Directory awareness strings */
+STRINGTABLE
+BEGIN
+    IDS_DIR_EMPTY_PATH              "Please enter an installation folder."
+    IDS_DIR_FORBIDDEN               "Cannot install directly into a drive root or system folder. Choose a dedicated subfolder (for example, ...\\%1)."
+    IDS_DIR_IS_FILE                 "A file already exists at the selected installation path."
+    IDS_DIR_NO_SPACE                "Not enough free disk space (%1 required, %2 available)."
+    IDS_DIR_EXISTING_MANIFEST       "Existing %1 installation detected (%2 tracked files). Obsolete files will be cleaned up."
+    IDS_DIR_PORTABLE_PRESERVED      " Portable user data will be preserved."
+    IDS_DIR_USER_FILES_PRESERVED    " %1 user file(s)/folder(s) will be kept untouched."
+    IDS_DIR_LEGACY_DETECTED         "Legacy %1 installation detected. Upgrading will begin tracking installed files for clean updates and removal."
+    IDS_DIR_UNTRACKED_WARN          "Warning: Folder already contains %1 existing item(s)"
+    IDS_DIR_UNTRACKED_SAMPLES       " (%1)"
+    IDS_DIR_UNTRACKED_TAIL          ". They will not be deleted, or choose an empty subfolder."
+    IDS_DIR_EMPTY_READY             "Empty folder ready for installation."
+    IDS_DIR_NEW_FOLDER              "New folder will be created."
+    IDS_DIR_FREE_SPACE              " %1 free on drive."
+    IDS_DIR_RUNNING_NOTICE          " Running launcher in this folder will be closed."
+    IDS_DIR_INVALID_PATH            "The selected installation path contains invalid characters or reserved names."
+    IDS_DIR_DRIVE_MISSING           "The selected drive does not exist or is not accessible."
+    IDS_DIR_REPARSE_POINT           "Cannot install into or through a symbolic link or directory junction."
+END
+
+/* Uninstaller window strings */
+STRINGTABLE
+BEGIN
+    IDS_UNINST_WINDOW_TITLE         "Uninstall %1"
+    IDS_UNINST_SUBTITLE_USER        "Current user installation"
+    IDS_UNINST_SUBTITLE_MACHINE     "System-wide installation"
+    IDS_UNINST_SUBTITLE_WITH_VER    "Version %1 — %2"
+    IDS_UNINST_PATH_HEADER          "Install location:"
+    IDS_UNINST_SUMMARY_MANIFEST     "%1 tracked application files will be removed from this folder."
+    IDS_UNINST_SUMMARY_PORTABLE     " Portable launcher data in this folder will be kept."
+    IDS_UNINST_SUMMARY_EXTRA        " %1 additional user file(s)/folder(s) will be kept untouched."
+    IDS_UNINST_SUMMARY_LEGACY       "Only known %1 launcher and runtime files in this folder will be removed. Other files will be kept untouched."
+    IDS_UNINST_REMOVE_DATA          "Also delete user data, Minecraft instances, and settings"
+    IDS_UNINST_REMOVE_DATA_WARN     "You selected to delete all %1 user data, including Minecraft instances, worlds, screenshots, and settings in:\n\n%2\n\nThis cannot be undone. Are you sure you want to continue?"
+    IDS_UNINST_CLOSE_RUNNING_PROMPT "%1 is currently running from this folder.\n\nClose it automatically to continue uninstalling?"
+    IDS_UNINST_REMOVING_FILES       "Removing installed files..."
+    IDS_UNINST_WORKER_FAILED        "Failed to start uninstaller worker thread."
+    IDS_UNINST_DIR_NOT_FOUND        "Installation directory was not found: %1"
+    IDS_UNINST_STAGE_FAILED         "Failed to stage uninstaller: %1"
+    IDS_UNINST_START_WORKER_FAILED  "Failed to start uninstaller worker: %1"
+    IDS_UNINST_DONE_TITLE           "%1 has been uninstalled."
+    IDS_UNINST_DONE_FILES           "Removed %1 file(s)."
+    IDS_UNINST_DONE_FILES_SHORTCUTS "Removed %1 file(s) and %2 shortcut(s)."
+    IDS_UNINST_DONE_KEPT_FILES      "\r\n\r\n%1 user file(s)/folder(s) in %2 were left untouched."
+    IDS_UNINST_DONE_DATA_DELETED    "\r\n\r\nUser data in %1 was deleted."
+    IDS_UNINST_FAILED_TITLE         "Uninstallation failed"
+END
+
+/* Engine progress strings */
+STRINGTABLE
+BEGIN
+    IDS_PROG_PREPARE_DIR            "Preparing installation directory..."
+    IDS_PROG_CLOSE_RUNNING          "Closing running %1 processes..."
+    IDS_PROG_EXTRACT_FILE           "Extracting %1 (%2 of %3)..."
+    IDS_PROG_FINALIZE_EXTRACT       "Finalizing extracted files..."
+    IDS_PROG_CLEAN_OBSOLETE         "Cleaning up obsolete files..."
+    IDS_PROG_CLEAN_LEGACY           "Cleaning up obsolete legacy files..."
+    IDS_PROG_CREATE_SHORTCUTS       "Creating shortcuts..."
+    IDS_PROG_WRITE_MANIFEST         "Writing installation manifest..."
+    IDS_PROG_REGISTER               "Registering installation..."
+    IDS_PROG_INSTALL_DONE           "Installation complete."
+    IDS_PROG_CHECK_RUNNING          "Checking running %1 processes..."
+    IDS_PROG_REMOVE_FILE            "Removing %1..."
+    IDS_PROG_REMOVE_SHORTCUTS       "Removing shortcuts..."
+    IDS_PROG_REMOVE_REGISTRY        "Removing registry entries..."
+    IDS_PROG_REMOVE_USER_DATA       "Removing user data..."
+    IDS_PROG_UNINSTALL_DONE         "Uninstallation complete."
+    IDS_ERR_INSTALL_CANCELLED       "Installation was cancelled."
+    IDS_ERR_UNINSTALL_CANCELLED     "Uninstallation was cancelled."
+    IDS_ERR_STILL_RUNNING           "%1 is still running from '%2'. Please close it and try again."
+END

@@ -4,7 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
-#include <Result.h>
+#include <pmc/Result.h>
 #include <minecraft/Library.h>
 #include <minecraft/VersionFile.h>
 

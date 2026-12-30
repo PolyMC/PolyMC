@@ -28,7 +28,7 @@
 #include <variant>
 #include <vector>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace NBT
 {

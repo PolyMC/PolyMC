@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QString>
-#include "Result.h"
+#include <pmc/Result.h>
 #include "settings/SettingsObject.h"
 
 class MCEditTool

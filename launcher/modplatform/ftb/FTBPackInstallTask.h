@@ -41,7 +41,7 @@
 
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "net/NetJob.h"

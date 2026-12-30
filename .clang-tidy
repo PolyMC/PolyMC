@@ -14,7 +14,7 @@ WarningsAsErrors: >-
   custom-no-std-minmax,
   custom-no-deref-member
 
-HeaderFilterRegex: '[/\\](launcher|tests|buildconfig)[/\\]'
+HeaderFilterRegex: '[/\\](launcher|pmc|installer|tests|buildconfig)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](build[^/\\]*|libraries)[/\\]|_autogen[/\\]|[/\\](ui|moc|qrc)_[^/\\]*$'
 SystemHeaders: false
 FormatStyle: file

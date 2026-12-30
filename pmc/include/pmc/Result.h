@@ -17,8 +17,18 @@
 
 #pragma once
 
+#ifdef QT_CORE_LIB
 #include <QString>
 #include <QtAssert>
+#ifndef PMC_ASSERT
+#define PMC_ASSERT(cond) Q_ASSERT(cond)
+#endif
+#else
+#ifndef PMC_ASSERT
+#include <cassert>
+#define PMC_ASSERT(cond) assert(cond)
+#endif
+#endif
 
 #include <concepts>
 #include <initializer_list>
@@ -26,8 +36,7 @@
 #include <type_traits>
 #include <utility>
 
-// We want to maintain C++20. This works across the tested compilers
-// GCC 12.4+, Clang 17+, MSVC 19.29+ (VS2019)
+// Strict C++20 across GCC 12.4+, Clang 17+, MSVC 19.29+ (VS2019).
 
 struct UnexpectTag
 {
@@ -271,7 +280,7 @@ private:
 template <typename E>
 Unexpected(E) -> Unexpected<E>;
 
-#ifdef QT_USE_QSTRINGBUILDER
+#if defined(QT_CORE_LIB) && defined(QT_USE_QSTRINGBUILDER)
 template <typename A, typename B>
 Unexpected(QStringBuilder<A, B>)
     -> Unexpected<typename QStringBuilder<A, B>::ConvertTo>;
@@ -662,56 +671,56 @@ public:
 
     [[nodiscard]] constexpr T& value() & noexcept
     {
-        Q_ASSERT(m_has_value);
+        PMC_ASSERT(m_has_value);
         return m_value;
     }
     [[nodiscard]] constexpr const T& value() const& noexcept
     {
-        Q_ASSERT(m_has_value);
+        PMC_ASSERT(m_has_value);
         return m_value;
     }
     [[nodiscard]] constexpr T&& value() && noexcept
     {
-        Q_ASSERT(m_has_value);
+        PMC_ASSERT(m_has_value);
         return std::move(m_value);
     }
     [[nodiscard]] constexpr const T&& value() const&& noexcept
     {
-        Q_ASSERT(m_has_value);
+        PMC_ASSERT(m_has_value);
         return std::move(m_value);
     }
 
     [[nodiscard]] constexpr E& error() & noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return m_error;
     }
     [[nodiscard]] constexpr const E& error() const& noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return m_error;
     }
     [[nodiscard]] constexpr E&& error() && noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return std::move(m_error);
     }
     [[nodiscard]] constexpr const E&& error() const&& noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return std::move(m_error);
     }
 
     [[nodiscard]] constexpr Unexpected<E> takeError() & noexcept(
         std::is_nothrow_move_constructible_v<E>)
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return Unexpected<E>(std::move(m_error));
     }
     [[nodiscard]] constexpr Unexpected<E> takeError() && noexcept(
         std::is_nothrow_move_constructible_v<E>)
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return Unexpected<E>(std::move(m_error));
     }
 
@@ -1121,40 +1130,40 @@ public:
 
     constexpr void value() const noexcept
     {
-        Q_ASSERT(m_has_value);
+        PMC_ASSERT(m_has_value);
     }
 
     [[nodiscard]] constexpr E& error() & noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return m_error;
     }
     [[nodiscard]] constexpr const E& error() const& noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return m_error;
     }
     [[nodiscard]] constexpr E&& error() && noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return std::move(m_error);
     }
     [[nodiscard]] constexpr const E&& error() const&& noexcept
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return std::move(m_error);
     }
 
     [[nodiscard]] constexpr Unexpected<E> takeError() & noexcept(
         std::is_nothrow_move_constructible_v<E>)
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return Unexpected<E>(std::move(m_error));
     }
     [[nodiscard]] constexpr Unexpected<E> takeError() && noexcept(
         std::is_nothrow_move_constructible_v<E>)
     {
-        Q_ASSERT(!m_has_value);
+        PMC_ASSERT(!m_has_value);
         return Unexpected<E>(std::move(m_error));
     }
 
@@ -1210,8 +1219,10 @@ private:
     bool m_has_value;
 };
 
+#ifdef QT_CORE_LIB
 template <typename T = void, typename E = QString>
 using Result = Expected<T, E>;
+#endif
 
 #define PTRY_CONCAT_IMPL(a, b) a##b
 #define PTRY_CONCAT(a, b) PTRY_CONCAT_IMPL(a, b)

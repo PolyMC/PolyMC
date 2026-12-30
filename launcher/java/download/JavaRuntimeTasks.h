@@ -24,7 +24,7 @@
 #include <memory>
 
 #include "JavaRuntime.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 #include "tasks/TransferProgress.h"

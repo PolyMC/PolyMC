@@ -44,7 +44,7 @@
 #include <list>
 
 #include <Version.h>
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModTypes.h"
 #include "net/NetJob.h"
 

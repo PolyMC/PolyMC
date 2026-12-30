@@ -1,5 +1,5 @@
 #pragma once
-#include "Result.h"
+#include <pmc/Result.h>
 #include <QByteArray>
 #include <QByteArrayView>
 

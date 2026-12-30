@@ -46,7 +46,7 @@
 #include <QUrl>
 #include <QVector>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 class MinecraftInstance;
 

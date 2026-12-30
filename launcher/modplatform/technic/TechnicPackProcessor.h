@@ -17,7 +17,7 @@
 
 #include <QString>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "settings/SettingsObject.h"
 
 namespace Technic

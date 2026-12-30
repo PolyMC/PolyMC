@@ -21,7 +21,7 @@
 #include <QFileInfo>
 #include <QString>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 struct GameType
 {

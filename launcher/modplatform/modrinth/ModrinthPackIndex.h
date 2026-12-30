@@ -20,7 +20,7 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>

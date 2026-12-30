@@ -36,7 +36,7 @@
 #pragma once
 
 #include "PathMatcher.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include <QByteArray>
 #include <QByteArrayView>

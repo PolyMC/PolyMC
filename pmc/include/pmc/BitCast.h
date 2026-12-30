@@ -19,8 +19,10 @@
 
 #include <type_traits>
 
-// We want to maintain C++20. This works across the tested compilers
-// GCC 12+, Clang 17+, MSVC 19.29+ (VS2019)
+// Strict C++20 across GCC 12.4+, Clang 17+, MSVC 19.29+ (VS2019).
+
+namespace pmc
+{
 
 template <typename To, typename From>
 [[nodiscard]] inline constexpr To bitCast(const From& value) noexcept
@@ -33,3 +35,5 @@ template <typename To, typename From>
                   "bitCast source type must be trivially copyable");
     return __builtin_bit_cast(To, value);
 }
+
+}  // namespace pmc

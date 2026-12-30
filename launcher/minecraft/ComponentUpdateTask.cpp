@@ -17,7 +17,7 @@
 #include "OneSixVersionFormat.h"
 #include "PackProfile.h"
 #include "ProblemProvider.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "Version.h"
 #include "meta/Index.h"
 #include "meta/JsonFormat.h"

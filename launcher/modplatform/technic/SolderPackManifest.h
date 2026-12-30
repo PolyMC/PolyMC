@@ -22,7 +22,7 @@
 #include <QVector>
 #include <QJsonObject>
 
-#include "Result.h"
+#include <pmc/Result.h>
 
 namespace TechnicSolder
 {

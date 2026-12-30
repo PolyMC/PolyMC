@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "Version.h"
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/ResourceFolderModel.h"

@@ -52,7 +52,7 @@
 #include <vector>
 
 #include "Resource.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include "tasks/Task.h"
 
 class Mod;

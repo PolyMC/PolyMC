@@ -6,7 +6,7 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include "minecraft/InstanceContentClassifier.h"
 #include "minecraft/MinecraftInstance.h"

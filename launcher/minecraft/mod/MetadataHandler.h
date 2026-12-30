@@ -23,7 +23,7 @@
 #include <QVariant>
 #include <optional>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "modplatform/ModIndex.h"
 #include "modplatform/packwiz/Packwiz.h"
 

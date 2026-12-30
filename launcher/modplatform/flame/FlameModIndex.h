@@ -7,7 +7,7 @@
 #include "modplatform/ModIndex.h"
 
 #include "QObjectPtr.h"
-#include "Result.h"
+#include <pmc/Result.h>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>

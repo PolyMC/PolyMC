@@ -50,7 +50,7 @@
 #include <utility>
 #include <vector>
 
-#include "Result.h"
+#include <pmc/Result.h>
 #include "minecraft/mod/Mod.h"
 
 struct TransferProgress;

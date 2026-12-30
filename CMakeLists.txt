@@ -25,6 +25,7 @@ option(Launcher_LEGACY_BUILD "Mark this build as a special 'legacy' build for ol
 option(Launcher_FORCE_BUNDLED_LIBS "Prevent using system libraries if available as submodules" OFF)
 option(Launcher_LIBARCHIVE_STATIC "Define LIBARCHIVE_STATIC when linking static libarchive on Windows" OFF)
 option(Launcher_STRICT_DRM "Prevent offline mode or custom yggdrasil without an existing Minecraft account." OFF)
+option(Launcher_BUILD_INSTALLER "Build the custom Windows installer and uninstaller" ON)
 
 if(USE_CCACHE)
     find_program(CCACHE_BINARY "${CCACHE_PATH}" REQUIRED)
@@ -280,6 +281,7 @@ else()
     )
 endif()
 
+add_subdirectory(pmc)
 add_subdirectory(libraries/launcher)
 add_subdirectory(libraries/javacheck)
 add_subdirectory(libraries/LocalPeer)
@@ -287,6 +289,9 @@ add_subdirectory(buildconfig)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)
+endif()
+if(WIN32 AND Launcher_BUILD_INSTALLER)
+    add_subdirectory(installer)
 endif()
 # Keep launcher last so install() deployment runs after all bundled assets are installed.
 add_subdirectory(launcher)

@@ -5,7 +5,7 @@
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
-#include "Result.h"
+#include <pmc/Result.h>
 
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/MinecraftInstance.h"

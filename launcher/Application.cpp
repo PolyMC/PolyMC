@@ -59,10 +59,6 @@
 #include "ui/themes/Theme.h"
 #include "ui/themes/ThemeUtils.h"
 
-#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
-#include "ui/WinDarkmode.h"
-#endif
-
 #include "ui/setupwizard/SetupWizard.h"
 #include "ui/setupwizard/LanguageWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
@@ -164,6 +160,10 @@ using namespace Qt::StringLiterals;
 #endif
 #include <windows.h>
 #include <stdio.h>
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+#include <pmc/BitCast.h>
+#include <pmc/WinDarkmode.h>
+#endif
 #endif
 
 namespace
@@ -1720,8 +1720,8 @@ void Application::setApplicationTheme(const QString& name, bool initial)
                               (scheme == Qt::ColorScheme::Unknown &&
                                QGuiApplication::styleHints()->colorScheme() ==
                                    Qt::ColorScheme::Dark);
-            WinDarkmode::setWindowDarkModeEnabled(
-                m_d->m_main_window->winId(), dark);
+            pmc::applyWindowDarkMode(
+                pmc::bitCast<HWND>(m_d->m_main_window->winId()), dark);
         }
 #endif
         m_d->m_applying_theme = false;
@@ -1797,8 +1797,8 @@ void Application::onSystemThemeChanged()
         {
             const bool dark = QGuiApplication::styleHints()->colorScheme() ==
                               Qt::ColorScheme::Dark;
-            WinDarkmode::setWindowDarkModeEnabled(
-                m_d->m_main_window->winId(), dark);
+            pmc::applyWindowDarkMode(
+                pmc::bitCast<HWND>(m_d->m_main_window->winId()), dark);
         }
 #endif
         Q_EMIT applicationThemeChanged();
@@ -2192,8 +2192,8 @@ MainWindow* Application::showMainWindow()
                           (scheme == Qt::ColorScheme::Unknown &&
                            QGuiApplication::styleHints()->colorScheme() ==
                                Qt::ColorScheme::Dark);
-        WinDarkmode::setWindowDarkModeEnabled(m_d->m_main_window->winId(),
-                                              dark);
+        pmc::applyWindowDarkMode(
+            pmc::bitCast<HWND>(m_d->m_main_window->winId()), dark);
 #endif
         connect(m_d->m_main_window.get(), &MainWindow::firstPaintDone, this,
                 &Application::startDeferredAccountRefresh,
