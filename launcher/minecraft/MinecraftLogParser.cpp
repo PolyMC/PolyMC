@@ -24,84 +24,90 @@ using namespace Qt::StringLiterals;
 namespace MinecraftLogParser
 {
 
-MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum level)
+MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum previous,
+                              MessageLevel::Enum fallback)
 {
-    static const QRegularExpression re(
-        u"\\[(?<timestamp>[0-9:]+)\\] \\[[^/]+/(?<level>[^\\]]+)\\]"_s);
-    const auto match = re.matchView(line);
-    if (match.hasMatch())
+    // New style logs from log4j:
+    // [12:50:56] [Render thread/INFO]: ...
+    // [23Jul2026 18:12:07.877] [main/WARN] [Logger/]: ...
+    static const QRegularExpression log4j_re(
+        u"^\\[[^\\]]+\\] \\[[^\\]]+/(?<level>[^/\\]]+)\\]"_s);
+    if (const auto match = log4j_re.matchView(line); match.hasMatch())
     {
-        // New style logs from log4j
-        const QStringView level_name = match.capturedView(u"level");
-        if (level_name == "INFO"_L1)
+        const auto parsed =
+            MessageLevel::getLevel(match.capturedView(u"level"));
+        if (parsed != MessageLevel::Unknown)
         {
-            level = MessageLevel::Message;
-        }
-        if (level_name == "WARN"_L1)
-        {
-            level = MessageLevel::Warning;
-        }
-        if (level_name == "ERROR"_L1)
-        {
-            level = MessageLevel::Error;
-        }
-        if (level_name == "FATAL"_L1)
-        {
-            level = MessageLevel::Fatal;
-        }
-        if (level_name == "TRACE"_L1 || level_name == "DEBUG"_L1)
-        {
-            level = MessageLevel::Debug;
+            return parsed;
         }
     }
-    else
+
+    // Old style Forge / JUL logs
+    if (line.contains("[INFO]"_L1) || line.contains("[CONFIG]"_L1) ||
+        line.contains("[FINE]"_L1) || line.contains("[FINER]"_L1) ||
+        line.contains("[FINEST]"_L1))
     {
-        // Old style forge logs
-        if (line.contains("[INFO]"_L1) || line.contains("[CONFIG]"_L1) ||
-            line.contains("[FINE]"_L1) || line.contains("[FINER]"_L1) ||
-            line.contains("[FINEST]"_L1))
-        {
-            level = MessageLevel::Message;
-        }
-        if (line.contains("[SEVERE]"_L1) || line.contains("[STDERR]"_L1))
-        {
-            level = MessageLevel::Error;
-        }
-        if (line.contains("[WARNING]"_L1))
-        {
-            level = MessageLevel::Warning;
-        }
-        if (line.contains("[DEBUG]"_L1))
-        {
-            level = MessageLevel::Debug;
-        }
+        return MessageLevel::Info;
     }
+    if (line.contains("[SEVERE]"_L1) || line.contains("[STDERR]"_L1))
+    {
+        return MessageLevel::Error;
+    }
+    if (line.contains("[WARNING]"_L1))
+    {
+        return MessageLevel::Warning;
+    }
+    if (line.contains("[DEBUG]"_L1))
+    {
+        return MessageLevel::Debug;
+    }
+
     if (line.contains("overwriting existing"_L1))
     {
         return MessageLevel::Fatal;
     }
 
-    // NOTE: this diverges from the real regexp. no unicode, the first section
-    // is + instead of *
-    static const QString java_symbol =
-        u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$][a-zA-Z\\d_$]*"_s;
-    static const QRegularExpression at_java_symbol_re(u"\\s+at "_s +
-                                                      java_symbol);
-    static const QRegularExpression caused_by_re(u"Caused by: "_s +
-                                                 java_symbol);
-    static const QRegularExpression exception_re(
-        u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$]?[a-zA-Z\\d_$]*"
-        "(Exception|Error|Throwable)"_s);
-    static const QRegularExpression more_re(u"\\.\\.\\. \\d+ more$"_s);
-    if (line.contains("Exception in thread"_L1) ||
-        at_java_symbol_re.matchView(line).hasMatch() ||
-        caused_by_re.matchView(line).hasMatch() ||
-        exception_re.matchView(line).hasMatch() ||
-        more_re.matchView(line).hasMatch())
+    if (line.startsWith("Caused by: "_L1) ||
+        line.startsWith("Exception in thread"_L1) ||
+        line.contains("Exception: "_L1) || line.contains("Throwable: "_L1))
     {
         return MessageLevel::Error;
     }
-    return level;
+
+    // Java class-qualified Exception / Error / Throwable without a trailing
+    // colon (e.g. bare "java.lang.NullPointerException")
+    static const QRegularExpression exception_re(
+        u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$]?[a-zA-Z\\d_$]*"
+        "(Exception|Error|Throwable)"_s);
+    if (exception_re.matchView(line).hasMatch())
+    {
+        return MessageLevel::Error;
+    }
+
+    if (line.startsWith(u'\t') || line.startsWith(u' '))
+    {
+        if (previous != MessageLevel::Unknown &&
+            previous != MessageLevel::Launcher &&
+            previous != MessageLevel::StdOut &&
+            previous != MessageLevel::StdErr)
+        {
+            return previous;
+        }
+        // Stack frames when no prior structured level is known (supports
+        // Java 9+ module/classloader prefixes like
+        // "TRANSFORMER/minecraft@1.20.1/net.minecraft...").
+        static const QRegularExpression stack_frame_re(
+            u"^\\s+at [\\w.$@/-]+\\("_s);
+        static const QRegularExpression more_re(
+            u"^\\s+\\.\\.\\. \\d+ more$"_s);
+        if (stack_frame_re.matchView(line).hasMatch() ||
+            more_re.matchView(line).hasMatch())
+        {
+            return MessageLevel::Error;
+        }
+    }
+
+    return fallback;
 }
 
 PathMatcher logFileMatcher()

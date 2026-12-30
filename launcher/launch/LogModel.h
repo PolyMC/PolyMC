@@ -30,6 +30,8 @@ public:
     void setLineWrap(bool state);
     bool wrapLines() const;
 
+    [[nodiscard]] MessageLevel::Enum previousLevel() const noexcept;
+
     enum Roles
     {
         LevelRole = Qt::UserRole

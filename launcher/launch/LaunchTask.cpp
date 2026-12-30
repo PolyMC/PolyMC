@@ -38,6 +38,7 @@
 #include "launch/LaunchTask.h"
 #include "Application.h"
 #include "MessageLevel.h"
+#include "minecraft/MinecraftLogParser.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/AuthSession.h"
 #include "tasks/Task.h"
@@ -368,17 +369,20 @@ void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
         level = inner_level;
     }
 
+    auto* model = getLogModel();
+
     // If the level is still undetermined, guess level
     if (level == MessageLevel::StdErr || level == MessageLevel::StdOut ||
         level == MessageLevel::Unknown)
     {
-        level = m_instance->guessLevel(line, level);
+        level = MinecraftLogParser::guessLevel(line, model->previousLevel(),
+                                               level);
     }
 
     // censor private user info
     line = censorPrivateInfo(line);
 
-    getLogModel()->append(level, line);
+    model->append(level, line);
 }
 
 void LaunchTask::emitSucceeded()

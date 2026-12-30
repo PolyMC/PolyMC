@@ -213,4 +213,15 @@ bool LogModel::wrapLines() const
     return m_lineWrap;
 }
 
+MessageLevel::Enum LogModel::previousLevel() const noexcept
+{
+    if (m_numLines == 0)
+    {
+        return MessageLevel::Unknown;
+    }
+    const int content_size = static_cast<int>(m_content.size());
+    const int last_row = (m_firstLine + m_numLines - 1) % content_size;
+    return m_content[last_row].level;
+}
+
 #include "moc_LogModel.cpp"

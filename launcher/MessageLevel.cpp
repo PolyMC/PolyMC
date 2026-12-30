@@ -4,31 +4,35 @@ using namespace Qt::StringLiterals;
 
 MessageLevel::Enum MessageLevel::getLevel(QStringView name) noexcept
 {
-    if (name == "Launcher"_L1)
+    const QStringView trimmed = name.trimmed();
+    if (trimmed.compare("Launcher"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Launcher;
     }
-    if (name == "Debug"_L1)
+    if (trimmed.compare("Trace"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("Debug"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Debug;
     }
-    if (name == "Info"_L1)
+    if (trimmed.compare("Info"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Info;
     }
-    if (name == "Message"_L1)
+    if (trimmed.compare("Message"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Message;
     }
-    if (name == "Warning"_L1)
+    if (trimmed.compare("Warn"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("Warning"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Warning;
     }
-    if (name == "Error"_L1)
+    if (trimmed.compare("Error"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("Critical"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Error;
     }
-    if (name == "Fatal"_L1)
+    if (trimmed.compare("Fatal"_L1, Qt::CaseInsensitive) == 0)
     {
         return MessageLevel::Fatal;
         // Skip PrePost, it's not exposed to !![]!

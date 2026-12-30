@@ -789,12 +789,6 @@ QStringList MinecraftInstance::verboseDescription(
     return MinecraftLaunchBuilder::verboseDescription(*this, std::move(target));
 }
 
-MessageLevel::Enum MinecraftInstance::guessLevel(const QString& line,
-                                                 MessageLevel::Enum level)
-{
-    return m_valid ? MinecraftLogParser::guessLevel(line, level) : level;
-}
-
 PathMatcher MinecraftInstance::getLogFileMatcher()
 {
     return m_valid ? MinecraftLogParser::logFileMatcher() : PathMatcher{};

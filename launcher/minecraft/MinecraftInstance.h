@@ -215,8 +215,6 @@ public:
     [[nodiscard]] QStringList processMinecraftArgs(
         AuthSessionPtr session, MinecraftServerTargetPtr target) const;
 
-    [[nodiscard]] MessageLevel::Enum guessLevel(const QString& line,
-                                                MessageLevel::Enum level);
     [[nodiscard]] PathMatcher getLogFileMatcher();
     [[nodiscard]] QString getLogFileRoot();
     [[nodiscard]] QString getStatusbarDescription();

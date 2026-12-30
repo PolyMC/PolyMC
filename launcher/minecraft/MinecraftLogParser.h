@@ -25,7 +25,9 @@
 namespace MinecraftLogParser
 {
 
-MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum level);
+[[nodiscard]] MessageLevel::Enum guessLevel(
+    QStringView line, MessageLevel::Enum previous,
+    MessageLevel::Enum fallback = MessageLevel::Unknown);
 PathMatcher logFileMatcher();
 
 }  // namespace MinecraftLogParser

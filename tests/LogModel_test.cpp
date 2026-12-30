@@ -15,14 +15,18 @@ private Q_SLOTS:
         LogModel model;
         model.setMaxLines(3);
         QCOMPARE(model.rowCount(), 0);
+        QCOMPARE(model.previousLevel(), MessageLevel::Unknown);
         QVERIFY(model.toPlainText().isEmpty());
 
         QSignalSpy insert_spy(&model, &QAbstractItemModel::rowsInserted);
         QSignalSpy remove_spy(&model, &QAbstractItemModel::rowsRemoved);
 
         model.append(MessageLevel::Info, u"one"_s);
+        QCOMPARE(model.previousLevel(), MessageLevel::Info);
         model.append(MessageLevel::Warning, u"two"_s);
+        QCOMPARE(model.previousLevel(), MessageLevel::Warning);
         model.append(MessageLevel::Error, u"three"_s);
+        QCOMPARE(model.previousLevel(), MessageLevel::Error);
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(insert_spy.count(), 3);
         QCOMPARE(remove_spy.count(), 0);
@@ -31,7 +35,9 @@ private Q_SLOTS:
                  static_cast<int>(MessageLevel::Warning));
 
         model.append(MessageLevel::Debug, u"four"_s);
+        QCOMPARE(model.previousLevel(), MessageLevel::Debug);
         model.append(MessageLevel::Fatal, u"five"_s);
+        QCOMPARE(model.previousLevel(), MessageLevel::Fatal);
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(remove_spy.count(), 2);
         QCOMPARE(insert_spy.count(), 5);
@@ -76,6 +82,7 @@ private Q_SLOTS:
 
         model.clear();
         QCOMPARE(model.rowCount(), 0);
+        QCOMPARE(model.previousLevel(), MessageLevel::Unknown);
         QVERIFY(model.toPlainText().isEmpty());
 
         model.append(MessageLevel::Info, u"x"_s);
