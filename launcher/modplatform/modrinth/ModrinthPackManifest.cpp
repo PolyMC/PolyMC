@@ -52,7 +52,11 @@ namespace Modrinth
 namespace
 {
 
-ModrinthAPI g_modrinth_manifest_api;
+const ModrinthAPI& defaultModrinthManifestApi()
+{
+    static const ModrinthAPI instance;
+    return instance;
+}
 
 bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 {
@@ -65,7 +69,7 @@ bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 Result<> loadIndexedPack(Modpack& pack, const QJsonObject& obj,
                          const ModrinthAPI* api) noexcept
 {
-    const auto& source_api = api ? *api : g_modrinth_manifest_api;
+    const auto& source_api = api ? *api : defaultModrinthManifestApi();
 
     pack.id = Json::ensureString(obj, "project_id");
     // Search results call it project_id, projects themselves id
@@ -88,7 +92,7 @@ Result<> loadIndexedPack(Modpack& pack, const QJsonObject& obj,
 Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
                          const ModrinthAPI* api) noexcept
 {
-    const auto& source_api = api ? *api : g_modrinth_manifest_api;
+    const auto& source_api = api ? *api : defaultModrinthManifestApi();
 
     pack.extra.body = Json::ensureString(obj, "body");
     pack.extra.projectUrl =

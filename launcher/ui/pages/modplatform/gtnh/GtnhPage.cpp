@@ -49,10 +49,6 @@ QIcon GtnhPage::icon() const
 
 namespace
 {
-// Bundled logo, copied into the icon list when the instance is created
-const QString g_gtnh_icon_path =
-    QStringLiteral(":/icons/multimc/128x128/gtnh.png");
-
 constexpr int g_version_role = Qt::UserRole;
 constexpr int g_min_java_role = Qt::UserRole + 1;
 }  // namespace
@@ -347,7 +343,9 @@ void GtnhPage::suggestCurrent()
                                        u"GT New Horizons"_s, version->version(),
                                        QString::number(min_java));
     m_dialog->setSuggestedPack(name, import_task);
-    m_dialog->setSuggestedIconFromFile(g_gtnh_icon_path, u"gtnh"_s);
+    // Bundled logo, copied into the icon list when the instance is created
+    m_dialog->setSuggestedIconFromFile(
+        QStringLiteral(":/icons/multimc/128x128/gtnh.png"), u"gtnh"_s);
 }
 
 #include "moc_GtnhPage.cpp"

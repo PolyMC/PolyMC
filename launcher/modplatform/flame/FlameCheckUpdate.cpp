@@ -25,8 +25,6 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-const FlameAPI g_flame_update_api{};
-
 QByteArray succeededData(const Net::Request* download)
 {
     return download && download->getState() == Task::State::Succeeded
@@ -161,8 +159,9 @@ void FlameCheckUpdate::executeTask()
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders,
                                        m_resource_type};
+        const FlameAPI flame_api;
         auto download = Net::Request::makeByteArray(
-            QUrl(g_flame_update_api.getLatestVersionURL(args)));
+            QUrl(flame_api.getLatestVersionURL(args)));
         m_checks.push_back({mod, download.get()});
         versions_job->addNetAction(std::move(download));
     }
@@ -250,8 +249,9 @@ void FlameCheckUpdate::onVersionsFinished()
         {
             Update update{mod, latest_version, mod->version(), nullptr,
                           nullptr};
+            const FlameAPI flame_api;
             auto changelog_download = Net::Request::makeByteArray(
-                QUrl(g_flame_update_api.getModFileChangelogURL(
+                QUrl(flame_api.getModFileChangelogURL(
                     latest_version.addonId.toInt(),
                     latest_version.fileId.toInt())));
             update.m_changelog_download = changelog_download.get();

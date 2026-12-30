@@ -32,7 +32,11 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-ModrinthAPI g_modrinth_index_api;
+const ModrinthAPI& defaultModrinthIndexApi()
+{
+    static const ModrinthAPI instance;
+    return instance;
+}
 
 bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
                             const ModPlatform::IndexedVersion& b)
@@ -48,7 +52,7 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
                                    ModAPI::ResourceType type,
                                    const ModrinthAPI* api) noexcept
 {
-    const auto& source_api = api ? *api : g_modrinth_index_api;
+    const auto& source_api = api ? *api : defaultModrinthIndexApi();
 
     pack.addonId = Json::ensureString(obj, "project_id");
     if (pack.addonId.toString().isEmpty())

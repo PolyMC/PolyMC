@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QUrl>
 
+#include <array>
 #include <memory>
 #include <utility>
 
@@ -42,10 +43,13 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-const QMap<QString, QString> g_forge_map = {{u"1.2.5"_s, u"3.4.9.171"_s},
-                                            {u"1.4.2"_s, u"6.0.1.355"_s},
-                                            {u"1.4.7"_s, u"6.6.2.534"_s},
-                                            {u"1.5.2"_s, u"7.8.1.737"_s}};
+constexpr std::array<std::pair<QLatin1StringView, QLatin1StringView>, 4>
+    k_legacy_forge_map = {{
+        {"1.2.5"_L1, "3.4.9.171"_L1},
+        {"1.4.2"_L1, "6.0.1.355"_L1},
+        {"1.4.7"_L1, "6.6.2.534"_L1},
+        {"1.5.2"_L1, "7.8.1.737"_L1},
+    }};
 
 QString targetFolderForContentType(InstanceContentType type)
 {
@@ -524,11 +528,17 @@ void FlameCreationTask::startCreation()
             // resolution and knowledge of the metadata.
             if (forge_version == "recommended"_L1)
             {
-                if (g_forge_map.contains(minecraft_version))
+                bool mapped = false;
+                for (const auto& [mc_ver, legacy_forge] : k_legacy_forge_map)
                 {
-                    forge_version = g_forge_map[minecraft_version];
+                    if (minecraft_version == mc_ver)
+                    {
+                        forge_version = QString(legacy_forge);
+                        mapped = true;
+                        break;
+                    }
                 }
-                else
+                if (!mapped)
                 {
                     logWarning(tr("Could not map recommended Forge version for "
                                   "Minecraft %1")
