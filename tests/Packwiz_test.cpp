@@ -17,8 +17,10 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <QTest>
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
 #include <QUrl>
 
 #include <modplatform/ModIndex.h>
@@ -96,6 +98,52 @@ private Q_SLOTS:
         QCOMPARE(metadata.provider, ModPlatform::Provider::FLAME);
         QCOMPARE(metadata.file_id, 3509043);
         QCOMPARE(metadata.project_id, 327154);
+    }
+
+    void roundTripCurseforge64BitIds()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QDir index_dir(tmp.path());
+
+        Packwiz::V1::Mod written;
+        written.slug = u"big-id-mod"_s;
+        written.name = u"Big ID Mod"_s;
+        written.filename = u"big-id-mod.jar"_s;
+        written.mode = u"metadata:curseforge"_s;
+        written.url = QUrl(u"https://edge.forgecdn.net/files/1/2/big.jar"_s);
+        written.hash_format = u"sha1"_s;
+        written.hash = u"0123456789abcdef0123456789abcdef01234567"_s;
+        written.provider = ModPlatform::Provider::FLAME;
+        written.file_id = QVariant::fromValue<qint64>(5000000001LL);
+        written.project_id = QVariant::fromValue<qint64>(3000000002LL);
+
+        const auto save_res = Packwiz::V1::updateModIndex(index_dir, written);
+        QVERIFY2(save_res, qPrintable(save_res ? QString() : save_res.error()));
+
+        const auto read_res =
+            Packwiz::V1::getIndexForMod(index_dir, u"big-id-mod"_s);
+        QVERIFY2(read_res, qPrintable(read_res ? QString() : read_res.error()));
+        QCOMPARE(read_res.value().file_id.toLongLong(), 5000000001LL);
+        QCOMPARE(read_res.value().project_id.toLongLong(), 3000000002LL);
+
+        // Missing integer project-id must be rejected instead of defaulting to 0
+        QFile bad_file(index_dir.absoluteFilePath(u"bad-cf.pw.toml"_s));
+        QVERIFY(bad_file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        bad_file.write(
+            "name = 'Bad CF'\n"
+            "filename = 'bad.jar'\n"
+            "side = 'both'\n"
+            "[download]\n"
+            "mode = 'metadata:curseforge'\n"
+            "url = 'https://example.invalid/bad.jar'\n"
+            "hash-format = 'sha1'\n"
+            "hash = 'deadbeef'\n"
+            "[update.curseforge]\n"
+            "file-id = 'not-an-int'\n"
+            "project-id = 'not-an-int'\n");
+        bad_file.close();
+        QVERIFY(!Packwiz::V1::getIndexForMod(index_dir, u"bad-cf"_s));
     }
 };
 

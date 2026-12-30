@@ -648,6 +648,55 @@ private Q_SLOTS:
                  "Timer has expired. The update never finished.");
         QCOMPARE(model.size(), 2);
     }
+
+    void testOrphanMetadataRejectsTraversalFilename()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        const QString index_dir = FS::pathCombine(mods_dir, u".index"_s);
+        QVERIFY(QDir().mkpath(index_dir));
+
+        const QString outside_file =
+            FS::pathCombine(tmp.path(), u"important.txt"_s);
+        QFile outside(outside_file);
+        QVERIFY(outside.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        outside.write("keep me");
+        outside.close();
+
+        // First load with m_first_folder_load=true is bypassed after one scan;
+        // do an initial empty scan so the second scan runs with clean=false.
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.update());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+
+        QFile evil_meta(FS::pathCombine(index_dir, u"evil.pw.toml"_s));
+        QVERIFY(evil_meta.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        evil_meta.write(
+            "name = 'Evil'\n"
+            "filename = '../important.txt'\n"
+            "side = 'both'\n"
+            "[download]\n"
+            "mode = 'url'\n"
+            "url = 'https://example.invalid/evil.jar'\n"
+            "hash-format = 'sha1'\n"
+            "hash = 'deadbeef'\n"
+            "[update.modrinth]\n"
+            "mod-id = 'evilid'\n"
+            "version = 'ver1'\n");
+        evil_meta.close();
+
+        spy.clear();
+        QVERIFY(model.update());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 0);
+        QVERIFY(QFile::exists(outside_file));
+    }
 };
 
 QTEST_GUILESS_MAIN(ResourceFolderModelTest)

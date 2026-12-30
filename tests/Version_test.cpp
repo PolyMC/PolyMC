@@ -89,6 +89,41 @@ private Q_SLOTS:
         QCOMPARE(v1 > v2, !lessThan && !equal);
         QCOMPARE(v1 == v2, equal);
     }
+
+    void testLoaderCompatibility()
+    {
+        QVERIFY(!Version(QString()).supportsFabricOrQuilt());
+        QVERIFY(!Version(QString()).supportsNeoForge());
+        QVERIFY(!Version(QString()).supportsLiteLoader());
+
+        QVERIFY(!Version(QStringLiteral("b1.7.3")).supportsFabricOrQuilt());
+        QVERIFY(!Version(QStringLiteral("b1.7.3")).supportsNeoForge());
+        QVERIFY(!Version(QStringLiteral("b1.7.3")).supportsLiteLoader());
+
+        QVERIFY(!Version(QStringLiteral("12w30a")).supportsFabricOrQuilt());
+        QVERIFY(!Version(QStringLiteral("12w30a")).supportsNeoForge());
+        QVERIFY(!Version(QStringLiteral("12w30a")).supportsLiteLoader());
+
+        QVERIFY(!Version(QStringLiteral("18w30a")).supportsFabricOrQuilt());
+        QVERIFY(Version(QStringLiteral("18w43b")).supportsFabricOrQuilt());
+        QVERIFY(!Version(QStringLiteral("18w43b")).supportsNeoForge());
+
+        QVERIFY(!Version(QStringLiteral("1.12.2")).supportsFabricOrQuilt());
+        QVERIFY(!Version(QStringLiteral("1.12.2")).supportsNeoForge());
+        QVERIFY(Version(QStringLiteral("1.12.2")).supportsLiteLoader());
+
+        QVERIFY(Version(QStringLiteral("1.14")).supportsFabricOrQuilt());
+        QVERIFY(!Version(QStringLiteral("1.14")).supportsNeoForge());
+        QVERIFY(!Version(QStringLiteral("1.14")).supportsLiteLoader());
+
+        QVERIFY(Version(QStringLiteral("1.20.1")).supportsFabricOrQuilt());
+        QVERIFY(Version(QStringLiteral("1.20.1")).supportsNeoForge());
+        QVERIFY(!Version(QStringLiteral("1.20.1")).supportsLiteLoader());
+
+        QVERIFY(Version(QStringLiteral("26.4.1")).supportsFabricOrQuilt());
+        QVERIFY(Version(QStringLiteral("26.4.1")).supportsNeoForge());
+        QVERIFY(!Version(QStringLiteral("26.4.1")).supportsLiteLoader());
+    }
 };
 
 QTEST_GUILESS_MAIN(VersionTest)

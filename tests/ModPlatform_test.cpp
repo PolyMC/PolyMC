@@ -632,6 +632,46 @@ private Q_SLOTS:
         const InstanceName with_ver(u"Pack"_s, u"1.0"_s);
         QCOMPARE(with_ver.name(), u"Pack 1.0"_s);
     }
+
+    void testFlameLatestVersionFiltersByLoaders()
+    {
+        const QByteArray payload =
+            "{\"data\":["
+            "{\"id\":1001,\"modId\":42,\"displayName\":\"Mod 2.0 Forge\","
+            "\"fileName\":\"mod-2.0-forge.jar\","
+            "\"fileDate\":\"2025-02-01T00:00:00Z\",\"fileLength\":1234,"
+            "\"downloadUrl\":\"https://edge.forgecdn.net/files/1/1/mod-2.0-forge.jar\","
+            "\"releaseType\":1,\"gameVersions\":[\"1.21.1\",\"Forge\"]},"
+            "{\"id\":1000,\"modId\":42,\"displayName\":\"Mod 1.9 Fabric\","
+            "\"fileName\":\"mod-1.9-fabric.jar\","
+            "\"fileDate\":\"2025-01-15T00:00:00Z\",\"fileLength\":1200,"
+            "\"downloadUrl\":\"https://edge.forgecdn.net/files/1/0/mod-1.9-fabric.jar\","
+            "\"releaseType\":1,\"gameVersions\":[\"1.21.1\",\"Fabric\"]}"
+            "]}";
+
+        const std::list<Version> versions = {Version(u"1.21.1"_s)};
+        const ModPlatform::ModLoaderTypes loaders =
+            ModPlatform::Fabric | ModPlatform::Quilt;
+        const auto res = FlameAPI::parseLatestVersion(payload, versions, loaders);
+        QVERIFY2(res, qPrintable(res ? QString() : res.error()));
+        QCOMPARE(res.value().fileId.toInt(), 1000);
+        QCOMPARE(res.value().fileName, u"mod-1.9-fabric.jar"_s);
+    }
+
+    void testFlamePackThirdPartyDisabledFlag()
+    {
+        const QJsonDocument doc = QJsonDocument::fromJson(
+            "[{\"id\":77,\"displayName\":\"Blocked 1.0\","
+            "\"gameVersions\":[\"1.20.1\"],\"downloadUrl\":\"\"}]");
+        QJsonArray arr = doc.array();
+        Flame::IndexedPack pack;
+        pack.addonId = 55;
+        const auto res = Flame::loadIndexedPackVersions(pack, arr);
+        QVERIFY2(res, qPrintable(res ? QString() : res.error()));
+        QVERIFY(pack.versionsLoaded);
+        QVERIFY(pack.versions.isEmpty());
+        QVERIFY(pack.thirdPartyDisabled);
+    }
 };
 
 QTEST_GUILESS_MAIN(ModPlatformTest)

@@ -1,6 +1,7 @@
 #include <QTest>
 
 #include <minecraft/ParseUtils.h>
+#include <minecraft/launch/MinecraftServerTarget.h>
 
 class ParseUtilsTest : public QObject
 {
@@ -28,6 +29,30 @@ private Q_SLOTS:
         auto time_serialized = timeToS3Time(time_parsed);
 
         QCOMPARE(time_serialized, timestamp);
+    }
+
+    void testServerTargetParse()
+    {
+        const auto valid =
+            MinecraftServerTarget::parse(u"play.example.com:25566");
+        QCOMPARE(valid.address, QStringLiteral("play.example.com"));
+        QCOMPARE(valid.port, static_cast<quint16>(25566));
+
+        const auto ipv6 = MinecraftServerTarget::parse(u"[::1]:25570");
+        QCOMPARE(ipv6.address, QStringLiteral("::1"));
+        QCOMPARE(ipv6.port, static_cast<quint16>(25570));
+
+        const auto newline_injected =
+            MinecraftServerTarget::parse(u"play.example.com\nmainClass Evil");
+        QVERIFY(newline_injected.address.isEmpty());
+
+        const auto cr_injected =
+            MinecraftServerTarget::parse(u"play.example.com\rlaunch");
+        QVERIFY(cr_injected.address.isEmpty());
+
+        const auto spaces =
+            MinecraftServerTarget::parse(u"play.example.com extra");
+        QVERIFY(spaces.address.isEmpty());
     }
 };
 

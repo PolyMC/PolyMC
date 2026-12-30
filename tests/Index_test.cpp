@@ -1,8 +1,11 @@
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTest>
 
 #include <memory>
 
 #include <meta/Index.h>
+#include <meta/Version.h>
 #include <meta/VersionList.h>
 
 using namespace Qt::StringLiterals;
@@ -42,6 +45,26 @@ private Q_SLOTS:
         windex.merge(std::shared_ptr<Meta::Index>(
             new Meta::Index({std::make_shared<Meta::VersionList>(u"list6"_s)})));
         QCOMPARE(windex.lists().size(), 6);
+    }
+
+    void testRecommendedPrefersMetadataFlag()
+    {
+        const QJsonDocument doc = QJsonDocument::fromJson(
+            "{\"formatVersion\":1,\"name\":\"Forge\","
+            "\"uid\":\"net.minecraftforge\",\"versions\":["
+            "{\"version\":\"47.3.0\",\"type\":\"release\","
+            "\"releaseTime\":\"2024-06-01T00:00:00+00:00\","
+            "\"recommended\":false,\"sha256\":\"aaaa\"},"
+            "{\"version\":\"47.2.0\",\"type\":\"release\","
+            "\"releaseTime\":\"2024-01-01T00:00:00+00:00\","
+            "\"recommended\":true,\"sha256\":\"bbbb\"}"
+            "]}");
+        Meta::VersionList list(u"net.minecraftforge"_s);
+        const auto res = list.parse(doc.object());
+        QVERIFY2(res, qPrintable(res ? QString() : res.error()));
+        const auto rec = list.getRecommended();
+        QVERIFY(rec != nullptr);
+        QCOMPARE(rec->descriptor(), u"47.2.0"_s);
     }
 };
 
