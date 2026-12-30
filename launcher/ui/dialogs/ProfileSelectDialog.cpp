@@ -30,6 +30,9 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
     : QDialog(parent), ui(new Ui::ProfileSelectDialog)
 {
     ui->setupUi(this);
+    connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
+            &ProfileSelectDialog::onButtonBoxAccepted);
+    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     m_accounts = APPLICATION->accounts();
     auto* view = ui->listView;
@@ -63,7 +66,7 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
     ui->listView->setCurrentIndex(ui->listView->model()->index(0, 0));
 
     connect(ui->listView, &QAbstractItemView::doubleClicked, this,
-            &ProfileSelectDialog::on_buttonBox_accepted);
+            &ProfileSelectDialog::onButtonBoxAccepted);
 }
 
 ProfileSelectDialog::~ProfileSelectDialog()
@@ -81,7 +84,7 @@ bool ProfileSelectDialog::useAsGlobalDefault() const
     return ui->globalDefaultCheck->isChecked();
 }
 
-void ProfileSelectDialog::on_buttonBox_accepted()
+void ProfileSelectDialog::onButtonBoxAccepted()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
@@ -92,11 +95,6 @@ void ProfileSelectDialog::on_buttonBox_accepted()
                          .value<MinecraftAccountPtr>();
     }
     accept();
-}
-
-void ProfileSelectDialog::on_buttonBox_rejected()
-{
-    reject();
 }
 
 #include "moc_ProfileSelectDialog.cpp"

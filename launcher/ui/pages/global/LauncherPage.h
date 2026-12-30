@@ -87,10 +87,10 @@ private:
     void refreshFontColors();
 
 private Q_SLOTS:
-    void on_instDirBrowseBtn_clicked();
-    void on_modsDirBrowseBtn_clicked();
-    void on_iconsDirBrowseBtn_clicked();
-    void on_metadataDisableBtn_clicked();
+    void onInstDirBrowseClicked();
+    void onModsDirBrowseClicked();
+    void onIconsDirBrowseClicked();
+    void onMetadataDisableClicked();
     void onIconThemeChanged(int index);
     void onApplicationThemeChanged(int index);
     void onUseSystemAccentToggled(bool checked);

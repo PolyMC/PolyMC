@@ -727,7 +727,7 @@ public:
                        "MainWindow",
                        "Open the development blog to read more news about %1."));
         connect(actionNewsMenuBar, &QAction::triggered, window,
-                &MainWindow::on_actionMoreNews_triggered);
+                &MainWindow::onActionMoreNewsTriggered);
     }
 
     // "Instance actions" are actions that require an instance to be selected
@@ -802,7 +802,7 @@ public:
         changeIconButton->setSizePolicy(QSizePolicy::Expanding,
                                         QSizePolicy::Preferred);
         connect(changeIconButton, &QToolButton::clicked, window,
-                &MainWindow::on_actionChangeInstIcon_triggered);
+                &MainWindow::onActionChangeInstIconTriggered);
 
         initAction(actionRenameInstance, window, u"actionRenameInstance"_s,
                    QT_TRANSLATE_NOOP("MainWindow", "Rename"),
@@ -815,7 +815,7 @@ public:
         renameButton->setSizePolicy(QSizePolicy::Expanding,
                                     QSizePolicy::Preferred);
         connect(renameButton, &QToolButton::clicked, window,
-                &MainWindow::on_actionRenameInstance_triggered);
+                &MainWindow::onActionRenameInstanceTriggered);
 
         initAction(actionLaunchInstance, window, u"actionLaunchInstance"_s,
                    QT_TRANSLATE_NOOP("MainWindow", "&Launch"),
@@ -1075,8 +1075,6 @@ public:
         createStatusBar(window);
         createNewsToolbar(window);
         createInstanceToolbar(window);
-
-        QMetaObject::connectSlotsByName(window);
     }  // setupUi
 
     void retranslateUi(MainWindow* window)
@@ -1141,6 +1139,59 @@ MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent), ui(new MainWindow::Ui)
 {
     ui->setupUi(this);
+
+    connect(ui->actionAbout, &QAction::triggered, this,
+            &MainWindow::onActionAboutTriggered);
+    connect(ui->actionAddInstance, &QAction::triggered, this,
+            &MainWindow::onActionAddInstanceTriggered);
+    connect(ui->actionCopyInstance, &QAction::triggered, this,
+            &MainWindow::onActionCopyInstanceTriggered);
+    connect(ui->actionChangeInstGroup, &QAction::triggered, this,
+            &MainWindow::onActionChangeInstGroupTriggered);
+    connect(ui->actionChangeInstIcon, &QAction::triggered, this,
+            &MainWindow::onActionChangeInstIconTriggered);
+    connect(ui->actionCreateShortcut, &QAction::triggered, this,
+            &MainWindow::onActionCreateShortcutTriggered);
+    connect(ui->actionViewInstanceFolder, &QAction::triggered, this,
+            &MainWindow::onActionViewInstanceFolderTriggered);
+    connect(ui->actionMods_Folder, &QAction::triggered, this,
+            &MainWindow::onActionModsFolderTriggered);
+    connect(ui->actionConfig_Folder, &QAction::triggered, this,
+            &MainWindow::onActionConfigFolderTriggered);
+    connect(ui->actionViewSelectedInstFolder, &QAction::triggered, this,
+            &MainWindow::onActionViewSelectedInstFolderTriggered);
+    connect(ui->actionViewSelectedMCFolder, &QAction::triggered, this,
+            &MainWindow::onActionViewSelectedMCFolderTriggered);
+    connect(ui->actionViewCentralModsFolder, &QAction::triggered, this,
+            &MainWindow::onActionViewCentralModsFolderTriggered);
+    connect(ui->actionSettings, &QAction::triggered, this,
+            &MainWindow::onActionSettingsTriggered);
+    connect(ui->actionManageAccounts, &QAction::triggered, this,
+            &MainWindow::onActionManageAccountsTriggered);
+    connect(ui->actionMoreNews, &QAction::triggered, this,
+            &MainWindow::onActionMoreNewsTriggered);
+    connect(ui->actionLaunchInstance, &QAction::triggered, this,
+            &MainWindow::onActionLaunchInstanceTriggered);
+    connect(ui->actionLaunchInstanceOffline, &QAction::triggered, this,
+            &MainWindow::onActionLaunchInstanceOfflineTriggered);
+    connect(ui->actionLaunchInstanceDemo, &QAction::triggered, this,
+            &MainWindow::onActionLaunchInstanceDemoTriggered);
+    connect(ui->actionKillInstance, &QAction::triggered, this,
+            &MainWindow::onActionKillInstanceTriggered);
+    connect(ui->actionPauseInstance, &QAction::triggered, this,
+            &MainWindow::onActionPauseInstanceTriggered);
+    connect(ui->actionResumeInstance, &QAction::triggered, this,
+            &MainWindow::onActionResumeInstanceTriggered);
+    connect(ui->actionDeleteInstance, &QAction::triggered, this,
+            &MainWindow::onActionDeleteInstanceTriggered);
+    connect(ui->actionExportInstance, &QAction::triggered, this,
+            &MainWindow::onActionExportInstanceTriggered);
+    connect(ui->actionUpdateModpack, &QAction::triggered, this,
+            &MainWindow::onActionUpdateModpackTriggered);
+    connect(ui->actionUpdateInstanceFromFile, &QAction::triggered, this,
+            &MainWindow::onActionUpdateInstanceFromFileTriggered);
+    connect(ui->actionRenameInstance, &QAction::triggered, this,
+            &MainWindow::onActionRenameInstanceTriggered);
 
     // Qt doesn't like vertical moving toolbars, so we have to force them...
     // See https://github.com/PolyMC/PolyMC/issues/493
@@ -1474,7 +1525,7 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
         }
 
         connect(create_instance_action, &QAction::triggered, this,
-                &MainWindow::on_actionAddInstance_triggered);
+                &MainWindow::onActionAddInstanceTriggered);
 
         actions.prepend(separator_action);
         actions.prepend(header_action);
@@ -1618,11 +1669,11 @@ void MainWindow::updateToolsMenu()
     if (m_selectedInstance)
     {
         connect(normal_launch, &QAction::triggered, this,
-                &MainWindow::on_actionLaunchInstance_triggered);
+                &MainWindow::onActionLaunchInstanceTriggered);
         connect(normal_launch_offline, &QAction::triggered, this,
-                &MainWindow::on_actionLaunchInstanceOffline_triggered);
+                &MainWindow::onActionLaunchInstanceOfflineTriggered);
         connect(normal_launch_demo, &QAction::triggered, this,
-                &MainWindow::on_actionLaunchInstanceDemo_triggered);
+                &MainWindow::onActionLaunchInstanceDemoTriggered);
     }
 
     const QString profilers_title = tr("Profilers");
@@ -1872,13 +1923,13 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
                     return true;
                     */
                 case Qt::Key_Delete:
-                    on_actionDeleteInstance_triggered();
+                    onActionDeleteInstanceTriggered();
                     return true;
                 case Qt::Key_F5:
                     refreshInstances();
                     return true;
                 case Qt::Key_F2:
-                    on_actionRenameInstance_triggered();
+                    onActionRenameInstanceTriggered();
                     return true;
                 default:
                     break;
@@ -2040,7 +2091,7 @@ void MainWindow::instanceFromInstanceTask(InstanceTask* task)
     runModalTask(wrapped_task.get());
 }
 
-void MainWindow::on_actionCopyInstance_triggered()
+void MainWindow::onActionCopyInstanceTriggered()
 {
     if (!m_selectedInstance)
     {
@@ -2104,7 +2155,7 @@ void MainWindow::addInstance(const QString& url)
     }
 }
 
-void MainWindow::on_actionAddInstance_triggered()
+void MainWindow::onActionAddInstanceTriggered()
 {
     addInstance();
 }
@@ -2143,7 +2194,7 @@ void MainWindow::openInstancePage()
     }
 }
 
-void MainWindow::on_actionChangeInstIcon_triggered()
+void MainWindow::onActionChangeInstIconTriggered()
 {
     if (!m_selectedInstance)
     {
@@ -2210,7 +2261,7 @@ void MainWindow::setSelectedInstanceById(const QString& id)
     }
 }
 
-void MainWindow::on_actionChangeInstGroup_triggered()
+void MainWindow::onActionChangeInstGroupTriggered()
 {
     if (!m_selectedInstance)
     {
@@ -2235,7 +2286,7 @@ void MainWindow::on_actionChangeInstGroup_triggered()
     }
 }
 
-void MainWindow::on_actionCreateShortcut_triggered()
+void MainWindow::onActionCreateShortcutTriggered()
 {
     if (!m_selectedInstance)
     {
@@ -2343,7 +2394,7 @@ void MainWindow::undoTrashInstance()
     APPLICATION->instances()->undoTrashInstance();
 }
 
-void MainWindow::on_actionViewInstanceFolder_triggered()
+void MainWindow::onActionViewInstanceFolderTriggered()
 {
     const QString instance_dir =
         APPLICATION->settings()->get(u"InstanceDir"_s).toString();
@@ -2355,13 +2406,13 @@ void MainWindow::refreshInstances()
     APPLICATION->instances()->loadList();
 }
 
-void MainWindow::on_actionViewCentralModsFolder_triggered()
+void MainWindow::onActionViewCentralModsFolderTriggered()
 {
     DesktopServices::openPath(
         APPLICATION->settings()->get(u"CentralModsDir"_s).toString(), true);
 }
 
-void MainWindow::on_actionMods_Folder_triggered()
+void MainWindow::onActionModsFolderTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2370,7 +2421,7 @@ void MainWindow::on_actionMods_Folder_triggered()
     }
 }
 
-void MainWindow::on_actionConfig_Folder_triggered()
+void MainWindow::onActionConfigFolderTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2394,7 +2445,7 @@ void MainWindow::checkForUpdates()
     }
 }
 
-void MainWindow::on_actionSettings_triggered()
+void MainWindow::onActionSettingsTriggered()
 {
     APPLICATION->ShowGlobalSettings(this, u"global-settings"_s);
 }
@@ -2416,12 +2467,12 @@ void MainWindow::globalSettingsClosed()
     update();
 }
 
-void MainWindow::on_actionManageAccounts_triggered()
+void MainWindow::onActionManageAccountsTriggered()
 {
     APPLICATION->ShowGlobalSettings(this, u"accounts"_s);
 }
 
-void MainWindow::on_actionMoreNews_triggered()
+void MainWindow::onActionMoreNewsTriggered()
 {
     auto entries = m_newsChecker->getNewsEntries();
     NewsDialog news_dialog(entries, this);
@@ -2436,13 +2487,13 @@ void MainWindow::newsButtonClicked()
     news_dialog.exec();
 }
 
-void MainWindow::on_actionAbout_triggered()
+void MainWindow::onActionAboutTriggered()
 {
     AboutDialog dialog(this);
     dialog.exec();
 }
 
-void MainWindow::on_actionDeleteInstance_triggered()
+void MainWindow::onActionDeleteInstanceTriggered()
 {
     if (!m_selectedInstance || m_selectedInstance->isRunning())
     {
@@ -2506,7 +2557,7 @@ void MainWindow::onDeleteInstanceFailed(QString /*id*/, QString name)
         ->exec();
 }
 
-void MainWindow::on_actionExportInstance_triggered()
+void MainWindow::onActionExportInstanceTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2515,7 +2566,7 @@ void MainWindow::on_actionExportInstance_triggered()
     }
 }
 
-void MainWindow::on_actionUpdateModpack_triggered()
+void MainWindow::onActionUpdateModpackTriggered()
 {
     if (!m_selectedInstance || !m_selectedInstance->isManagedPack() ||
         m_selectedInstance->isRunning())
@@ -2527,7 +2578,7 @@ void MainWindow::on_actionUpdateModpack_triggered()
     dialog.exec();
 }
 
-void MainWindow::on_actionUpdateInstanceFromFile_triggered()
+void MainWindow::onActionUpdateInstanceFromFileTriggered()
 {
     if (!m_selectedInstance || m_selectedInstance->isRunning())
     {
@@ -2573,7 +2624,7 @@ void MainWindow::on_actionUpdateInstanceFromFile_triggered()
     runModalTask(task.get());
 }
 
-void MainWindow::on_actionRenameInstance_triggered()
+void MainWindow::onActionRenameInstanceTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2581,7 +2632,7 @@ void MainWindow::on_actionRenameInstance_triggered()
     }
 }
 
-void MainWindow::on_actionViewSelectedInstFolder_triggered()
+void MainWindow::onActionViewSelectedInstFolderTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2590,7 +2641,7 @@ void MainWindow::on_actionViewSelectedInstFolder_triggered()
     }
 }
 
-void MainWindow::on_actionViewSelectedMCFolder_triggered()
+void MainWindow::onActionViewSelectedMCFolderTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2653,7 +2704,7 @@ void MainWindow::instanceActivated(QModelIndex index)
     APPLICATION->launch(instance);
 }
 
-void MainWindow::on_actionLaunchInstance_triggered()
+void MainWindow::onActionLaunchInstanceTriggered()
 {
     if (m_selectedInstance && !m_selectedInstance->isRunning())
     {
@@ -2661,7 +2712,7 @@ void MainWindow::on_actionLaunchInstance_triggered()
     }
 }
 
-void MainWindow::on_actionLaunchInstanceOffline_triggered()
+void MainWindow::onActionLaunchInstanceOfflineTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2669,7 +2720,7 @@ void MainWindow::on_actionLaunchInstanceOffline_triggered()
     }
 }
 
-void MainWindow::on_actionLaunchInstanceDemo_triggered()
+void MainWindow::onActionLaunchInstanceDemoTriggered()
 {
     if (m_selectedInstance)
     {
@@ -2677,7 +2728,7 @@ void MainWindow::on_actionLaunchInstanceDemo_triggered()
     }
 }
 
-void MainWindow::on_actionKillInstance_triggered()
+void MainWindow::onActionKillInstanceTriggered()
 {
     if (m_selectedInstance && m_selectedInstance->isRunning())
     {
@@ -2685,7 +2736,7 @@ void MainWindow::on_actionKillInstance_triggered()
     }
 }
 
-void MainWindow::on_actionPauseInstance_triggered()
+void MainWindow::onActionPauseInstanceTriggered()
 {
     if (m_selectedInstance && m_selectedInstance->canSuspend() &&
         !m_selectedInstance->isSuspended())
@@ -2698,7 +2749,7 @@ void MainWindow::on_actionPauseInstance_triggered()
     }
 }
 
-void MainWindow::on_actionResumeInstance_triggered()
+void MainWindow::onActionResumeInstanceTriggered()
 {
     if (m_selectedInstance && m_selectedInstance->isSuspended())
     {

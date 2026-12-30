@@ -91,46 +91,46 @@ private Q_SLOTS:
     void onCatToggled(bool state);
     void keepInstanceToolbarVertical();
 
-    void on_actionAbout_triggered();
-    void on_actionAddInstance_triggered();
-    void on_actionCopyInstance_triggered();
-    void on_actionChangeInstGroup_triggered();
-    void on_actionChangeInstIcon_triggered();
-    void on_actionCreateShortcut_triggered();
+    void onActionAboutTriggered();
+    void onActionAddInstanceTriggered();
+    void onActionCopyInstanceTriggered();
+    void onActionChangeInstGroupTriggered();
+    void onActionChangeInstIconTriggered();
+    void onActionCreateShortcutTriggered();
 
-    void on_actionViewInstanceFolder_triggered();
-    void on_actionMods_Folder_triggered();
-    void on_actionConfig_Folder_triggered();
-    void on_actionViewSelectedInstFolder_triggered();
-    void on_actionViewSelectedMCFolder_triggered();
-    void on_actionViewCentralModsFolder_triggered();
+    void onActionViewInstanceFolderTriggered();
+    void onActionModsFolderTriggered();
+    void onActionConfigFolderTriggered();
+    void onActionViewSelectedInstFolderTriggered();
+    void onActionViewSelectedMCFolderTriggered();
+    void onActionViewCentralModsFolderTriggered();
 
     void refreshInstances();
     void checkForUpdates();
 
-    void on_actionSettings_triggered();
-    void on_actionManageAccounts_triggered();
-    void on_actionMoreNews_triggered();
+    void onActionSettingsTriggered();
+    void onActionManageAccountsTriggered();
+    void onActionMoreNewsTriggered();
     void newsButtonClicked();
 
-    void on_actionLaunchInstance_triggered();
-    void on_actionLaunchInstanceOffline_triggered();
-    void on_actionLaunchInstanceDemo_triggered();
-    void on_actionKillInstance_triggered();
-    void on_actionPauseInstance_triggered();
-    void on_actionResumeInstance_triggered();
+    void onActionLaunchInstanceTriggered();
+    void onActionLaunchInstanceOfflineTriggered();
+    void onActionLaunchInstanceDemoTriggered();
+    void onActionKillInstanceTriggered();
+    void onActionPauseInstanceTriggered();
+    void onActionResumeInstanceTriggered();
 
-    void on_actionDeleteInstance_triggered();
+    void onActionDeleteInstanceTriggered();
     void onTrashInstanceFailed(QString id, QString name);
     void onDeleteInstanceFailed(QString id, QString name);
 
     void deleteGroup();
     void undoTrashInstance();
 
-    void on_actionExportInstance_triggered();
-    void on_actionUpdateModpack_triggered();
-    void on_actionUpdateInstanceFromFile_triggered();
-    void on_actionRenameInstance_triggered();
+    void onActionExportInstanceTriggered();
+    void onActionUpdateModpackTriggered();
+    void onActionUpdateInstanceFromFileTriggered();
+    void onActionRenameInstanceTriggered();
 
     void openActionUrl();
     void openInstancePage();

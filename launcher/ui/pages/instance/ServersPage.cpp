@@ -1415,6 +1415,18 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), ui(new Ui::ServersPage)
 {
     ui->setupUi(this);
+    connect(ui->actionAdd, &QAction::triggered, this,
+            &ServersPage::onActionAddTriggered);
+    connect(ui->actionRemove, &QAction::triggered, this,
+            &ServersPage::onActionRemoveTriggered);
+    connect(ui->actionMove_Up, &QAction::triggered, this,
+            &ServersPage::onActionMoveUpTriggered);
+    connect(ui->actionMove_Down, &QAction::triggered, this,
+            &ServersPage::onActionMoveDownTriggered);
+    connect(ui->actionJoin, &QAction::triggered, this,
+            &ServersPage::onActionJoinTriggered);
+    connect(ui->actionRefresh, &QAction::triggered, this,
+            &ServersPage::onActionRefreshTriggered);
     m_inst = instance;
     m_model = new ServersModel(instance->gameRoot(), this);
     ui->serversView->setIconSize(QSize(64, 64));
@@ -1595,7 +1607,7 @@ void ServersPage::closedImpl()
     m_model->unobserve();
 }
 
-void ServersPage::on_actionAdd_triggered()
+void ServersPage::onActionAddTriggered()
 {
     const int position = m_model->addEmptyRow(currentServerRow() + 1);
     if (position < 0)
@@ -1609,22 +1621,22 @@ void ServersPage::on_actionAdd_triggered()
                                       QItemSelectionModel::Rows);
 }
 
-void ServersPage::on_actionRemove_triggered()
+void ServersPage::onActionRemoveTriggered()
 {
     m_model->removeRow(currentServerRow());
 }
 
-void ServersPage::on_actionMove_Up_triggered()
+void ServersPage::onActionMoveUpTriggered()
 {
     m_model->moveUp(currentServerRow());
 }
 
-void ServersPage::on_actionMove_Down_triggered()
+void ServersPage::onActionMoveDownTriggered()
 {
     m_model->moveDown(currentServerRow());
 }
 
-void ServersPage::on_actionJoin_triggered()
+void ServersPage::onActionJoinTriggered()
 {
     const auto* server = m_model->at(currentServerRow());
     if (!server)
@@ -1640,7 +1652,7 @@ void ServersPage::on_actionJoin_triggered()
                         std::make_shared<MinecraftServerTarget>(target));
 }
 
-void ServersPage::on_actionRefresh_triggered()
+void ServersPage::onActionRefreshTriggered()
 {
     m_model->pingAll();
 }

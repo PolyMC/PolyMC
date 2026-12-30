@@ -168,13 +168,13 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
         m_killButton = new QPushButton();
         horizontal_layout->addWidget(m_killButton);
         connect(m_killButton, &QPushButton::clicked, this,
-                &InstanceWindow::on_btnKillMinecraft_clicked);
+                &InstanceWindow::onKillMinecraftClicked);
 
         m_pauseButton = new QPushButton();
         m_pauseButton->setObjectName(QStringLiteral("pauseButton"));
         horizontal_layout->addWidget(m_pauseButton);
         connect(m_pauseButton, &QPushButton::clicked, this,
-                &InstanceWindow::on_btnPauseMinecraft_clicked);
+                &InstanceWindow::onPauseMinecraftClicked);
 
         m_launchOfflineButton = new QPushButton();
         m_launchOfflineButton->setObjectName(
@@ -189,16 +189,16 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
 
         updateLaunchButtons();
         connect(m_launchOfflineButton, &QPushButton::clicked, this,
-                &InstanceWindow::on_btnLaunchMinecraftOffline_clicked);
+                &InstanceWindow::onLaunchMinecraftOfflineClicked);
         connect(m_launchDemoButton, &QPushButton::clicked, this,
-                &InstanceWindow::on_btnLaunchMinecraftDemo_clicked);
+                &InstanceWindow::onLaunchMinecraftDemoClicked);
 
         m_closeButton = new QPushButton();
         m_closeButton->setObjectName(QStringLiteral("closeButton"));
         m_closeButton->setText(tr("Close"));
         horizontal_layout->addWidget(m_closeButton);
         connect(m_closeButton, &QPushButton::clicked, this,
-                &InstanceWindow::on_closeButton_clicked);
+                &InstanceWindow::onCloseClicked);
 
         m_container->addButtons(horizontal_layout);
     }
@@ -352,12 +352,12 @@ void InstanceWindow::updateLaunchButtons()
     m_killButton->update();
 }
 
-void InstanceWindow::on_btnLaunchMinecraftOffline_clicked()
+void InstanceWindow::onLaunchMinecraftOfflineClicked()
 {
     APPLICATION->launch(m_instance, false, false, nullptr);
 }
 
-void InstanceWindow::on_btnLaunchMinecraftDemo_clicked()
+void InstanceWindow::onLaunchMinecraftDemoClicked()
 {
     APPLICATION->launch(m_instance, false, true, nullptr);
 }
@@ -372,7 +372,7 @@ void InstanceWindow::runningStateChanged(bool running)
     }
 }
 
-void InstanceWindow::on_closeButton_clicked()
+void InstanceWindow::onCloseClicked()
 {
     close();
 }
@@ -405,7 +405,7 @@ bool InstanceWindow::saveAll()
     return m_container->saveAll();
 }
 
-void InstanceWindow::on_btnPauseMinecraft_clicked()
+void InstanceWindow::onPauseMinecraftClicked()
 {
     auto launch_task = m_instance->getLaunchTask();
     if (!launch_task || !m_instance->canSuspend())
@@ -422,7 +422,7 @@ void InstanceWindow::on_btnPauseMinecraft_clicked()
     }
 }
 
-void InstanceWindow::on_btnKillMinecraft_clicked()
+void InstanceWindow::onKillMinecraftClicked()
 {
     if (m_instance->isRunning())
     {

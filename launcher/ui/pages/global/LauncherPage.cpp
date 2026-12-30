@@ -92,6 +92,14 @@ LauncherPage::LauncherPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::LauncherPage)
 {
     ui->setupUi(this);
+    connect(ui->instDirBrowseBtn, &QAbstractButton::clicked, this,
+            &LauncherPage::onInstDirBrowseClicked);
+    connect(ui->modsDirBrowseBtn, &QAbstractButton::clicked, this,
+            &LauncherPage::onModsDirBrowseClicked);
+    connect(ui->iconsDirBrowseBtn, &QAbstractButton::clicked, this,
+            &LauncherPage::onIconsDirBrowseClicked);
+    connect(ui->metadataDisableBtn, &QAbstractButton::clicked, this,
+            &LauncherPage::onMetadataDisableClicked);
     for (size_t i = 0; i < k_icon_theme_ids.size(); ++i)
     {
         ui->themeComboBox->setItemData(static_cast<int>(i),
@@ -149,7 +157,7 @@ bool LauncherPage::apply()
     return true;
 }
 
-void LauncherPage::on_instDirBrowseBtn_clicked()
+void LauncherPage::onInstDirBrowseClicked()
 {
     const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Instance Folder"), ui->instDirTextBox->text());
@@ -199,7 +207,7 @@ void LauncherPage::on_instDirBrowseBtn_clicked()
     ui->instDirTextBox->setText(cooked_dir);
 }
 
-void LauncherPage::on_iconsDirBrowseBtn_clicked()
+void LauncherPage::onIconsDirBrowseClicked()
 {
     const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Icons Folder"), ui->iconsDirTextBox->text());
@@ -211,7 +219,7 @@ void LauncherPage::on_iconsDirBrowseBtn_clicked()
         ui->iconsDirTextBox->setText(cooked_dir);
     }
 }
-void LauncherPage::on_modsDirBrowseBtn_clicked()
+void LauncherPage::onModsDirBrowseClicked()
 {
     const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Mods Folder"), ui->modsDirTextBox->text());
@@ -224,7 +232,7 @@ void LauncherPage::on_modsDirBrowseBtn_clicked()
     }
 }
 
-void LauncherPage::on_metadataDisableBtn_clicked()
+void LauncherPage::onMetadataDisableClicked()
 {
     ui->metadataWarningLabel->setHidden(!ui->metadataDisableBtn->isChecked());
 }

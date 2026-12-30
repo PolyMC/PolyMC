@@ -83,6 +83,8 @@ ImportPage::ImportPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::ImportPage), dialog(dialog)
 {
     ui->setupUi(this);
+    connect(ui->modpackBtn, &QAbstractButton::clicked, this,
+            &ImportPage::onModpackBtnClicked);
     ui->modpackEdit->setValidator(new UrlValidator(ui->modpackEdit));
     connect(ui->modpackEdit, &QLineEdit::textChanged, this,
             &ImportPage::updateState);
@@ -182,7 +184,7 @@ void ImportPage::setUrl(const QString& url)
     updateState();
 }
 
-void ImportPage::on_modpackBtn_clicked()
+void ImportPage::onModpackBtnClicked()
 {
     const QString filter = tr("Modpacks") + u" (*.zip *.mrpack);;"_s +
                            tr("ZIP archive") + u" (*.zip);;"_s +

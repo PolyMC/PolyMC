@@ -17,11 +17,9 @@ public:
     ~SkinUploadDialog() override;
 
 public Q_SLOTS:
-    void on_buttonBox_accepted();
+    void onButtonBoxAccepted();
 
-    void on_buttonBox_rejected();
-
-    void on_skinBrowseBtn_clicked();
+    void onSkinBrowseClicked();
 
 protected:
     MinecraftAccountPtr m_acct;

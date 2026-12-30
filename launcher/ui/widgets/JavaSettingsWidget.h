@@ -65,8 +65,8 @@ protected Q_SLOTS:
 
     void javaPathEdited(const QString& path);
     void javaVersionSelected(BaseVersionPtr version);
-    void on_javaBrowseBtn_clicked();
-    void on_javaStatusBtn_clicked();
+    void onJavaBrowseClicked();
+    void onJavaStatusClicked();
     void checkFinished(const JavaCheckResult& result);
 
 protected: /* methods */

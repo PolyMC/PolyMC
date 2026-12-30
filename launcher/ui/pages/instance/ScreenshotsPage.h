@@ -93,12 +93,12 @@ protected:
     QMenu* createPopupMenu() override;
 
 private Q_SLOTS:
-    void on_actionUpload_triggered();
-    void on_actionCopy_Image_triggered();
-    void on_actionCopy_File_s_triggered();
-    void on_actionDelete_triggered();
-    void on_actionRename_triggered();
-    void on_actionView_Folder_triggered();
+    void onActionUploadTriggered();
+    void onActionCopyImageTriggered();
+    void onActionCopyFilesTriggered();
+    void onActionDeleteTriggered();
+    void onActionRenameTriggered();
+    void onActionViewFolderTriggered();
     void onItemActivated(QModelIndex index);
     void onCurrentSelectionChanged();
     void ShowContextMenu(const QPoint& pos);

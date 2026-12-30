@@ -69,6 +69,20 @@ QIcon JavaPage::icon() const
 JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
 {
     ui->setupUi(this);
+    connect(ui->javaDetectBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onJavaDetectClicked);
+    connect(ui->javaTestBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onJavaTestClicked);
+    connect(ui->javaBrowseBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onJavaBrowseClicked);
+    connect(ui->installJavaBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onInstallJavaClicked);
+    connect(ui->removeJavaBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onRemoveJavaClicked);
+    connect(ui->useJavaBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onUseJavaClicked);
+    connect(ui->openJavaFolderBtn, &QAbstractButton::clicked, this,
+            &JavaPage::onOpenJavaFolderClicked);
     ui->tabWidget->tabBar()->hide();
 
     for (const auto provider : JavaRuntime::allProviders())
@@ -180,13 +194,13 @@ void JavaPage::updateJavaButtons()
     ui->useJavaBtn->setEnabled(selected);
 }
 
-void JavaPage::on_installJavaBtn_clicked()
+void JavaPage::onInstallJavaClicked()
 {
     JavaInstallDialog::pickAndInstall(this);
     refreshInstalledJava();
 }
 
-void JavaPage::on_removeJavaBtn_clicked()
+void JavaPage::onRemoveJavaClicked()
 {
     const auto runtime = selectedRuntime();
     if (!runtime)
@@ -220,7 +234,7 @@ void JavaPage::on_removeJavaBtn_clicked()
     refreshInstalledJava();
 }
 
-void JavaPage::on_useJavaBtn_clicked()
+void JavaPage::onUseJavaClicked()
 {
     if (const auto runtime = selectedRuntime())
     {
@@ -228,12 +242,12 @@ void JavaPage::on_useJavaBtn_clicked()
     }
 }
 
-void JavaPage::on_openJavaFolderBtn_clicked()
+void JavaPage::onOpenJavaFolderClicked()
 {
     DesktopServices::openPath(JavaRuntime::runtimesRoot(), true);
 }
 
-void JavaPage::on_javaDetectBtn_clicked()
+void JavaPage::onJavaDetectClicked()
 {
     if (JavaUtils::getJavaCheckPath().isEmpty())
     {
@@ -255,7 +269,7 @@ void JavaPage::on_javaDetectBtn_clicked()
     }
 }
 
-void JavaPage::on_javaBrowseBtn_clicked()
+void JavaPage::onJavaBrowseClicked()
 {
     const QString raw_path =
         QFileDialog::getOpenFileName(this, tr("Find Java executable"));
@@ -275,7 +289,7 @@ void JavaPage::on_javaBrowseBtn_clicked()
     ui->javaPathTextBox->setText(cooked_path);
 }
 
-void JavaPage::on_javaTestBtn_clicked()
+void JavaPage::onJavaTestClicked()
 {
     if (checker)
     {

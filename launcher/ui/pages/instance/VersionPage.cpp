@@ -205,6 +205,36 @@ VersionPage::VersionPage(MinecraftInstance* instance, QWidget* parent)
     : QMainWindow(parent), ui(new Ui::VersionPage), m_inst(instance)
 {
     ui->setupUi(this);
+    connect(ui->actionChange_version, &QAction::triggered, this,
+            &VersionPage::onActionChangeVersionTriggered);
+    connect(ui->actionAdd_Empty, &QAction::triggered, this,
+            &VersionPage::onActionAddEmptyTriggered);
+    connect(ui->actionReload, &QAction::triggered, this,
+            &VersionPage::onActionReloadTriggered);
+    connect(ui->actionRemove, &QAction::triggered, this,
+            &VersionPage::onActionRemoveTriggered);
+    connect(ui->actionMove_up, &QAction::triggered, this,
+            &VersionPage::onActionMoveUpTriggered);
+    connect(ui->actionMove_down, &QAction::triggered, this,
+            &VersionPage::onActionMoveDownTriggered);
+    connect(ui->actionAdd_to_Minecraft_jar, &QAction::triggered, this,
+            &VersionPage::onActionAddToMinecraftJarTriggered);
+    connect(ui->actionReplace_Minecraft_jar, &QAction::triggered, this,
+            &VersionPage::onActionReplaceMinecraftJarTriggered);
+    connect(ui->actionRevert, &QAction::triggered, this,
+            &VersionPage::onActionRevertTriggered);
+    connect(ui->actionEdit, &QAction::triggered, this,
+            &VersionPage::onActionEditTriggered);
+    connect(ui->actionInstall_mods, &QAction::triggered, this,
+            &VersionPage::onActionInstallModsTriggered);
+    connect(ui->actionCustomize, &QAction::triggered, this,
+            &VersionPage::onActionCustomizeTriggered);
+    connect(ui->actionDownload_All, &QAction::triggered, this,
+            &VersionPage::onActionDownloadAllTriggered);
+    connect(ui->actionMinecraftFolder, &QAction::triggered, this,
+            &VersionPage::onActionMinecraftFolderTriggered);
+    connect(ui->actionLibrariesFolder, &QAction::triggered, this,
+            &VersionPage::onActionLibrariesFolderTriggered);
 
     ui->toolBar->insertSpacer(ui->actionReload);
 
@@ -387,7 +417,7 @@ void VersionPage::updateButtons(int row)
     ui->actionAdd_to_Minecraft_jar->setEnabled(controlsEnabled);
 }
 
-void VersionPage::on_actionReload_triggered()
+void VersionPage::onActionReloadTriggered()
 {
     if (const auto res = m_profile->reload(Net::Mode::Online); !res)
     {
@@ -399,7 +429,7 @@ void VersionPage::on_actionReload_triggered()
     }
 }
 
-void VersionPage::on_actionRemove_triggered()
+void VersionPage::onActionRemoveTriggered()
 {
     const auto row = currentRow();
     if (row >= 0)
@@ -422,7 +452,7 @@ void VersionPage::on_actionRemove_triggered()
     }
 }
 
-void VersionPage::on_actionInstall_mods_triggered()
+void VersionPage::onActionInstallModsTriggered()
 {
     if (m_container)
     {
@@ -430,7 +460,7 @@ void VersionPage::on_actionInstall_mods_triggered()
     }
 }
 
-void VersionPage::on_actionAdd_to_Minecraft_jar_triggered()
+void VersionPage::onActionAddToMinecraftJarTriggered()
 {
     const auto files = GuiUtil::BrowseForFiles(
         u"jarmod"_s, tr("Select jar mods"), tr("Minecraft.jar mods (*.zip *.jar)"),
@@ -443,7 +473,7 @@ void VersionPage::on_actionAdd_to_Minecraft_jar_triggered()
     updateButtons();
 }
 
-void VersionPage::on_actionReplace_Minecraft_jar_triggered()
+void VersionPage::onActionReplaceMinecraftJarTriggered()
 {
     const auto jar_path = GuiUtil::BrowseForFile(
         u"jar"_s, tr("Select jar"), tr("Minecraft.jar replacement (*.jar)"),
@@ -456,7 +486,7 @@ void VersionPage::on_actionReplace_Minecraft_jar_triggered()
     updateButtons();
 }
 
-void VersionPage::on_actionMove_up_triggered()
+void VersionPage::onActionMoveUpTriggered()
 {
     const int row = currentRow();
     if (row < 0)
@@ -467,7 +497,7 @@ void VersionPage::on_actionMove_up_triggered()
     updateButtons();
 }
 
-void VersionPage::on_actionMove_down_triggered()
+void VersionPage::onActionMoveDownTriggered()
 {
     const int row = currentRow();
     if (row < 0)
@@ -478,7 +508,7 @@ void VersionPage::on_actionMove_down_triggered()
     updateButtons();
 }
 
-void VersionPage::on_actionChange_version_triggered()
+void VersionPage::onActionChangeVersionTriggered()
 {
     const auto version_row = currentRow();
     if (version_row == -1)
@@ -542,7 +572,7 @@ void VersionPage::on_actionChange_version_triggered()
     }
 }
 
-void VersionPage::on_actionDownload_All_triggered()
+void VersionPage::onActionDownloadAllTriggered()
 {
     if (!APPLICATION->accounts()->drmCheck())
     {
@@ -639,7 +669,7 @@ void VersionPage::installLoader(const QString& uid)
     }
 }
 
-void VersionPage::on_actionAdd_Empty_triggered()
+void VersionPage::onActionAddEmptyTriggered()
 {
     NewComponentDialog component_dialog(QString(), QString(), this);
     QStringList blacklist;
@@ -656,12 +686,12 @@ void VersionPage::on_actionAdd_Empty_triggered()
     }
 }
 
-void VersionPage::on_actionLibrariesFolder_triggered()
+void VersionPage::onActionLibrariesFolderTriggered()
 {
     DesktopServices::openPath(m_inst->getLocalLibraryPath(), true);
 }
 
-void VersionPage::on_actionMinecraftFolder_triggered()
+void VersionPage::onActionMinecraftFolderTriggered()
 {
     DesktopServices::openPath(m_inst->gameRoot(), true);
 }
@@ -729,7 +759,7 @@ int VersionPage::currentRow() const
         .row();
 }
 
-void VersionPage::on_actionCustomize_triggered()
+void VersionPage::onActionCustomizeTriggered()
 {
     const auto row = currentRow();
     if (row == -1)
@@ -760,7 +790,7 @@ void VersionPage::on_actionCustomize_triggered()
     preselect(row);
 }
 
-void VersionPage::on_actionEdit_triggered()
+void VersionPage::onActionEditTriggered()
 {
     auto* component = current();
     if (!component)
@@ -777,7 +807,7 @@ void VersionPage::on_actionEdit_triggered()
     APPLICATION->openJsonEditor(filename);
 }
 
-void VersionPage::on_actionRevert_triggered()
+void VersionPage::onActionRevertTriggered()
 {
     const auto row = currentRow();
     if (row == -1)

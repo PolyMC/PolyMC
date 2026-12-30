@@ -57,12 +57,7 @@
 
 using namespace Qt::StringLiterals;
 
-void SkinUploadDialog::on_buttonBox_rejected()
-{
-    reject();
-}
-
-void SkinUploadDialog::on_buttonBox_accepted()
+void SkinUploadDialog::onButtonBoxAccepted()
 {
     const QString input = ui->skinPathTextBox->text();
     ProgressDialog progress(this);
@@ -166,7 +161,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
     }
 }
 
-void SkinUploadDialog::on_skinBrowseBtn_clicked()
+void SkinUploadDialog::onSkinBrowseClicked()
 {
     const auto filter =
         QMimeDatabase().mimeTypeForName(u"image/png"_s).filterString();
@@ -184,6 +179,11 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
     : QDialog(parent), m_acct(account), ui(new Ui::SkinUploadDialog)
 {
     ui->setupUi(this);
+    connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
+            &SkinUploadDialog::onButtonBoxAccepted);
+    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(ui->skinBrowseBtn, &QAbstractButton::clicked, this,
+            &SkinUploadDialog::onSkinBrowseClicked);
 
     // FIXME: add a model for this, download/refresh the capes on demand
     const auto& profile = account->accountData()->minecraftProfile;

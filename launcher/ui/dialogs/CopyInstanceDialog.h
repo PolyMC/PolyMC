@@ -41,8 +41,7 @@ public:
     bool shouldKeepPlaytime() const;
 
 private Q_SLOTS:
-    void on_iconButton_clicked();
-    void on_instNameTextBox_textChanged(const QString&);
+    void onIconButtonClicked();
 
 private:
     Ui::CopyInstanceDialog* ui;

@@ -82,15 +82,15 @@ public:
     void focusSearch() override;
 
 private Q_SLOTS:
-    void on_btnPaste_clicked();
-    void on_btnCopy_clicked();
-    void on_btnClear_clicked();
-    void on_btnBottom_clicked();
+    void onBtnPasteClicked();
+    void onBtnCopyClicked();
+    void onBtnClearClicked();
+    void onBtnBottomClicked();
 
-    void on_trackLogCheckbox_clicked(bool checked);
-    void on_wrapCheckbox_clicked(bool checked);
+    void onTrackLogClicked(bool checked);
+    void onWrapClicked(bool checked);
 
-    void on_findButton_clicked();
+    void onFindClicked();
     void findActivated();
     void findNextActivated();
     void findPreviousActivated();

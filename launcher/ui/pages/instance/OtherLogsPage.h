@@ -85,14 +85,14 @@ public:
 
 private Q_SLOTS:
     void populateSelectLogBox();
-    void on_selectLogBox_currentIndexChanged(const int index);
-    void on_btnReload_clicked();
-    void on_btnPaste_clicked();
-    void on_btnCopy_clicked();
-    void on_btnDelete_clicked();
-    void on_btnClean_clicked();
+    void onSelectLogChanged(const int index);
+    void onBtnReloadClicked();
+    void onBtnPasteClicked();
+    void onBtnCopyClicked();
+    void onBtnDeleteClicked();
+    void onBtnCleanClicked();
 
-    void on_findButton_clicked();
+    void onFindClicked();
     void findActivated();
     void findNextActivated();
     void findPreviousActivated();

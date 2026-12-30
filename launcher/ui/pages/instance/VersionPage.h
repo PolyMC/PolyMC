@@ -82,23 +82,23 @@ public:
     void focusSearch() override;
 
 private Q_SLOTS:
-    void on_actionChange_version_triggered();
+    void onActionChangeVersionTriggered();
     void onInstallLoaderTriggered();
-    void on_actionAdd_Empty_triggered();
-    void on_actionReload_triggered();
-    void on_actionRemove_triggered();
-    void on_actionMove_up_triggered();
-    void on_actionMove_down_triggered();
-    void on_actionAdd_to_Minecraft_jar_triggered();
-    void on_actionReplace_Minecraft_jar_triggered();
-    void on_actionRevert_triggered();
-    void on_actionEdit_triggered();
-    void on_actionInstall_mods_triggered();
-    void on_actionCustomize_triggered();
-    void on_actionDownload_All_triggered();
+    void onActionAddEmptyTriggered();
+    void onActionReloadTriggered();
+    void onActionRemoveTriggered();
+    void onActionMoveUpTriggered();
+    void onActionMoveDownTriggered();
+    void onActionAddToMinecraftJarTriggered();
+    void onActionReplaceMinecraftJarTriggered();
+    void onActionRevertTriggered();
+    void onActionEditTriggered();
+    void onActionInstallModsTriggered();
+    void onActionCustomizeTriggered();
+    void onActionDownloadAllTriggered();
 
-    void on_actionMinecraftFolder_triggered();
-    void on_actionLibrariesFolder_triggered();
+    void onActionMinecraftFolderTriggered();
+    void onActionLibrariesFolderTriggered();
 
     void updateVersionControls();
     void onCurrentChanged(const QModelIndex& current,

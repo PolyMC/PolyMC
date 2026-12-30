@@ -83,15 +83,15 @@ private:
     std::optional<JavaRuntime::InstalledRuntime> selectedRuntime() const;
 
 private Q_SLOTS:
-    void on_javaDetectBtn_clicked();
-    void on_javaTestBtn_clicked();
-    void on_javaBrowseBtn_clicked();
+    void onJavaDetectClicked();
+    void onJavaTestClicked();
+    void onJavaBrowseClicked();
     void checkerFinished();
     void updateJavaButtons();
-    void on_installJavaBtn_clicked();
-    void on_removeJavaBtn_clicked();
-    void on_useJavaBtn_clicked();
-    void on_openJavaFolderBtn_clicked();
+    void onInstallJavaClicked();
+    void onRemoveJavaClicked();
+    void onUseJavaClicked();
+    void onOpenJavaFolderClicked();
 
 private:
     Ui::JavaPage* ui;

@@ -68,9 +68,7 @@ public:
     bool useAsGlobalDefault() const;
 
 public Q_SLOTS:
-    void on_buttonBox_accepted();
-
-    void on_buttonBox_rejected();
+    void onButtonBoxAccepted();
 
 protected:
     AccountList* m_accounts = nullptr;

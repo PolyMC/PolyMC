@@ -86,8 +86,7 @@ public Q_SLOTS:
     void reject() override;
 
 private Q_SLOTS:
-    void on_iconButton_clicked();
-    void on_instNameTextBox_textChanged(const QString& text);
+    void onIconButtonClicked();
 
 private:
     Ui::NewInstanceDialog* ui = nullptr;

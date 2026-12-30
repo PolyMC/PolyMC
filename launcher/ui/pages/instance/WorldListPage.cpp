@@ -129,6 +129,26 @@ WorldListPage::WorldListPage(MinecraftInstance* instance,
       m_worlds(worlds)
 {
     ui->setupUi(this);
+    connect(ui->actionCopy_Seed, &QAction::triggered, this,
+            &WorldListPage::onActionCopySeedTriggered);
+    connect(ui->actionMCEdit, &QAction::triggered, this,
+            &WorldListPage::onActionMCEditTriggered);
+    connect(ui->actionRemove, &QAction::triggered, this,
+            &WorldListPage::onActionRemoveTriggered);
+    connect(ui->actionAdd, &QAction::triggered, this,
+            &WorldListPage::onActionAddTriggered);
+    connect(ui->actionCopy, &QAction::triggered, this,
+            &WorldListPage::onActionCopyTriggered);
+    connect(ui->actionRename, &QAction::triggered, this,
+            &WorldListPage::onActionRenameTriggered);
+    connect(ui->actionRefresh, &QAction::triggered, this,
+            &WorldListPage::onActionRefreshTriggered);
+    connect(ui->actionView_Folder, &QAction::triggered, this,
+            &WorldListPage::onActionViewFolderTriggered);
+    connect(ui->actionDatapacks, &QAction::triggered, this,
+            &WorldListPage::onActionDatapacksTriggered);
+    connect(ui->actionReset_Icon, &QAction::triggered, this,
+            &WorldListPage::onActionResetIconTriggered);
 
     ui->toolBar->insertSpacer(ui->actionRefresh);
 
@@ -204,7 +224,7 @@ bool WorldListPage::worldListFilter(QKeyEvent* event)
     switch (event->key())
     {
         case Qt::Key_Delete:
-            on_actionRemove_triggered();
+            onActionRemoveTriggered();
             return true;
         default:
             break;
@@ -226,7 +246,7 @@ bool WorldListPage::eventFilter(QObject* object, QEvent* event)
     return QWidget::eventFilter(object, event);
 }
 
-void WorldListPage::on_actionRemove_triggered()
+void WorldListPage::onActionRemoveTriggered()
 {
     const auto selected_index = getSelectedWorld();
 
@@ -266,12 +286,12 @@ void WorldListPage::on_actionRemove_triggered()
     m_worlds->startWatching();
 }
 
-void WorldListPage::on_actionView_Folder_triggered()
+void WorldListPage::onActionViewFolderTriggered()
 {
     DesktopServices::openPath(m_worlds->dir().absolutePath(), true);
 }
 
-void WorldListPage::on_actionDatapacks_triggered()
+void WorldListPage::onActionDatapacksTriggered()
 {
     const QModelIndex index = getSelectedWorld();
 
@@ -295,7 +315,7 @@ void WorldListPage::on_actionDatapacks_triggered()
     dialog.exec();
 }
 
-void WorldListPage::on_actionReset_Icon_triggered()
+void WorldListPage::onActionResetIconTriggered()
 {
     const auto selected_index = getSelectedWorld();
 
@@ -320,7 +340,7 @@ QModelIndex WorldListPage::getSelectedWorld() const
     return proxy->mapToSource(index);
 }
 
-void WorldListPage::on_actionCopy_Seed_triggered()
+void WorldListPage::onActionCopySeedTriggered()
 {
     const QModelIndex index = getSelectedWorld();
 
@@ -332,7 +352,7 @@ void WorldListPage::on_actionCopy_Seed_triggered()
     APPLICATION->clipboard()->setText(QString::number(seed));
 }
 
-void WorldListPage::on_actionMCEdit_triggered()
+void WorldListPage::onActionMCEditTriggered()
 {
     if (m_mceditStarting)
     {
@@ -480,7 +500,7 @@ void WorldListPage::updateWorldAccent()
                                          QApplication::palette());
 }
 
-void WorldListPage::on_actionAdd_triggered()
+void WorldListPage::onActionAddTriggered()
 {
     const auto files = GuiUtil::BrowseForFiles(
         displayName(), tr("Select a Minecraft world zip"),
@@ -518,7 +538,7 @@ bool WorldListPage::worldSafetyNagQuestion(const QString& action)
     return true;
 }
 
-void WorldListPage::on_actionCopy_triggered()
+void WorldListPage::onActionCopyTriggered()
 {
     const QModelIndex index = getSelectedWorld();
     if (!index.isValid())
@@ -559,7 +579,7 @@ void WorldListPage::on_actionCopy_triggered()
     }
 }
 
-void WorldListPage::on_actionRename_triggered()
+void WorldListPage::onActionRenameTriggered()
 {
     const QModelIndex index = getSelectedWorld();
     if (!index.isValid())
@@ -600,7 +620,7 @@ void WorldListPage::on_actionRename_triggered()
     }
 }
 
-void WorldListPage::on_actionRefresh_triggered()
+void WorldListPage::onActionRefreshTriggered()
 {
     m_worlds->update();
 }

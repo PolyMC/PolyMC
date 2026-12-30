@@ -79,15 +79,15 @@ public:
     void retranslate() override;
 
 public Q_SLOTS:
-    void on_actionAddAuthlibInjector_triggered();
-    void on_actionAddMicrosoft_triggered();
-    void on_actionAddOffline_triggered();
-    void on_actionRemove_triggered();
-    void on_actionRefresh_triggered();
-    void on_actionSetDefault_triggered();
-    void on_actionNoDefault_triggered();
-    void on_actionUploadSkin_triggered();
-    void on_actionDeleteSkin_triggered();
+    void onActionAddAuthlibInjectorTriggered();
+    void onActionAddMicrosoftTriggered();
+    void onActionAddOfflineTriggered();
+    void onActionRemoveTriggered();
+    void onActionRefreshTriggered();
+    void onActionSetDefaultTriggered();
+    void onActionNoDefaultTriggered();
+    void onActionUploadSkinTriggered();
+    void onActionDeleteSkinTriggered();
 
     void listChanged();
 

@@ -54,6 +54,10 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     : QDialog(parent), ui(new Ui::CopyInstanceDialog), m_original(original)
 {
     ui->setupUi(this);
+    connect(ui->iconButton, &QAbstractButton::clicked, this,
+            &CopyInstanceDialog::onIconButtonClicked);
+    connect(ui->instNameTextBox, &QLineEdit::textChanged, this,
+            &CopyInstanceDialog::updateDialogState);
     setWindowIcon(APPLICATION->getThemedIcon(u"copy"_s));
 
     InstIconKey = original->iconKey();
@@ -115,7 +119,7 @@ QString CopyInstanceDialog::instGroup() const
     return ui->groupBox->currentText();
 }
 
-void CopyInstanceDialog::on_iconButton_clicked()
+void CopyInstanceDialog::onIconButtonClicked()
 {
     IconPickerDialog dialog(this);
     dialog.execWithSelection(InstIconKey);
@@ -125,11 +129,6 @@ void CopyInstanceDialog::on_iconButton_clicked()
         InstIconKey = dialog.selectedIconKey;
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
     }
-}
-
-void CopyInstanceDialog::on_instNameTextBox_textChanged(const QString&)
-{
-    updateDialogState();
 }
 
 bool CopyInstanceDialog::shouldCopySaves() const

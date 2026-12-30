@@ -56,7 +56,7 @@ public Q_SLOTS:
     void reject() override;
 
 private Q_SLOTS:
-    void on_skipButton_clicked(bool checked);
+    void onSkipButtonClicked(bool checked);
     void onAbortStatusChanged(bool abortable);
 
 protected:

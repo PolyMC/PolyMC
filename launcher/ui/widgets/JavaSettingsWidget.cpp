@@ -66,11 +66,11 @@ JavaSettingsWidget::JavaSettingsWidget(QWidget* parent) : QWidget(parent)
     connect(m_versionWidget, &VersionSelectWidget::selectedVersionChanged, this,
             &JavaSettingsWidget::javaVersionSelected);
     connect(m_javaBrowseBtn, &QPushButton::clicked, this,
-            &JavaSettingsWidget::on_javaBrowseBtn_clicked);
+            &JavaSettingsWidget::onJavaBrowseClicked);
     connect(m_javaPathTextBox, &QLineEdit::textEdited, this,
             &JavaSettingsWidget::javaPathEdited);
     connect(m_javaStatusBtn, &QToolButton::clicked, this,
-            &JavaSettingsWidget::on_javaStatusBtn_clicked);
+            &JavaSettingsWidget::onJavaStatusClicked);
 }
 
 void JavaSettingsWidget::setupUi()
@@ -322,7 +322,7 @@ void JavaSettingsWidget::javaVersionSelected(BaseVersionPtr version)
     checkJavaPath(java->path);
 }
 
-void JavaSettingsWidget::on_javaBrowseBtn_clicked()
+void JavaSettingsWidget::onJavaBrowseClicked()
 {
     QString filter;
 #if defined Q_OS_WIN32
@@ -341,7 +341,7 @@ void JavaSettingsWidget::on_javaBrowseBtn_clicked()
     checkJavaPath(cooked_path);
 }
 
-void JavaSettingsWidget::on_javaStatusBtn_clicked()
+void JavaSettingsWidget::onJavaStatusClicked()
 {
     QString text;
     bool failed = false;

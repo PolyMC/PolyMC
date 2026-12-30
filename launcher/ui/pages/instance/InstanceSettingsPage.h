@@ -86,16 +86,16 @@ public:
     void retranslate() override;
 
 private Q_SLOTS:
-    void on_javaDetectBtn_clicked();
-    void on_javaTestBtn_clicked();
-    void on_javaBrowseBtn_clicked();
+    void onJavaDetectClicked();
+    void onJavaTestClicked();
+    void onJavaBrowseClicked();
     void secWarnCheckFinished(const JavaCheckResult& result);
 
     void applySettings();
     void loadSettings();
 
     void checkerFinished();
-    void on_installJavaBtn_clicked();
+    void onInstallJavaClicked();
     void managedJavaSelected(int index);
 
     void globalSettingsButtonClicked(bool checked);

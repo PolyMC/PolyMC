@@ -69,6 +69,10 @@ NewInstanceDialog::NewInstanceDialog(const QString& group, const QString& url,
     : QDialog(parent), ui(new Ui::NewInstanceDialog)
 {
     ui->setupUi(this);
+    connect(ui->iconButton, &QAbstractButton::clicked, this,
+            &NewInstanceDialog::onIconButtonClicked);
+    connect(ui->instNameTextBox, &QLineEdit::textChanged, this,
+            &NewInstanceDialog::updateDialogState);
 
     setWindowIcon(APPLICATION->getThemedIcon(u"new"_s));
 
@@ -299,7 +303,7 @@ QString NewInstanceDialog::iconKey() const
     return InstIconKey;
 }
 
-void NewInstanceDialog::on_iconButton_clicked()
+void NewInstanceDialog::onIconButtonClicked()
 {
     importIconNow();  // so the user can switch back
     IconPickerDialog dialog(this);
@@ -311,11 +315,6 @@ void NewInstanceDialog::on_iconButton_clicked()
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
         importIcon = false;
     }
-}
-
-void NewInstanceDialog::on_instNameTextBox_textChanged(const QString& /*text*/)
-{
-    updateDialogState();
 }
 
 void NewInstanceDialog::importIconNow()

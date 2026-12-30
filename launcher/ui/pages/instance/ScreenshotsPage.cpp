@@ -459,6 +459,18 @@ ScreenshotsPage::ScreenshotsPage(const QString& path, QWidget* parent)
     m_valid = FS::ensureFolderPathExists(m_folder);
 
     ui->setupUi(this);
+    connect(ui->actionUpload, &QAction::triggered, this,
+            &ScreenshotsPage::onActionUploadTriggered);
+    connect(ui->actionCopy_Image, &QAction::triggered, this,
+            &ScreenshotsPage::onActionCopyImageTriggered);
+    connect(ui->actionCopy_File_s, &QAction::triggered, this,
+            &ScreenshotsPage::onActionCopyFilesTriggered);
+    connect(ui->actionDelete, &QAction::triggered, this,
+            &ScreenshotsPage::onActionDeleteTriggered);
+    connect(ui->actionRename, &QAction::triggered, this,
+            &ScreenshotsPage::onActionRenameTriggered);
+    connect(ui->actionView_Folder, &QAction::triggered, this,
+            &ScreenshotsPage::onActionViewFolderTriggered);
     ui->toolBar->insertSpacer(ui->actionView_Folder);
 
     ui->listView->setIconSize(QSize(128, 128));
@@ -492,17 +504,17 @@ bool ScreenshotsPage::eventFilter(QObject* object, QEvent* event)
 
     if (key_event->matches(QKeySequence::Copy))
     {
-        on_actionCopy_File_s_triggered();
+        onActionCopyFilesTriggered();
         return true;
     }
 
     switch (key_event->key())
     {
         case Qt::Key_Delete:
-            on_actionDelete_triggered();
+            onActionDeleteTriggered();
             return true;
         case Qt::Key_F2:
-            on_actionRename_triggered();
+            onActionRenameTriggered();
             return true;
         default:
             break;
@@ -589,7 +601,7 @@ void ScreenshotsPage::onCurrentSelectionChanged()
     ui->actionRename->setEnabled(all_writable && selected.size() == 1);
 }
 
-void ScreenshotsPage::on_actionView_Folder_triggered()
+void ScreenshotsPage::onActionViewFolderTriggered()
 {
     DesktopServices::openPath(m_folder, true);
 }
@@ -632,7 +644,7 @@ void ScreenshotsPage::showUploadLink(const QString& link, bool album)
         ->exec();
 }
 
-void ScreenshotsPage::on_actionUpload_triggered()
+void ScreenshotsPage::onActionUploadTriggered()
 {
     const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.isEmpty())
@@ -680,7 +692,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
 }
 
-void ScreenshotsPage::on_actionCopy_Image_triggered()
+void ScreenshotsPage::onActionCopyImageTriggered()
 {
     const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.size() < 1)
@@ -704,7 +716,7 @@ void ScreenshotsPage::on_actionCopy_Image_triggered()
     QApplication::clipboard()->setImage(image, QClipboard::Clipboard);
 }
 
-void ScreenshotsPage::on_actionCopy_File_s_triggered()
+void ScreenshotsPage::onActionCopyFilesTriggered()
 {
     const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.size() < 1)
@@ -725,7 +737,7 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
     QApplication::clipboard()->setMimeData(mime_data);
 }
 
-void ScreenshotsPage::on_actionDelete_triggered()
+void ScreenshotsPage::onActionDeleteTriggered()
 {
     const auto initial_selected = ui->listView->selectionModel()->selectedRows();
     if (initial_selected.isEmpty())
@@ -764,7 +776,7 @@ void ScreenshotsPage::on_actionDelete_triggered()
     }
 }
 
-void ScreenshotsPage::on_actionRename_triggered()
+void ScreenshotsPage::onActionRenameTriggered()
 {
     const auto selection = ui->listView->selectionModel()->selectedIndexes();
     if (selection.isEmpty())

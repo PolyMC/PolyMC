@@ -97,12 +97,12 @@ private Q_SLOTS:
     void currentChanged(const QModelIndex& current,
                         const QModelIndex& previous);
 
-    void on_actionAdd_triggered();
-    void on_actionRemove_triggered();
-    void on_actionMove_Up_triggered();
-    void on_actionMove_Down_triggered();
-    void on_actionJoin_triggered();
-    void on_actionRefresh_triggered();
+    void onActionAddTriggered();
+    void onActionRemoveTriggered();
+    void onActionMoveUpTriggered();
+    void onActionMoveDownTriggered();
+    void onActionJoinTriggered();
+    void onActionRefreshTriggered();
 
     void runningStateChanged(bool running);
 

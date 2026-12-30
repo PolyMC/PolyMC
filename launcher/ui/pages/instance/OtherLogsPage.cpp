@@ -97,6 +97,20 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
       m_watcher(new RecursiveFileSystemWatcher(this))
 {
     ui->setupUi(this);
+    connect(ui->selectLogBox, &QComboBox::currentIndexChanged, this,
+            &OtherLogsPage::onSelectLogChanged);
+    connect(ui->btnReload, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onBtnReloadClicked);
+    connect(ui->btnPaste, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onBtnPasteClicked);
+    connect(ui->btnCopy, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onBtnCopyClicked);
+    connect(ui->btnDelete, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onBtnDeleteClicked);
+    connect(ui->btnClean, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onBtnCleanClicked);
+    connect(ui->findButton, &QAbstractButton::clicked, this,
+            &OtherLogsPage::onFindClicked);
     ui->tabWidget->tabBar()->hide();
     setControlsEnabled(false);
 
@@ -116,7 +130,7 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
             &OtherLogsPage::findPreviousActivated);
 
     connect(ui->searchBar, &QLineEdit::returnPressed, this,
-            &OtherLogsPage::on_findButton_clicked);
+            &OtherLogsPage::onFindClicked);
 }
 
 OtherLogsPage::~OtherLogsPage()
@@ -144,7 +158,7 @@ void OtherLogsPage::openedImpl()
     m_watcher->setRootDir(QDir::current().absoluteFilePath(m_path));
     if (m_needs_reload && !m_currentFile.isEmpty())
     {
-        on_btnReload_clicked();
+        onBtnReloadClicked();
     }
     m_watcher->enable();
 }
@@ -198,7 +212,7 @@ void OtherLogsPage::populateSelectLogBox()
     }
 }
 
-void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
+void OtherLogsPage::onSelectLogChanged(const int index)
 {
     QString file;
     if (index != -1)
@@ -216,7 +230,7 @@ void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
     {
         QPointer<OtherLogsPage> self(this);
         m_currentFile = file;
-        on_btnReload_clicked();
+        onBtnReloadClicked();
         if (self && !m_currentFile.isEmpty())
         {
             setControlsEnabled(true);
@@ -224,7 +238,7 @@ void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
     }
 }
 
-void OtherLogsPage::on_btnReload_clicked()
+void OtherLogsPage::onBtnReloadClicked()
 {
     m_needs_reload = false;
     if (m_currentFile.isEmpty())
@@ -318,17 +332,17 @@ void OtherLogsPage::showTooBig(const QFile& file)
                      .arg(file.fileName()));
 }
 
-void OtherLogsPage::on_btnPaste_clicked()
+void OtherLogsPage::onBtnPasteClicked()
 {
     GuiUtil::uploadPaste(ui->text->toPlainText(), this);
 }
 
-void OtherLogsPage::on_btnCopy_clicked()
+void OtherLogsPage::onBtnCopyClicked()
 {
     GuiUtil::setClipboardText(ui->text->toPlainText());
 }
 
-void OtherLogsPage::on_btnDelete_clicked()
+void OtherLogsPage::onBtnDeleteClicked()
 {
     if (m_currentFile.isEmpty())
     {
@@ -351,7 +365,7 @@ void OtherLogsPage::on_btnDelete_clicked()
     }
 }
 
-void OtherLogsPage::on_btnClean_clicked()
+void OtherLogsPage::onBtnCleanClicked()
 {
     const auto files_to_delete = m_watcher->files();
     if (files_to_delete.isEmpty())
@@ -396,7 +410,7 @@ void OtherLogsPage::setControlsEnabled(const bool enabled)
     ui->btnClean->setEnabled(enabled);
 }
 
-void OtherLogsPage::on_findButton_clicked()
+void OtherLogsPage::onFindClicked()
 {
     const auto modifiers = QApplication::keyboardModifiers();
     const bool reverse = modifiers & Qt::ShiftModifier;

@@ -48,8 +48,7 @@ public:
     } nameStatus = NameStatus::NotSet;
 
 private Q_SLOTS:
-    void on_buttonBox_accepted();
-    void on_buttonBox_rejected();
+    void onButtonBoxAccepted();
 
     void nameEdited(const QString& name);
     void checkFinished(QNetworkReply::NetworkError error, QByteArray payload,

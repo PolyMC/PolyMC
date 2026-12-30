@@ -126,6 +126,20 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
     : QWidget(parent), ui(new Ui::LogPage), m_instance(instance)
 {
     ui->setupUi(this);
+    connect(ui->btnPaste, &QAbstractButton::clicked, this,
+            &LogPage::onBtnPasteClicked);
+    connect(ui->btnCopy, &QAbstractButton::clicked, this,
+            &LogPage::onBtnCopyClicked);
+    connect(ui->btnClear, &QAbstractButton::clicked, this,
+            &LogPage::onBtnClearClicked);
+    connect(ui->btnBottom, &QAbstractButton::clicked, this,
+            &LogPage::onBtnBottomClicked);
+    connect(ui->trackLogCheckbox, &QAbstractButton::clicked, this,
+            &LogPage::onTrackLogClicked);
+    connect(ui->wrapCheckbox, &QAbstractButton::clicked, this,
+            &LogPage::onWrapClicked);
+    connect(ui->findButton, &QAbstractButton::clicked, this,
+            &LogPage::onFindClicked);
     ui->tabWidget->tabBar()->hide();
 
     m_proxy = new LogFormatProxyModel(this);
@@ -161,7 +175,7 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
             &QShortcut::activated, this, &LogPage::findPreviousActivated);
 
     connect(ui->searchBar, &QLineEdit::returnPressed, this,
-            &LogPage::on_findButton_clicked);
+            &LogPage::onFindClicked);
 }
 
 LogPage::~LogPage()
@@ -244,7 +258,7 @@ bool LogPage::shouldDisplay() const
     return m_instance->isRunning() || m_proxy->rowCount() > 0;
 }
 
-void LogPage::on_btnPaste_clicked()
+void LogPage::onBtnPasteClicked()
 {
     if (!m_model)
     {
@@ -279,7 +293,7 @@ void LogPage::on_btnPaste_clicked()
     }
 }
 
-void LogPage::on_btnCopy_clicked()
+void LogPage::onBtnCopyClicked()
 {
     if (!m_model)
     {
@@ -292,7 +306,7 @@ void LogPage::on_btnCopy_clicked()
     GuiUtil::setClipboardText(m_model->toPlainText());
 }
 
-void LogPage::on_btnClear_clicked()
+void LogPage::onBtnClearClicked()
 {
     if (!m_model)
     {
@@ -302,12 +316,12 @@ void LogPage::on_btnClear_clicked()
     m_container->refreshContainer();
 }
 
-void LogPage::on_btnBottom_clicked()
+void LogPage::onBtnBottomClicked()
 {
     ui->text->scrollToBottom();
 }
 
-void LogPage::on_trackLogCheckbox_clicked(bool checked)
+void LogPage::onTrackLogClicked(bool checked)
 {
     if (!m_model)
     {
@@ -316,7 +330,7 @@ void LogPage::on_trackLogCheckbox_clicked(bool checked)
     m_model->suspend(!checked);
 }
 
-void LogPage::on_wrapCheckbox_clicked(bool checked)
+void LogPage::onWrapClicked(bool checked)
 {
     ui->text->setWordWrap(checked);
     if (!m_model)
@@ -326,7 +340,7 @@ void LogPage::on_wrapCheckbox_clicked(bool checked)
     m_model->setLineWrap(checked);
 }
 
-void LogPage::on_findButton_clicked()
+void LogPage::onFindClicked()
 {
     const auto modifiers = QApplication::keyboardModifiers();
     const bool reverse = modifiers & Qt::ShiftModifier;

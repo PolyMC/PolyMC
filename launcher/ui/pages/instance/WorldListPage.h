@@ -109,16 +109,16 @@ private:
     bool m_mceditStarting = false;
 
 private Q_SLOTS:
-    void on_actionCopy_Seed_triggered();
-    void on_actionMCEdit_triggered();
-    void on_actionRemove_triggered();
-    void on_actionAdd_triggered();
-    void on_actionCopy_triggered();
-    void on_actionRename_triggered();
-    void on_actionRefresh_triggered();
-    void on_actionView_Folder_triggered();
-    void on_actionDatapacks_triggered();
-    void on_actionReset_Icon_triggered();
+    void onActionCopySeedTriggered();
+    void onActionMCEditTriggered();
+    void onActionRemoveTriggered();
+    void onActionAddTriggered();
+    void onActionCopyTriggered();
+    void onActionRenameTriggered();
+    void onActionRefreshTriggered();
+    void onActionViewFolderTriggered();
+    void onActionDatapacksTriggered();
+    void onActionResetIconTriggered();
     void worldChanged(const QModelIndex& current, const QModelIndex& previous);
     void mceditState(LoggedProcess::State state);
 

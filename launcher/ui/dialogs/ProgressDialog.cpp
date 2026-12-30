@@ -39,6 +39,8 @@ ProgressDialog::ProgressDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
+    connect(ui->skipButton, &QAbstractButton::clicked, this,
+            &ProgressDialog::onSkipButtonClicked);
     ui->globalStatusLabel->clear();
     ui->statusLabel->clear();
     ui->detailsLabel->setHidden(true);
@@ -60,7 +62,7 @@ void ProgressDialog::setSkipButton(bool present, const QString& label)
     updateSize(true);
 }
 
-void ProgressDialog::on_skipButton_clicked(bool /*checked*/)
+void ProgressDialog::onSkipButtonClicked(bool /*checked*/)
 {
     if (task)
     {
@@ -334,7 +336,7 @@ void ProgressDialog::keyPressEvent(QKeyEvent* event)
     {
         if (event->key() == Qt::Key_Escape)
         {
-            on_skipButton_clicked(true);
+            onSkipButtonClicked(true);
             return;
         }
         else if (event->key() == Qt::Key_Tab)

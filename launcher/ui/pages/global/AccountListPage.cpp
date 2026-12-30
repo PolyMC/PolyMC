@@ -70,6 +70,24 @@ AccountListPage::AccountListPage(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::AccountListPage)
 {
     ui->setupUi(this);
+    connect(ui->actionAddAuthlibInjector, &QAction::triggered, this,
+            &AccountListPage::onActionAddAuthlibInjectorTriggered);
+    connect(ui->actionAddMicrosoft, &QAction::triggered, this,
+            &AccountListPage::onActionAddMicrosoftTriggered);
+    connect(ui->actionAddOffline, &QAction::triggered, this,
+            &AccountListPage::onActionAddOfflineTriggered);
+    connect(ui->actionRemove, &QAction::triggered, this,
+            &AccountListPage::onActionRemoveTriggered);
+    connect(ui->actionRefresh, &QAction::triggered, this,
+            &AccountListPage::onActionRefreshTriggered);
+    connect(ui->actionSetDefault, &QAction::triggered, this,
+            &AccountListPage::onActionSetDefaultTriggered);
+    connect(ui->actionNoDefault, &QAction::triggered, this,
+            &AccountListPage::onActionNoDefaultTriggered);
+    connect(ui->actionUploadSkin, &QAction::triggered, this,
+            &AccountListPage::onActionUploadSkinTriggered);
+    connect(ui->actionDeleteSkin, &QAction::triggered, this,
+            &AccountListPage::onActionDeleteSkinTriggered);
     ui->listView->setEmptyString(
         tr("Welcome!\n"
            "If you're new here, you can click the \"Add\" button to add your "
@@ -157,7 +175,7 @@ void AccountListPage::listChanged()
     updateButtonStates();
 }
 
-void AccountListPage::on_actionAddAuthlibInjector_triggered()
+void AccountListPage::onActionAddAuthlibInjectorTriggered()
 {
     if (!m_accounts->drmCheck())
     {
@@ -187,7 +205,7 @@ void AccountListPage::on_actionAddAuthlibInjector_triggered()
     }
 }
 
-void AccountListPage::on_actionAddMicrosoft_triggered()
+void AccountListPage::onActionAddMicrosoftTriggered()
 {
     if (m_msa_login_dialog)
     {
@@ -226,7 +244,7 @@ void AccountListPage::onMsaLoginFinished(int result)
     dialog->deleteLater();
 }
 
-void AccountListPage::on_actionAddOffline_triggered()
+void AccountListPage::onActionAddOfflineTriggered()
 {
     if (!m_accounts->drmCheck())
     {
@@ -255,7 +273,7 @@ void AccountListPage::on_actionAddOffline_triggered()
     }
 }
 
-void AccountListPage::on_actionRemove_triggered()
+void AccountListPage::onActionRemoveTriggered()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
@@ -266,7 +284,7 @@ void AccountListPage::on_actionRemove_triggered()
     }
 }
 
-void AccountListPage::on_actionRefresh_triggered()
+void AccountListPage::onActionRefreshTriggered()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
@@ -283,7 +301,7 @@ void AccountListPage::on_actionRefresh_triggered()
     }
 }
 
-void AccountListPage::on_actionSetDefault_triggered()
+void AccountListPage::onActionSetDefaultTriggered()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
@@ -300,7 +318,7 @@ void AccountListPage::on_actionSetDefault_triggered()
     }
 }
 
-void AccountListPage::on_actionNoDefault_triggered()
+void AccountListPage::onActionNoDefaultTriggered()
 {
     m_accounts->setDefaultAccount(nullptr);
 }
@@ -343,7 +361,7 @@ void AccountListPage::updateButtonStates()
     }
 }
 
-void AccountListPage::on_actionUploadSkin_triggered()
+void AccountListPage::onActionUploadSkinTriggered()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
@@ -361,7 +379,7 @@ void AccountListPage::on_actionUploadSkin_triggered()
     }
 }
 
-void AccountListPage::on_actionDeleteSkin_triggered()
+void AccountListPage::onActionDeleteSkinTriggered()
 {
     const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();

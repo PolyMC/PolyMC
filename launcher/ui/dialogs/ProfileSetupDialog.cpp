@@ -60,6 +60,9 @@ ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr account,
       ui(new Ui::ProfileSetupDialog)
 {
     ui->setupUi(this);
+    connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
+            &ProfileSetupDialog::onButtonBoxAccepted);
+    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     ui->errorLabel->setTextFormat(Qt::PlainText);
     ui->errorLabel->setVisible(false);
 
@@ -89,14 +92,9 @@ ProfileSetupDialog::~ProfileSetupDialog()
     delete ui;
 }
 
-void ProfileSetupDialog::on_buttonBox_accepted()
+void ProfileSetupDialog::onButtonBoxAccepted()
 {
     setupProfile(currentCheck);
-}
-
-void ProfileSetupDialog::on_buttonBox_rejected()
-{
-    reject();
 }
 
 void ProfileSetupDialog::setNameStatus(ProfileSetupDialog::NameStatus status,

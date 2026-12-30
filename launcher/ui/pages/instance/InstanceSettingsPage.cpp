@@ -72,6 +72,14 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
     m_settings = instance->settings();
     m_accounts = APPLICATION->accounts();
     ui->setupUi(this);
+    connect(ui->javaDetectBtn, &QAbstractButton::clicked, this,
+            &InstanceSettingsPage::onJavaDetectClicked);
+    connect(ui->javaTestBtn, &QAbstractButton::clicked, this,
+            &InstanceSettingsPage::onJavaTestClicked);
+    connect(ui->javaBrowseBtn, &QAbstractButton::clicked, this,
+            &InstanceSettingsPage::onJavaBrowseClicked);
+    connect(ui->installJavaBtn, &QAbstractButton::clicked, this,
+            &InstanceSettingsPage::onInstallJavaClicked);
     ui->accountComboBox->setPlaceholderText(tr("No account selected"));
     ui->memoryWidget->setShowPermGenNote(true);
 
@@ -486,7 +494,7 @@ void InstanceSettingsPage::loadSettings()
     ui->agentCheckbox->setChecked(m_settings->get(u"UseLoki"_s).toBool());
 }
 
-void InstanceSettingsPage::on_javaDetectBtn_clicked()
+void InstanceSettingsPage::onJavaDetectClicked()
 {
     if (JavaUtils::getJavaCheckPath().isEmpty())
     {
@@ -518,7 +526,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
     }
 }
 
-void InstanceSettingsPage::on_javaBrowseBtn_clicked()
+void InstanceSettingsPage::onJavaBrowseClicked()
 {
     const QString raw_path =
         QFileDialog::getOpenFileName(this, tr("Find Java executable"));
@@ -543,7 +551,7 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
     updateSecWarnVisibility(FS::resolveExecutable(cooked_path));
 }
 
-void InstanceSettingsPage::on_javaTestBtn_clicked()
+void InstanceSettingsPage::onJavaTestClicked()
 {
     if (checker)
     {
@@ -593,7 +601,7 @@ void InstanceSettingsPage::managedJavaSelected(int index)
     updateSecWarnVisibility(FS::resolveExecutable(path));
 }
 
-void InstanceSettingsPage::on_installJavaBtn_clicked()
+void InstanceSettingsPage::onInstallJavaClicked()
 {
     const auto runtime = JavaInstallDialog::pickAndInstall(this);
     refreshManagedJava();

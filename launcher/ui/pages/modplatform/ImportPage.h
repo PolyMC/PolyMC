@@ -80,7 +80,7 @@ public:
     void openedImpl() override;
 
 private Q_SLOTS:
-    void on_modpackBtn_clicked();
+    void onModpackBtnClicked();
     void updateState();
 
 private:

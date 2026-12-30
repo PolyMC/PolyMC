@@ -76,11 +76,11 @@ Q_SIGNALS:
     void isClosing();
 
 private Q_SLOTS:
-    void on_closeButton_clicked();
-    void on_btnKillMinecraft_clicked();
-    void on_btnPauseMinecraft_clicked();
-    void on_btnLaunchMinecraftOffline_clicked();
-    void on_btnLaunchMinecraftDemo_clicked();
+    void onCloseClicked();
+    void onKillMinecraftClicked();
+    void onPauseMinecraftClicked();
+    void onLaunchMinecraftOfflineClicked();
+    void onLaunchMinecraftDemoClicked();
 
     void runningStateChanged(bool running);
     void on_instanceStatusChanged(MinecraftInstance::Status,
