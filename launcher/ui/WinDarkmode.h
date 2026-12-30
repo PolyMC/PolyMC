@@ -1,10 +1,10 @@
 #pragma once
 
-#include <windows.h>
+#include <qwindowdefs.h>
 
 namespace WinDarkmode
 {
 
-void setWindowDarkModeEnabled(HWND hwnd, bool enabled);
+void setWindowDarkModeEnabled(WId winid, bool enabled);
 
 }  // namespace WinDarkmode

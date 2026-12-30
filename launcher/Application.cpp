@@ -60,9 +60,7 @@
 #include "ui/themes/ThemeUtils.h"
 
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
-#include "BitCast.h"
 #include "ui/WinDarkmode.h"
-#include <cstdint>
 #endif
 
 #include "ui/setupwizard/SetupWizard.h"
@@ -1726,7 +1724,7 @@ void Application::setApplicationTheme(const QString& name, bool initial)
                                QGuiApplication::styleHints()->colorScheme() ==
                                    Qt::ColorScheme::Dark);
             WinDarkmode::setWindowDarkModeEnabled(
-                bitCast<HWND>(m_d->m_main_window->winId()), dark);
+                m_d->m_main_window->winId(), dark);
         }
 #endif
         m_d->m_applying_theme = false;
@@ -1803,7 +1801,7 @@ void Application::onSystemThemeChanged()
             const bool dark = QGuiApplication::styleHints()->colorScheme() ==
                               Qt::ColorScheme::Dark;
             WinDarkmode::setWindowDarkModeEnabled(
-                bitCast<HWND>(m_d->m_main_window->winId()), dark);
+                m_d->m_main_window->winId(), dark);
         }
 #endif
         Q_EMIT applicationThemeChanged();
@@ -2197,8 +2195,8 @@ MainWindow* Application::showMainWindow()
                           (scheme == Qt::ColorScheme::Unknown &&
                            QGuiApplication::styleHints()->colorScheme() ==
                                Qt::ColorScheme::Dark);
-        WinDarkmode::setWindowDarkModeEnabled(
-            bitCast<HWND>(m_d->m_main_window->winId()), dark);
+        WinDarkmode::setWindowDarkModeEnabled(m_d->m_main_window->winId(),
+                                              dark);
 #endif
         connect(m_d->m_main_window.get(), &MainWindow::firstPaintDone, this,
                 &Application::startDeferredAccountRefresh,

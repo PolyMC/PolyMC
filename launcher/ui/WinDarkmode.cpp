@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <windows.h>
 
 #include "BitCast.h"
 #include "WinDarkmode.h"
@@ -57,8 +58,9 @@ BOOL IsWindows10_Only()
 }
 }  // namespace
 
-void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
+void setWindowDarkModeEnabled(WId winid, bool enabled)
 {
+    const auto hwnd = bitCast<HWND>(winid);
     if (!hwnd || (!IsWindows10_Only() && !IsWindows11()))
     {
         return;
