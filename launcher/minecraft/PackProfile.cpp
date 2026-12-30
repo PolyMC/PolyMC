@@ -140,12 +140,7 @@ bool isSafeComponentPathPart(const QString& value)
     PackProfile* parent, const QString& /*pattern*/, const QJsonObject& obj)
 {
     // critical
-    auto uid_res = Json::requireString(obj.value("uid"_L1));
-    if (!uid_res)
-    {
-        return Unexpected(std::move(uid_res).error());
-    }
-    const QString uid = std::move(uid_res).value();
+    PTRY_VAR(const QString uid, Json::requireString(obj.value("uid"_L1)));
     // The uid is used as a file name in the patches and meta folders, so it
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
@@ -169,22 +164,10 @@ bool isSafeComponentPathPart(const QString& value)
     component->m_cachedVersion =
         Json::ensureString(obj.value("cachedVersion"_L1));
     component->m_cachedName = Json::ensureString(obj.value("cachedName"_L1));
-    if (auto res = Meta::parseRequires(obj, u"cachedRequires"_s); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    else
-    {
-        component->m_cachedRequires = std::move(res).value();
-    }
-    if (auto res = Meta::parseRequires(obj, u"cachedConflicts"_s); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    else
-    {
-        component->m_cachedConflicts = std::move(res).value();
-    }
+    PTRY_ASSIGN(component->m_cachedRequires,
+                Meta::parseRequires(obj, u"cachedRequires"_s));
+    PTRY_ASSIGN(component->m_cachedConflicts,
+                Meta::parseRequires(obj, u"cachedConflicts"_s));
     component->m_cachedVolatile =
         Json::ensureBoolean(obj.value("cachedVolatile"_L1), false);
     const bool disabled = Json::ensureBoolean(obj.value("disabled"_L1), false);
@@ -216,46 +199,26 @@ bool savePackProfile(const QString& filename,
 [[nodiscard]] Result<ComponentContainer> parsePackProfile(
     PackProfile* parent, const QJsonDocument& doc, const QString& pattern)
 {
-    auto obj = Json::requireObject(doc);
-    if (!obj)
-    {
-        return Unexpected(std::move(obj).error());
-    }
+    PTRY_VAR(const auto obj, Json::requireObject(doc));
     // check order file version.
-    auto version = Json::requireInteger(obj.value().value("formatVersion"_L1));
-    if (!version)
-    {
-        return Unexpected(std::move(version).error());
-    }
-    if (version.value() != g_current_components_file_version)
+    PTRY_VAR(const auto version,
+             Json::requireInteger(obj.value("formatVersion"_L1)));
+    if (version != g_current_components_file_version)
     {
         return Unexpected(u"Invalid component file version, expected %1"_s.arg(
             g_current_components_file_version));
     }
-    auto components_res =
-        Json::requireArray(obj.value().value("components"_L1));
-    if (!components_res)
-    {
-        return Unexpected(std::move(components_res).error());
-    }
+    PTRY_VAR(const QJsonArray components_array,
+             Json::requireArray(obj.value("components"_L1)));
     ComponentContainer container;
-    const QJsonArray components_array = std::move(components_res).value();
     container.reserve(static_cast<size_t>(components_array.size()));
     for (const auto item : components_array)
     {
-        auto component_obj =
-            Json::requireObject(item, "Component must be an object."_L1);
-        if (!component_obj)
-        {
-            return Unexpected(std::move(component_obj).error());
-        }
-        auto component =
-            componentFromJsonV1(parent, pattern, component_obj.value());
-        if (!component)
-        {
-            return Unexpected(std::move(component).error());
-        }
-        container.push_back(std::move(component).value());
+        PTRY_VAR(const auto component_obj,
+                 Json::requireObject(item, "Component must be an object."_L1));
+        PTRY_VAR(auto component,
+                 componentFromJsonV1(parent, pattern, component_obj));
+        container.push_back(std::move(component));
     }
     return container;
 }
@@ -269,14 +232,10 @@ bool savePackProfile(const QString& filename,
         return Unexpected(
             u"Components file does not exist: %1"_s.arg(filename));
     }
-    const auto raw = FS::read(filename);
-    if (!raw)
-    {
-        return Unexpected(raw.error());
-    }
+    PTRY_VAR(const auto raw, FS::read(filename));
 
     QJsonParseError error;
-    const QJsonDocument doc = QJsonDocument::fromJson(raw.value(), &error);
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &error);
     if (error.error != QJsonParseError::NoError)
     {
         return Unexpected(
@@ -442,10 +401,7 @@ Result<> PackProfile::reload(Net::Mode netmode)
     // components
     invalidateLaunchProfile();
 
-    if (auto res = load(); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(load());
     return resolve(netmode);
 }
 

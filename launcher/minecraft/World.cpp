@@ -179,12 +179,8 @@ Result<> putLevelDatDataToFS(const QFileInfo& file, const QByteArray& data)
     {
         return Unexpected(u"No level.dat found in %1."_s.arg(file.filePath()));
     }
-    const auto compressed = GZip::zip(data);
-    if (!compressed)
-    {
-        return Unexpected(compressed.error());
-    }
-    return FS::write(full_file_path, compressed.value());
+    PTRY_VAR(const auto compressed, GZip::zip(data));
+    return FS::write(full_file_path, compressed);
 }
 
 int64_t calculateWorldSize(const QFileInfo& file)
@@ -208,10 +204,7 @@ Result<World> World::fromPath(const QFileInfo& file)
     world.m_size = calculateWorldSize(file);
     if (file.isFile() && file.suffix() == "zip"_L1)
     {
-        if (auto res = world.readFromZip(file); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(world.readFromZip(file));
         return world;
     }
     if (file.isDir())
@@ -222,10 +215,7 @@ Result<World> World::fromPath(const QFileInfo& file)
         {
             world.m_iconFile = assumed_icon_path.absoluteFilePath();
         }
-        if (auto res = world.readFromFS(file); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(world.readFromFS(file));
         return world;
     }
     return Unexpected(
@@ -249,12 +239,8 @@ bool World::resetIcon()
 
 Result<> World::readFromFS(const QFileInfo& file)
 {
-    const auto bytes = getLevelDatDataFromFS(file);
-    if (!bytes)
-    {
-        return Unexpected(bytes.error());
-    }
-    if (bytes.value().isEmpty())
+    PTRY_VAR(const auto bytes, getLevelDatDataFromFS(file));
+    if (bytes.isEmpty())
     {
         return Unexpected(u"level.dat is empty in %1."_s.arg(file.filePath()));
     }
@@ -262,18 +248,13 @@ Result<> World::readFromFS(const QFileInfo& file)
     levelDatTime = level_dat_path.isEmpty()
                        ? file.lastModified()
                        : QFileInfo(level_dat_path).lastModified();
-    return loadFromLevelDat(bytes.value());
+    return loadFromLevelDat(bytes);
 }
 
 Result<> World::readFromZip(const QFileInfo& file)
 {
     Archive::Reader reader;
-    if (auto open_res =
-            reader.open(file.absoluteFilePath(), Archive::ReadMode::ZipOnly);
-        !open_res)
-    {
-        return open_res;
-    }
+    PTRY(reader.open(file.absoluteFilePath(), Archive::ReadMode::ZipOnly));
 
     int best_depth = std::numeric_limits<int>::max();
     QString best_location;
@@ -283,21 +264,14 @@ Result<> World::readFromZip(const QFileInfo& file)
     Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry(info);
-        if (!next_res)
-        {
-            return Unexpected(std::move(next_res).error());
-        }
-        if (!next_res.value())
+        PTRY_VAR(const bool has_entry, reader.nextEntry(info));
+        if (!has_entry)
         {
             break;
         }
         if (info.m_is_directory || info.m_is_symlink || info.m_is_hardlink)
         {
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
 
@@ -330,10 +304,7 @@ Result<> World::readFromZip(const QFileInfo& file)
                 }
             }
         }
-        if (auto skip_res = reader.skipEntry(); !skip_res)
-        {
-            return skip_res;
-        }
+        PTRY(reader.skipEntry());
     }
 
     if (best_depth == std::numeric_limits<int>::max())
@@ -361,13 +332,8 @@ Result<> World::install(const QString& to, const QString& name)
     }
     if (m_containerFile.isFile())
     {
-        if (auto extract_res = MMCZip::extractDir(
-                m_containerFile.absoluteFilePath(), m_containerOffsetPath,
-                final_path);
-            !extract_res)
-        {
-            return Unexpected(std::move(extract_res).error());
-        }
+        PTRY(MMCZip::extractDir(m_containerFile.absoluteFilePath(),
+                                m_containerOffsetPath, final_path));
     }
     else if (m_containerFile.isDir())
     {
@@ -388,12 +354,8 @@ Result<> World::install(const QString& to, const QString& name)
 
     if (!name.isEmpty() && m_actualName != name)
     {
-        auto new_world = World::fromPath(QFileInfo(final_path));
-        if (!new_world)
-        {
-            return Unexpected(std::move(new_world).error());
-        }
-        return new_world.value().rename(name);
+        PTRY_VAR(auto new_world, World::fromPath(QFileInfo(final_path)));
+        return new_world.rename(name);
     }
     return {};
 }
@@ -406,25 +368,16 @@ Result<> World::rename(const QString& to)
             "World", "Cannot rename a zipped world in place."));
     }
 
-    auto raw_data = getLevelDatDataFromFS(m_containerFile);
-    if (!raw_data)
-    {
-        return Unexpected(std::move(raw_data).error());
-    }
-
-    auto world_data = parseLevelDat(raw_data.value());
-    if (!world_data)
-    {
-        return Unexpected(std::move(world_data).error());
-    }
-    NBT::Tag* data_tag = world_data.value().find("Data", NBT::TagType::Compound);
+    PTRY_VAR(const auto raw_data, getLevelDatDataFromFS(m_containerFile));
+    PTRY_VAR(auto world_data, parseLevelDat(raw_data));
+    NBT::Tag* data_tag = world_data.find("Data", NBT::TagType::Compound);
     if (!data_tag || !data_tag->asCompound())
     {
         return Unexpected(QCoreApplication::translate(
             "World", "level.dat is missing its Data compound."));
     }
     data_tag->asCompound()->set("LevelName", NBT::Tag::makeString(to));
-    auto serialized = serializeLevelDat(world_data.value());
+    auto serialized = serializeLevelDat(world_data);
     if (!serialized)
     {
         return Unexpected(
@@ -433,12 +386,7 @@ Result<> World::rename(const QString& to)
                 .arg(serialized.error()));
     }
 
-    if (auto write_res =
-            putLevelDatDataToFS(m_containerFile, serialized.value());
-        !write_res)
-    {
-        return write_res;
-    }
+    PTRY(putLevelDatDataToFS(m_containerFile, serialized.value()));
 
     m_actualName = to;
 
@@ -536,14 +484,9 @@ GameType readGameType(const NBT::Compound& parent, const char* name)
 
 Result<> World::loadFromLevelDat(const QByteArray& data)
 {
-    const auto level_data = parseLevelDat(data);
-    if (!level_data)
-    {
-        return Unexpected(level_data.error());
-    }
+    PTRY_VAR(const auto level_data, parseLevelDat(data));
 
-    const NBT::Tag* value_ptr =
-        level_data.value().find("Data", NBT::TagType::Compound);
+    const NBT::Tag* value_ptr = level_data.find("Data", NBT::TagType::Compound);
     const NBT::Compound* compound =
         value_ptr ? value_ptr->asCompound() : nullptr;
     if (!compound)

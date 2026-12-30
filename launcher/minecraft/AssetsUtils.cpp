@@ -328,12 +328,8 @@ Result<> reconstructAssets(const QString& id, const QString& resources)
     qCDebug(lcMinecraft) << "reconstructAssets" << assets_dir.path() << index_dir.path()
              << object_dir.path() << virtual_dir.path() << virtual_root.path();
 
-    const auto index_res = AssetsUtils::loadAssetsIndexJson(id, index_path);
-    if (!index_res)
-    {
-        return Unexpected(index_res.error());
-    }
-    const AssetsIndex& index = index_res.value();
+    PTRY_VAR(const AssetsIndex index,
+             AssetsUtils::loadAssetsIndexJson(id, index_path));
 
     QString target_root;
     if (index.isVirtual)

@@ -156,21 +156,21 @@ std::pair<int, int> parsePackFormatVersion(const QJsonValue& value)
     {
         qCWarning(lcModParse)
             << "Failed to parse pack.mcmeta:" << doc_res.error();
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
     auto root_res = Json::requireObject(doc_res.value(), "pack.mcmeta"_L1);
     if (!root_res)
     {
         qCWarning(lcModParse)
             << "Failed to parse pack.mcmeta:" << root_res.error();
-        return Unexpected(std::move(root_res).error());
+        return root_res.takeError();
     }
     auto pack_res = Json::requireObject(root_res.value(), "pack", {});
     if (!pack_res)
     {
         qCWarning(lcModParse)
             << "Failed to parse pack.mcmeta:" << pack_res.error();
-        return Unexpected(std::move(pack_res).error());
+        return pack_res.takeError();
     }
     const QJsonObject pack_object = std::move(pack_res).value();
 
@@ -257,14 +257,10 @@ void processPackPNG(PackData& out, const QByteArray& data)
             {
                 continue;
             }
-            auto data_res = FS::read(candidate_info.filePath());
-            if (!data_res)
+            PTRY_VAR(auto data, FS::read(candidate_info.filePath()));
+            if (!data.isEmpty())
             {
-                return Unexpected(std::move(data_res).error());
-            }
-            if (!data_res.value().isEmpty())
-            {
-                processPackTXT(out, std::move(data_res).value());
+                processPackTXT(out, std::move(data));
                 break;
             }
         }
@@ -275,16 +271,8 @@ void processPackPNG(PackData& out, const QByteArray& data)
             FS::pathCombine(info.filePath(), u"pack.mcmeta"_s));
         if (meta_info.isFile())
         {
-            auto data_res = FS::read(meta_info.filePath());
-            if (!data_res)
-            {
-                return Unexpected(std::move(data_res).error());
-            }
-            if (auto meta_res = processMCMeta(out, std::move(data_res).value());
-                !meta_res)
-            {
-                return Unexpected(std::move(meta_res).error());
-            }
+            PTRY_VAR(auto data, FS::read(meta_info.filePath()));
+            PTRY(processMCMeta(out, std::move(data)));
         }
     }
 
@@ -294,12 +282,8 @@ void processPackPNG(PackData& out, const QByteArray& data)
             FS::pathCombine(info.filePath(), u"pack.png"_s));
         if (png_info.isFile())
         {
-            auto png_res = FS::read(png_info.filePath());
-            if (!png_res)
-            {
-                return Unexpected(std::move(png_res).error());
-            }
-            processPackPNG(out, png_res.value());
+            PTRY_VAR(const auto png, FS::read(png_info.filePath()));
+            processPackPNG(out, png);
         }
     }
 
@@ -318,14 +302,10 @@ void processPackPNG(PackData& out, const QByteArray& data)
     {
         static const QByteArray candidates[] = {
             "pack.txt", "pack.json", "manifest.json", "manifest.json.txt"};
-        auto files_res = MMCZip::readFiles(
-            info.filePath(), {"pack.txt", "pack.json", "manifest.json",
-                              "manifest.json.txt", "pack.png"});
-        if (!files_res)
-        {
-            return Unexpected(std::move(files_res).error());
-        }
-        auto files = std::move(files_res).value();
+        PTRY_VAR(auto files,
+                 MMCZip::readFiles(
+                     info.filePath(), {"pack.txt", "pack.json", "manifest.json",
+                                       "manifest.json.txt", "pack.png"}));
         for (const QByteArray& candidate : candidates)
         {
             if (auto it = files.find(candidate);
@@ -342,22 +322,14 @@ void processPackPNG(PackData& out, const QByteArray& data)
         return out;
     }
 
-    auto files_res =
-        kind == ResourcePack::Kind::Data
-            ? MMCZip::readFiles(info.filePath(), {"pack.mcmeta"})
-            : MMCZip::readFiles(info.filePath(), {"pack.mcmeta", "pack.png"});
-    if (!files_res)
-    {
-        return Unexpected(std::move(files_res).error());
-    }
-    auto files = std::move(files_res).value();
+    PTRY_VAR(auto files,
+             kind == ResourcePack::Kind::Data
+                 ? MMCZip::readFiles(info.filePath(), {"pack.mcmeta"})
+                 : MMCZip::readFiles(info.filePath(),
+                                     {"pack.mcmeta", "pack.png"}));
     if (auto it = files.find("pack.mcmeta"); it != files.end())
     {
-        if (auto meta_res = processMCMeta(out, std::move(it.value()));
-            !meta_res)
-        {
-            return Unexpected(std::move(meta_res).error());
-        }
+        PTRY(processMCMeta(out, std::move(it.value())));
     }
     if (auto it = files.find("pack.png"); it != files.end())
     {
@@ -434,36 +406,24 @@ Result<PackData> process(ResourcePack::Kind kind, ResourceType type,
 
 Result<> process(ResourcePack& pack)
 {
-    auto data_res = process(pack.kind(), pack.type(), pack.fileinfo());
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    applyPackData(pack, std::move(data_res).value());
+    PTRY_VAR(auto data, process(pack.kind(), pack.type(), pack.fileinfo()));
+    applyPackData(pack, std::move(data));
     return {};
 }
 
 Result<> processZIP(ResourcePack& pack)
 {
     Q_ASSERT(pack.type() == ResourceType::ZIPFILE);
-    auto data_res = processPackZIP(pack.kind(), pack.fileinfo());
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    applyPackData(pack, std::move(data_res).value());
+    PTRY_VAR(auto data, processPackZIP(pack.kind(), pack.fileinfo()));
+    applyPackData(pack, std::move(data));
     return {};
 }
 
 Result<> processFolder(ResourcePack& pack)
 {
     Q_ASSERT(pack.type() == ResourceType::FOLDER);
-    auto data_res = processPackFolder(pack.kind(), pack.fileinfo());
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    applyPackData(pack, std::move(data_res).value());
+    PTRY_VAR(auto data, processPackFolder(pack.kind(), pack.fileinfo()));
+    applyPackData(pack, std::move(data));
     return {};
 }
 
@@ -499,7 +459,7 @@ void LocalResourceParseTask::executeTask()
             }
             else
             {
-                parse_res = Unexpected(std::move(mod_res).error());
+                parse_res = mod_res.takeError();
             }
             break;
         case Mode::ResourcePack:
@@ -511,7 +471,7 @@ void LocalResourceParseTask::executeTask()
             }
             else
             {
-                parse_res = Unexpected(std::move(pack_res).error());
+                parse_res = pack_res.takeError();
             }
             break;
         case Mode::TexturePack:
@@ -523,7 +483,7 @@ void LocalResourceParseTask::executeTask()
             }
             else
             {
-                parse_res = Unexpected(std::move(pack_res).error());
+                parse_res = pack_res.takeError();
             }
             break;
     }

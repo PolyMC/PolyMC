@@ -83,21 +83,13 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
                         bool jnihack, bool openal, bool glfw, bool sdl)
 {
     Archive::Reader reader;
-    if (auto open_res = reader.open(source, Archive::ReadMode::ZipOnly);
-        !open_res)
-    {
-        return open_res;
-    }
+    PTRY(reader.open(source, Archive::ReadMode::ZipOnly));
 
     Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry(info);
-        if (!next_res)
-        {
-            return Unexpected(std::move(next_res).error());
-        }
-        if (!next_res.value())
+        PTRY_VAR(const bool has_entry, reader.nextEntry(info));
+        if (!has_entry)
         {
             break;
         }
@@ -107,10 +99,7 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
             (openal && name.contains("openal"_L1, Qt::CaseInsensitive)) ||
             (sdl && name.contains("sdl"_L1, Qt::CaseInsensitive)))
         {
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
         if (jnihack)
@@ -126,20 +115,14 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
             qCWarning(lcLaunch) << "Skipping native" << name
                                 << "as it tries to place itself outside of"
                                 << destination;
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
         if (info.m_is_symlink || info.m_is_hardlink)
         {
             qCWarning(lcLaunch)
                 << "Skipping native" << name << "as it is a symbolic link";
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
             continue;
         }
 
@@ -155,16 +138,11 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
                 return Unexpected(u"Failed to create directory "_s +
                                   absolute_file_path);
             }
-            if (auto skip_res = reader.skipEntry(); !skip_res)
-            {
-                return skip_res;
-            }
+            PTRY(reader.skipEntry());
         }
-        else if (auto write_res =
-                     reader.extractEntryToFile(absolute_file_path);
-                 !write_res)
+        else
         {
-            return Unexpected(std::move(write_res).error());
+            PTRY(reader.extractEntryToFile(absolute_file_path));
         }
     }
     return {};

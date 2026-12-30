@@ -84,12 +84,8 @@ QString normalizeHomeUrl(QString url)
 
 [[nodiscard]] Result<ModDetails> readMCModInfo(const QByteArray& contents)
 {
-    auto doc_res = Json::requireDocument(contents, "mcmod.info"_L1);
-    if (!doc_res)
-    {
-        return Unexpected(std::move(doc_res).error());
-    }
-    const QJsonDocument json_document = std::move(doc_res).value();
+    PTRY_VAR(const QJsonDocument json_document,
+             Json::requireDocument(contents, "mcmod.info"_L1));
     if (json_document.isArray())
     {
         return getInfoFromArray(json_document.array());
@@ -222,18 +218,10 @@ QString normalizeHomeUrl(QString url)
 
 [[nodiscard]] Result<ModDetails> readFabricModInfo(const QByteArray& contents)
 {
-    auto doc_res = Json::requireDocument(contents, "fabric.mod.json"_L1);
-    if (!doc_res)
-    {
-        return Unexpected(std::move(doc_res).error());
-    }
-    auto object_res =
-        Json::requireObject(doc_res.value(), "fabric.mod.json"_L1);
-    if (!object_res)
-    {
-        return Unexpected(std::move(object_res).error());
-    }
-    const QJsonObject object = std::move(object_res).value();
+    PTRY_VAR(const auto doc,
+             Json::requireDocument(contents, "fabric.mod.json"_L1));
+    PTRY_VAR(const QJsonObject object,
+             Json::requireObject(doc, "fabric.mod.json"_L1));
     const int schema_version = object.contains("schemaVersion"_L1)
                                    ? object.value("schemaVersion"_L1).toInt(0)
                                    : 0;
@@ -276,46 +264,24 @@ QString normalizeHomeUrl(QString url)
 
 [[nodiscard]] Result<ModDetails> parseQuiltModInfo(const QByteArray& contents)
 {
-    auto doc_res = Json::requireDocument(contents, "quilt.mod.json"_L1);
-    if (!doc_res)
-    {
-        return Unexpected(std::move(doc_res).error());
-    }
-    auto object_res = Json::requireObject(doc_res.value(), "quilt.mod.json"_L1);
-    if (!object_res)
-    {
-        return Unexpected(std::move(object_res).error());
-    }
-    const QJsonObject object = std::move(object_res).value();
+    PTRY_VAR(const auto doc,
+             Json::requireDocument(contents, "quilt.mod.json"_L1));
+    PTRY_VAR(const QJsonObject object,
+             Json::requireObject(doc, "quilt.mod.json"_L1));
     const int schema_version =
         Json::ensureInteger(object.value("schema_version"_L1), 0);
 
     ModDetails details;
     if (schema_version == 1)
     {
-        auto mod_info_res = Json::requireObject(
-            object.value("quilt_loader"_L1), "Quilt mod info"_L1);
-        if (!mod_info_res)
-        {
-            return Unexpected(std::move(mod_info_res).error());
-        }
-        const QJsonObject mod_info = std::move(mod_info_res).value();
-
-        auto mod_id =
-            Json::requireString(mod_info.value("id"_L1), "Mod ID"_L1);
-        if (!mod_id)
-        {
-            return Unexpected(std::move(mod_id).error());
-        }
-        details.mod_id = std::move(mod_id).value();
-
-        auto version = Json::requireString(mod_info.value("version"_L1),
-                                           "Mod version"_L1);
-        if (!version)
-        {
-            return Unexpected(std::move(version).error());
-        }
-        details.version = std::move(version).value();
+        PTRY_VAR(const QJsonObject mod_info,
+                 Json::requireObject(object.value("quilt_loader"_L1),
+                                     "Quilt mod info"_L1));
+        PTRY_ASSIGN(details.mod_id,
+                    Json::requireString(mod_info.value("id"_L1), "Mod ID"_L1));
+        PTRY_ASSIGN(details.version,
+                    Json::requireString(mod_info.value("version"_L1),
+                                        "Mod version"_L1));
 
         const QJsonObject mod_metadata =
             Json::ensureObject(mod_info.value("metadata"_L1));
@@ -333,13 +299,8 @@ QString normalizeHomeUrl(QString url)
             Json::ensureObject(mod_metadata.value("contact"_L1));
         if (mod_contact.contains("homepage"_L1))
         {
-            auto homepage =
-                Json::requireString(mod_contact.value("homepage"_L1));
-            if (!homepage)
-            {
-                return Unexpected(std::move(homepage).error());
-            }
-            details.homeurl = std::move(homepage).value();
+            PTRY_ASSIGN(details.homeurl,
+                        Json::requireString(mod_contact.value("homepage"_L1)));
         }
     }
     return details;
@@ -370,17 +331,9 @@ ModDetails readForgeInfo(const QByteArray& contents)
 
 [[nodiscard]] Result<ModDetails> readLiteModInfo(const QByteArray& contents)
 {
-    auto doc_res = Json::requireDocument(contents, "litemod.json"_L1);
-    if (!doc_res)
-    {
-        return Unexpected(std::move(doc_res).error());
-    }
-    auto object_res = Json::requireObject(doc_res.value(), "litemod.json"_L1);
-    if (!object_res)
-    {
-        return Unexpected(std::move(object_res).error());
-    }
-    const QJsonObject object = std::move(object_res).value();
+    PTRY_VAR(const auto doc, Json::requireDocument(contents, "litemod.json"_L1));
+    PTRY_VAR(const QJsonObject object,
+             Json::requireObject(doc, "litemod.json"_L1));
 
     ModDetails details;
     if (object.contains("name"_L1))
@@ -419,16 +372,12 @@ std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
 
 [[nodiscard]] Result<ModDetails> parseModZip(const QFileInfo& file)
 {
-    auto files_res = MMCZip::readFiles(
-        file.filePath(),
-        {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
-         "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
-         "fabric.mod.json", "forgeversion.properties"});
-    if (!files_res)
-    {
-        return Unexpected(std::move(files_res).error());
-    }
-    auto files = std::move(files_res).value();
+    PTRY_VAR(auto files,
+             MMCZip::readFiles(
+                 file.filePath(),
+                 {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
+                  "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
+                  "fabric.mod.json", "forgeversion.properties"}));
 
     auto mods_toml = takeModFile(files, "META-INF/neoforge.mods.toml");
     if (!mods_toml)
@@ -438,12 +387,7 @@ std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
 
     if (mods_toml)
     {
-        auto details_res = readMCModTOML(*mods_toml);
-        if (!details_res)
-        {
-            return details_res;
-        }
-        ModDetails details = std::move(details_res).value();
+        PTRY_VAR(ModDetails details, readMCModTOML(*mods_toml));
         if (details.version == "${file.jarVersion}"_L1)
         {
             if (const auto manifest =
@@ -505,24 +449,15 @@ std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
     {
         return ModDetails{};
     }
-    auto data_res = FS::read(mcmod_info.filePath());
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    return data_res.value().isEmpty() ? Result<ModDetails>(ModDetails{})
-                                      : readMCModInfo(data_res.value());
+    PTRY_VAR(const auto data, FS::read(mcmod_info.filePath()));
+    return data.isEmpty() ? Result<ModDetails>(ModDetails{})
+                          : readMCModInfo(data);
 }
 
 [[nodiscard]] Result<ModDetails> parseLitemod(const QFileInfo& file)
 {
-    auto files_res = MMCZip::readFiles(file.filePath(), {"litemod.json"});
-    if (!files_res)
-    {
-        return Unexpected(std::move(files_res).error());
-    }
-    if (const auto litemod_json =
-            takeModFile(files_res.value(), "litemod.json"))
+    PTRY_VAR(auto files, MMCZip::readFiles(file.filePath(), {"litemod.json"}));
+    if (const auto litemod_json = takeModFile(files, "litemod.json"))
     {
         return readLiteModInfo(*litemod_json);
     }

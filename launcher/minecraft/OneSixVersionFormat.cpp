@@ -61,12 +61,7 @@ namespace
 {
     if (root.contains(key))
     {
-        auto res = requireString(root.value(key));
-        if (!res)
-        {
-            return Unexpected(std::move(res).error());
-        }
-        variable = std::move(res).value();
+        PTRY_ASSIGN(variable, requireString(root.value(key)));
     }
     return {};
 }
@@ -77,27 +72,15 @@ namespace
                                 QLatin1StringView which,
                                 QList<LibraryPtr>& list)
 {
-    auto libs_res = requireArray(root.value(which));
-    if (!libs_res)
-    {
-        return Unexpected(std::move(libs_res).error());
-    }
-    const QJsonArray libs = std::move(libs_res).value();
+    PTRY_VAR(const QJsonArray libs, requireArray(root.value(which)));
     for (const auto library_value : libs)
     {
-        auto library_obj = requireObject(library_value);
-        if (!library_obj)
-        {
-            return Unexpected(std::move(library_obj).error());
-        }
+        PTRY_VAR(const auto library_obj, requireObject(library_value));
         // parse the library
-        auto library = OneSixVersionFormat::libraryFromJson(
-            problems, library_obj.value(), filename);
-        if (!library)
-        {
-            return Unexpected(std::move(library).error());
-        }
-        list.append(std::move(library).value());
+        PTRY_VAR(auto library,
+                 OneSixVersionFormat::libraryFromJson(problems, library_obj,
+                                                      filename));
+        list.append(std::move(library));
     }
     return {};
 }
@@ -107,37 +90,13 @@ Result<LibraryPtr> OneSixVersionFormat::libraryFromJson(
     ProblemContainer& problems, const QJsonObject& object,
     const QString& filename) noexcept
 {
-    auto out_res =
-        MojangVersionFormat::libraryFromJson(problems, object, filename);
-    if (!out_res)
-    {
-        return Unexpected(std::move(out_res).error());
-    }
-    LibraryPtr out = std::move(out_res).value();
-    if (auto res = readString(object, "MMC-hint"_L1, out->m_hint); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    if (auto res =
-            readString(object, "MMC-absulute_url"_L1, out->m_absoluteURL);
-        !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    if (auto res = readString(object, "MMC-absoluteUrl"_L1, out->m_absoluteURL);
-        !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    if (auto res = readString(object, "MMC-filename"_L1, out->m_filename); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
-    if (auto res = readString(object, "MMC-displayname"_L1, out->m_displayname);
-        !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY_VAR(LibraryPtr out,
+             MojangVersionFormat::libraryFromJson(problems, object, filename));
+    PTRY(readString(object, "MMC-hint"_L1, out->m_hint));
+    PTRY(readString(object, "MMC-absulute_url"_L1, out->m_absoluteURL));
+    PTRY(readString(object, "MMC-absoluteUrl"_L1, out->m_absoluteURL));
+    PTRY(readString(object, "MMC-filename"_L1, out->m_filename));
+    PTRY(readString(object, "MMC-displayname"_L1, out->m_displayname));
 
     // Library storage paths are built from the name, classifiers and filename,
     // all of which come from JSON. Make sure none of them can make the path
@@ -198,12 +157,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     {
         if (root.contains("order"_L1))
         {
-            auto order = requireInteger(root.value("order"_L1));
-            if (!order)
-            {
-                return Unexpected(std::move(order).error());
-            }
-            out->order = order.value();
+            PTRY_ASSIGN(out->order, requireInteger(root.value("order"_L1)));
         }
         else
         {
@@ -225,174 +179,98 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 
     out->version = root.value("version"_L1).toString();
 
-    if (auto res = MojangVersionFormat::readVersionProperties(root, out.get());
-        !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(MojangVersionFormat::readVersionProperties(root, out.get()));
 
     // added for legacy Minecraft window embedding, TODO: remove
-    if (auto res = readString(root, "appletClass"_L1, out->appletClass); !res)
-    {
-        return Unexpected(std::move(res).error());
-    }
+    PTRY(readString(root, "appletClass"_L1, out->appletClass));
 
     if (root.contains("+tweakers"_L1))
     {
-        auto tweakers_res = requireArray(root.value("+tweakers"_L1));
-        if (!tweakers_res)
-        {
-            return Unexpected(std::move(tweakers_res).error());
-        }
-        const QJsonArray tweakers = std::move(tweakers_res).value();
+        PTRY_VAR(const QJsonArray tweakers,
+                 requireArray(root.value("+tweakers"_L1)));
         for (const auto tweaker_value : tweakers)
         {
-            auto tweaker = requireString(tweaker_value);
-            if (!tweaker)
-            {
-                return Unexpected(std::move(tweaker).error());
-            }
-            out->addTweakers.append(std::move(tweaker).value());
+            PTRY_VAR(auto tweaker, requireString(tweaker_value));
+            out->addTweakers.append(std::move(tweaker));
         }
     }
 
     if (root.contains("+traits"_L1))
     {
-        auto traits_res = requireArray(root.value("+traits"_L1));
-        if (!traits_res)
-        {
-            return Unexpected(std::move(traits_res).error());
-        }
-        const QJsonArray traits = std::move(traits_res).value();
+        PTRY_VAR(const QJsonArray traits,
+                 requireArray(root.value("+traits"_L1)));
         for (const auto trait_value : traits)
         {
-            auto trait = requireString(trait_value);
-            if (!trait)
-            {
-                return Unexpected(std::move(trait).error());
-            }
-            out->traits.insert(std::move(trait).value());
+            PTRY_VAR(auto trait, requireString(trait_value));
+            out->traits.insert(std::move(trait));
         }
     }
 
     if (root.contains("+jvmArgs"_L1))
     {
-        auto args_res = requireArray(root.value("+jvmArgs"_L1));
-        if (!args_res)
-        {
-            return Unexpected(std::move(args_res).error());
-        }
-        const QJsonArray args = std::move(args_res).value();
+        PTRY_VAR(const QJsonArray args,
+                 requireArray(root.value("+jvmArgs"_L1)));
         for (const auto arg : args)
         {
-            auto arg_str = requireString(arg);
-            if (!arg_str)
-            {
-                return Unexpected(std::move(arg_str).error());
-            }
-            out->addnJvmArguments.append(std::move(arg_str).value());
+            PTRY_VAR(auto arg_str, requireString(arg));
+            out->addnJvmArguments.append(std::move(arg_str));
         }
     }
 
     if (root.contains("runtimes"_L1))
     {
-        auto runtimes = requireArray(root.value("runtimes"_L1));
-        if (!runtimes)
-        {
-            return Unexpected(std::move(runtimes).error());
-        }
-        out->runtimes = std::move(runtimes).value();
+        PTRY_ASSIGN(out->runtimes, requireArray(root.value("runtimes"_L1)));
     }
 
     if (root.contains("modpack"_L1))
     {
-        auto modpack = requireObject(root.value("modpack"_L1));
-        if (!modpack)
-        {
-            return Unexpected(std::move(modpack).error());
-        }
-        out->modpack = std::move(modpack).value();
+        PTRY_ASSIGN(out->modpack, requireObject(root.value("modpack"_L1)));
     }
 
     if (root.contains("jarMods"_L1))
     {
-        auto jar_mods_res = requireArray(root.value("jarMods"_L1));
-        if (!jar_mods_res)
-        {
-            return Unexpected(std::move(jar_mods_res).error());
-        }
-        const QJsonArray jar_mods = std::move(jar_mods_res).value();
+        PTRY_VAR(const QJsonArray jar_mods,
+                 requireArray(root.value("jarMods"_L1)));
         for (const auto jar_mod_value : jar_mods)
         {
-            auto jar_mod_obj = requireObject(jar_mod_value);
-            if (!jar_mod_obj)
-            {
-                return Unexpected(std::move(jar_mod_obj).error());
-            }
+            PTRY_VAR(const auto jar_mod_obj, requireObject(jar_mod_value));
             // parse the jarmod
-            auto jar_mod = OneSixVersionFormat::jarModFromJson(
-                *out, jar_mod_obj.value(), filename);
-            if (!jar_mod)
-            {
-                return Unexpected(std::move(jar_mod).error());
-            }
+            PTRY_VAR(auto jar_mod,
+                     OneSixVersionFormat::jarModFromJson(*out, jar_mod_obj,
+                                                         filename));
             // and add to jar mods
-            out->jarMods.append(std::move(jar_mod).value());
+            out->jarMods.append(std::move(jar_mod));
         }
     }
     else if (root.contains(
                  "+jarMods"_L1))  // DEPRECATED: old style '+jarMods' are only here
                                   // for backwards compatibility
     {
-        auto jar_mods_res = requireArray(root.value("+jarMods"_L1));
-        if (!jar_mods_res)
-        {
-            return Unexpected(std::move(jar_mods_res).error());
-        }
-        const QJsonArray jar_mods = std::move(jar_mods_res).value();
+        PTRY_VAR(const QJsonArray jar_mods,
+                 requireArray(root.value("+jarMods"_L1)));
         for (const auto jar_mod_value : jar_mods)
         {
-            auto jar_mod_obj = requireObject(jar_mod_value);
-            if (!jar_mod_obj)
-            {
-                return Unexpected(std::move(jar_mod_obj).error());
-            }
+            PTRY_VAR(const auto jar_mod_obj, requireObject(jar_mod_value));
             // parse the jarmod
-            auto jar_mod = OneSixVersionFormat::plusJarModFromJson(
-                *out, jar_mod_obj.value(), filename, out->name);
-            if (!jar_mod)
-            {
-                return Unexpected(std::move(jar_mod).error());
-            }
+            PTRY_VAR(auto jar_mod,
+                     OneSixVersionFormat::plusJarModFromJson(
+                         *out, jar_mod_obj, filename, out->name));
             // and add to jar mods
-            out->jarMods.append(std::move(jar_mod).value());
+            out->jarMods.append(std::move(jar_mod));
         }
     }
 
     if (root.contains("mods"_L1))
     {
-        auto mods_res = requireArray(root.value("mods"_L1));
-        if (!mods_res)
-        {
-            return Unexpected(std::move(mods_res).error());
-        }
-        const QJsonArray mods = std::move(mods_res).value();
+        PTRY_VAR(const QJsonArray mods, requireArray(root.value("mods"_L1)));
         for (const auto mod_value : mods)
         {
-            auto mod_obj = requireObject(mod_value);
-            if (!mod_obj)
-            {
-                return Unexpected(std::move(mod_obj).error());
-            }
+            PTRY_VAR(const auto mod_obj, requireObject(mod_value));
             // parse the mod
-            auto mod = OneSixVersionFormat::modFromJson(*out, mod_obj.value(),
-                                                        filename);
-            if (!mod)
-            {
-                return Unexpected(std::move(mod).error());
-            }
+            PTRY_VAR(auto mod,
+                     OneSixVersionFormat::modFromJson(*out, mod_obj, filename));
             // and add to mods
-            out->mods.append(std::move(mod).value());
+            out->mods.append(std::move(mod));
         }
     }
 
@@ -404,75 +282,34 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
             ProblemSeverity::Warning,
             QObject::tr("Version file has both '+libraries' and 'libraries'. "
                         "This is no longer supported."));
-        if (auto res = readLibs(root, *out, filename, "libraries"_L1,
-                                out->libraries);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
-        if (auto res = readLibs(root, *out, filename, "+libraries"_L1,
-                                out->libraries);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(readLibs(root, *out, filename, "libraries"_L1, out->libraries));
+        PTRY(readLibs(root, *out, filename, "+libraries"_L1, out->libraries));
     }
     else if (has_libraries)
     {
-        if (auto res = readLibs(root, *out, filename, "libraries"_L1,
-                                out->libraries);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(readLibs(root, *out, filename, "libraries"_L1, out->libraries));
     }
     else if (has_plus_libraries)
     {
-        if (auto res = readLibs(root, *out, filename, "+libraries"_L1,
-                                out->libraries);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(readLibs(root, *out, filename, "+libraries"_L1, out->libraries));
     }
 
     if (root.contains("mavenFiles"_L1))
     {
-        if (auto res = readLibs(root, *out, filename, "mavenFiles"_L1,
-                                out->mavenFiles);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(readLibs(root, *out, filename, "mavenFiles"_L1, out->mavenFiles));
     }
 
     if (root.contains("+agents"_L1))
     {
-        auto agents_res = requireArray(root.value("+agents"_L1));
-        if (!agents_res)
-        {
-            return Unexpected(std::move(agents_res).error());
-        }
-        const QJsonArray agents = std::move(agents_res).value();
+        PTRY_VAR(const QJsonArray agents,
+                 requireArray(root.value("+agents"_L1)));
         for (const auto agent_value : agents)
         {
-            auto agent_obj = requireObject(agent_value);
-            if (!agent_obj)
-            {
-                return Unexpected(std::move(agent_obj).error());
-            }
-            auto library = libraryFromJson(*out, agent_obj.value(), filename);
-            if (!library)
-            {
-                return Unexpected(std::move(library).error());
-            }
+            PTRY_VAR(const auto agent_obj, requireObject(agent_value));
+            PTRY_VAR(auto library, libraryFromJson(*out, agent_obj, filename));
             QString arg = u""_s;
-            if (auto res = readString(agent_obj.value(), "argument"_L1, arg);
-                !res)
-            {
-                return Unexpected(std::move(res).error());
-            }
-            AgentPtr agent(new Agent(std::move(library).value(), arg));
+            PTRY(readString(agent_obj, "argument"_L1, arg));
+            AgentPtr agent(new Agent(std::move(library), arg));
             out->agents.append(agent);
         }
     }
@@ -480,17 +317,8 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     // if we have mainJar, just use it
     if (root.contains("mainJar"_L1))
     {
-        auto library_obj = requireObject(root, "mainJar");
-        if (!library_obj)
-        {
-            return Unexpected(std::move(library_obj).error());
-        }
-        auto main_jar = libraryFromJson(*out, library_obj.value(), filename);
-        if (!main_jar)
-        {
-            return Unexpected(std::move(main_jar).error());
-        }
-        out->mainJar = std::move(main_jar).value();
+        PTRY_VAR(const auto library_obj, requireObject(root, "mainJar"));
+        PTRY_ASSIGN(out->mainJar, libraryFromJson(*out, library_obj, filename));
     }
     // else reconstruct it from downloads and id ... if that's available
     else if (!out->minecraftVersion.isEmpty())
@@ -520,12 +348,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 
     if (root.contains("requires"_L1))
     {
-        auto res = Meta::parseRequires(root);
-        if (!res)
-        {
-            return Unexpected(std::move(res).error());
-        }
-        out->required = std::move(res).value();
+        PTRY_ASSIGN(out->required, Meta::parseRequires(root));
     }
     const QString depends_on_minecraft_version =
         root.value("mcVersion"_L1).toString();
@@ -541,21 +364,11 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     }
     if (root.contains("conflicts"_L1))
     {
-        auto res = Meta::parseRequires(root, u"conflicts"_s);
-        if (!res)
-        {
-            return Unexpected(std::move(res).error());
-        }
-        out->conflicts = std::move(res).value();
+        PTRY_ASSIGN(out->conflicts, Meta::parseRequires(root, u"conflicts"_s));
     }
     if (root.contains("volatile"_L1))
     {
-        auto is_volatile = requireBoolean(root, "volatile");
-        if (!is_volatile)
-        {
-            return Unexpected(std::move(is_volatile).error());
-        }
-        out->m_volatile = is_volatile.value();
+        PTRY_ASSIGN(out->m_volatile, requireBoolean(root, "volatile"));
     }
 
     /* removed features that shouldn't be used */
