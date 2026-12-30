@@ -1,6 +1,7 @@
 project(tests)
 
 set(TEST_SOURCES
+    Result_test.cpp
     FileSystem_test.cpp
     GZip_test.cpp
     LogModel_test.cpp

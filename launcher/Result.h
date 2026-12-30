@@ -699,6 +699,19 @@ public:
         return std::move(m_error);
     }
 
+    [[nodiscard]] constexpr Unexpected<E> takeError() & noexcept(
+        std::is_nothrow_move_constructible_v<E>)
+    {
+        Q_ASSERT(!m_has_value);
+        return Unexpected<E>(std::move(m_error));
+    }
+    [[nodiscard]] constexpr Unexpected<E> takeError() && noexcept(
+        std::is_nothrow_move_constructible_v<E>)
+    {
+        Q_ASSERT(!m_has_value);
+        return Unexpected<E>(std::move(m_error));
+    }
+
     template <typename U = std::remove_cv_t<T>>
         requires(std::is_copy_constructible_v<T> && std::is_convertible_v<U, T>)
     [[nodiscard]] constexpr T valueOr(U&& fallback) const& noexcept(
@@ -1129,6 +1142,19 @@ public:
         return std::move(m_error);
     }
 
+    [[nodiscard]] constexpr Unexpected<E> takeError() & noexcept(
+        std::is_nothrow_move_constructible_v<E>)
+    {
+        Q_ASSERT(!m_has_value);
+        return Unexpected<E>(std::move(m_error));
+    }
+    [[nodiscard]] constexpr Unexpected<E> takeError() && noexcept(
+        std::is_nothrow_move_constructible_v<E>)
+    {
+        Q_ASSERT(!m_has_value);
+        return Unexpected<E>(std::move(m_error));
+    }
+
     template <typename U, typename G>
         requires(std::is_void_v<U> &&
                  ResultDetail::EqualityComparableWith<E, G>)
@@ -1183,3 +1209,43 @@ private:
 
 template <typename T = void, typename E = QString>
 using Result = Expected<T, E>;
+
+#define PTRY_CONCAT_IMPL(a, b) a##b
+#define PTRY_CONCAT(a, b) PTRY_CONCAT_IMPL(a, b)
+
+#define PTRY_IMPL(res, ...)         \
+    do                              \
+    {                               \
+        auto res = (__VA_ARGS__);   \
+        if (!res)                   \
+        {                           \
+            return res.takeError(); \
+        }                           \
+    } while (false)
+
+#define PTRY_ASSIGN_IMPL(res, target, ...) \
+    do                                     \
+    {                                      \
+        auto res = (__VA_ARGS__);          \
+        if (!res)                          \
+        {                                  \
+            return res.takeError();        \
+        }                                  \
+        (target) = std::move(res).value(); \
+    } while (false)
+
+// Expands to multiple statements in the enclosing scope; always use inside a
+// braced block.
+#define PTRY_VAR_IMPL(res, decl, ...) \
+    auto res = (__VA_ARGS__);         \
+    if (!res)                         \
+    {                                 \
+        return res.takeError();       \
+    }                                 \
+    decl = std::move(res).value()
+
+#define PTRY(...) PTRY_IMPL(PTRY_CONCAT(ptry_res_, __LINE__), __VA_ARGS__)
+#define PTRY_ASSIGN(target, ...) \
+    PTRY_ASSIGN_IMPL(PTRY_CONCAT(ptry_res_, __LINE__), target, __VA_ARGS__)
+#define PTRY_VAR(decl, ...) \
+    PTRY_VAR_IMPL(PTRY_CONCAT(ptry_res_, __LINE__), decl, __VA_ARGS__)
