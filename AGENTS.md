@@ -43,7 +43,7 @@ YOU MUST (yes, you) create or proactively update this document periodically so t
 What you see has been verified at one point to compile + run on the following:
 * GCC 12.4 through GCC 16.2, between Linux, OpenBSD, FreeBSD and Windows,
 * Clang 19.1.5 through Clang 24, between Linux, OpenBSD, FreeBSD and Windows,
-* Visual Studio 2022 CL 19.44 through 2026 CL 19.53,
+* Visual Studio 2019 CL 19.29 through 2026 CL 19.53,
 * Qt 6.5.11 through Qt 6.12.1
 
 ### Performance work

@@ -26,6 +26,9 @@
 #include <type_traits>
 #include <utility>
 
+// We want to maintain C++20. This works across the tested compilers
+// GCC 12.4+, Clang 17+, MSVC 19.29+ (VS2019)
+
 struct UnexpectTag
 {
     explicit UnexpectTag() = default;
