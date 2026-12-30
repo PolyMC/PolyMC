@@ -116,7 +116,6 @@ public:
         return QScrollArea::sizeHint();
     }
 };
-}  // namespace
 
 class PageEntryFilterModel : public QSortFilterProxyModel
 {
@@ -127,7 +126,7 @@ public:
     }
 
 protected:
-    bool filterAcceptsRow(int row, const QModelIndex& parent) const
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override
     {
         const auto* model = static_cast<const PageModel*>(sourceModel());
         const auto* page = model->pages().at(row);
@@ -139,6 +138,7 @@ protected:
         return QSortFilterProxyModel::filterAcceptsRow(row, parent);
     }
 };
+}  // namespace
 
 PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
                              QWidget* parent)

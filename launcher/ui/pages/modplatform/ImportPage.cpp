@@ -56,12 +56,14 @@ QIcon ImportPage::icon() const
     return APPLICATION->getThemedIcon(u"viewfolder"_s);
 }
 
+namespace
+{
 class UrlValidator : public QValidator
 {
 public:
     using QValidator::QValidator;
 
-    State validate(QString& input, int& /*pos*/) const
+    State validate(QString& input, int& /*pos*/) const override
     {
         const QUrl url(input);
         if (url.isValid() && !url.isRelative() && !url.isEmpty())
@@ -78,6 +80,7 @@ public:
         }
     }
 };
+}  // namespace
 
 ImportPage::ImportPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ImportPage>()), dialog(dialog)

@@ -97,6 +97,8 @@ QIcon ScreenshotsPage::icon() const
     return APPLICATION->getThemedIcon(u"screenshots"_s);
 }
 
+namespace
+{
 class ThumbnailRunnable : public QRunnable
 {
 public:
@@ -179,6 +181,7 @@ private:
     qint64 m_mtime = 0;
     qint64 m_size = 0;
 };
+}  // namespace
 
 class ScreenshotFilterModel : public QIdentityProxyModel
 {
@@ -419,6 +422,8 @@ private:
     QSet<QString> m_failed;
 };
 
+namespace
+{
 class CenteredEditingDelegate : public QStyledItemDelegate
 {
 public:
@@ -426,12 +431,9 @@ public:
         : QStyledItemDelegate(parent)
     {
     }
-    virtual ~CenteredEditingDelegate()
-    {
-    }
-    virtual QWidget* createEditor(QWidget* parent,
-                                  const QStyleOptionViewItem& option,
-                                  const QModelIndex& index) const
+    ~CenteredEditingDelegate() override = default;
+    QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option,
+                          const QModelIndex& index) const override
     {
         auto* widget = QStyledItemDelegate::createEditor(parent, option, index);
         auto* line_edit = qobject_cast<QLineEdit*>(widget);
@@ -444,6 +446,7 @@ public:
         return widget;
     }
 };
+}  // namespace
 
 ScreenshotsPage::ScreenshotsPage(const QString& path, QWidget* parent)
     : QMainWindow(parent), ui(std::make_unique<Ui::ScreenshotsPage>())

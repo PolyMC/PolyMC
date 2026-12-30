@@ -100,12 +100,13 @@ void ProjectItemDelegate::paint(QPainter* painter,
         QPoint(rect.x() + icon_width + 2 * icon_x_margin, rect.y() + 4));
 
     {  // Title painting
-        const auto title = index.data(UserDataTypes::TITLE).toString();
+        const auto title =
+            index.data(static_cast<int>(UserDataTypes::TITLE)).toString();
 
         painter->save();
 
         auto font = style_option.font;
-        if (index.data(UserDataTypes::SELECTED).toBool())
+        if (index.data(static_cast<int>(UserDataTypes::SELECTED)).toBool())
         {
             // Set nice font
             font.setBold(true);
@@ -130,7 +131,8 @@ void ProjectItemDelegate::paint(QPainter* painter,
     }
 
     {  // Description painting
-        auto description = index.data(UserDataTypes::DESCRIPTION).toString();
+        auto description =
+            index.data(static_cast<int>(UserDataTypes::DESCRIPTION)).toString();
 
         QTextLayout text_layout(description, style_option.font);
 
@@ -156,7 +158,7 @@ QSize ProjectItemDelegate::sizeHint(const QStyleOptionViewItem& option,
     height += 2;
     {  // Ensure enough space for one line with the title font
         auto font = option.font;
-        if (index.data(UserDataTypes::SELECTED).toBool())
+        if (index.data(static_cast<int>(UserDataTypes::SELECTED)).toBool())
         {
             font.setBold(true);
             font.setUnderline(true);

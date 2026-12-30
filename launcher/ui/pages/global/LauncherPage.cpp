@@ -70,17 +70,16 @@ QIcon LauncherPage::icon() const
     return APPLICATION->getThemedIcon(u"launcher"_s);
 }
 
-// FIXME: possibly move elsewhere
-enum InstSortMode
-{
-    // Sort alphabetically by name.
-    Sort_Name,
-    // Sort by which instance was launched most recently.
-    Sort_LastLaunch
-};
-
 namespace
 {
+enum class InstSortMode : int
+{
+    // Sort alphabetically by name.
+    Name,
+    // Sort by which instance was launched most recently.
+    LastLaunch
+};
+
 constexpr std::array<QLatin1StringView, 10> k_icon_theme_ids = {
     "pe_colored"_L1, "pe_adaptive"_L1, "pe_light"_L1, "pe_dark"_L1,
     "pe_blue"_L1,    "OSX"_L1,         "iOS"_L1,      "flat"_L1,
@@ -110,8 +109,10 @@ LauncherPage::LauncherPage(QWidget* parent)
 #endif
     refreshFontColors();
 
-    ui->sortingModeGroup->setId(ui->sortByNameBtn, Sort_Name);
-    ui->sortingModeGroup->setId(ui->sortLastLaunchedBtn, Sort_LastLaunch);
+    ui->sortingModeGroup->setId(ui->sortByNameBtn,
+                                static_cast<int>(InstSortMode::Name));
+    ui->sortingModeGroup->setId(ui->sortLastLaunchedBtn,
+                                static_cast<int>(InstSortMode::LastLaunch));
 
     defaultFormat = ui->fontPreview->currentCharFormat();
 
@@ -425,10 +426,10 @@ void LauncherPage::applySettings()
         static_cast<InstSortMode>(ui->sortingModeGroup->checkedId());
     switch (sort_mode)
     {
-        case Sort_LastLaunch:
+        case InstSortMode::LastLaunch:
             settings->set(u"InstSortMode"_s, u"LastLaunch"_s);
             break;
-        case Sort_Name:
+        case InstSortMode::Name:
         default:
             settings->set(u"InstSortMode"_s, u"Name"_s);
             break;

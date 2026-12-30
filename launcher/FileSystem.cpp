@@ -87,6 +87,8 @@
 using namespace Qt::StringLiterals;
 namespace fs = std::filesystem;
 
+namespace
+{
 #if defined Q_OS_WIN32
 
 std::wstring toStdString(const QString& path)
@@ -119,6 +121,7 @@ std::string toStdString(const QString& path)
 }
 
 #endif
+}  // namespace
 
 namespace FS
 {

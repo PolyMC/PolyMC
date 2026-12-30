@@ -129,11 +129,11 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             return variant;
         }
             // Custom data
-        case UserDataTypes::TITLE:
+        case static_cast<int>(UserDataTypes::TITLE):
             return pack.name;
-        case UserDataTypes::DESCRIPTION:
+        case static_cast<int>(UserDataTypes::DESCRIPTION):
             return pack.description;
-        case UserDataTypes::SELECTED:
+        case static_cast<int>(UserDataTypes::SELECTED):
             return m_parent->getDialog()->isModSelected(pack.name);
         default:
             break;

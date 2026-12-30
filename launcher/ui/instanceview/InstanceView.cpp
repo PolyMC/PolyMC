@@ -179,6 +179,8 @@ void InstanceView::currentChanged(const QModelIndex& current,
 #endif /* !QT_NO_ACCESSIBILITY */
 }
 
+namespace
+{
 class LocaleString : public QString
 {
 public:
@@ -192,6 +194,7 @@ inline bool operator<(const LocaleString& lhs, const LocaleString& rhs)
     const int result = QString::localeAwareCompare(lhs, rhs);
     return result != 0 ? result < 0 : lhs.compare(rhs) < 0;
 }
+}  // namespace
 
 void InstanceView::updateScrollbar()
 {

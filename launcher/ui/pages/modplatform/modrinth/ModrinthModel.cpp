@@ -151,11 +151,11 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
         case Qt::SizeHintRole:
             return QSize(0, 58);
         // Custom data
-        case UserDataTypes::TITLE:
+        case static_cast<int>(UserDataTypes::TITLE):
             return pack.name;
-        case UserDataTypes::DESCRIPTION:
+        case static_cast<int>(UserDataTypes::DESCRIPTION):
             return pack.description;
-        case UserDataTypes::SELECTED:
+        case static_cast<int>(UserDataTypes::SELECTED):
             return false;
         default:
             break;

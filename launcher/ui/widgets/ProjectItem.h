@@ -3,7 +3,7 @@
 #include <QStyledItemDelegate>
 
 /* Custom data types for our custom list models :) */
-enum UserDataTypes
+enum class UserDataTypes : int
 {
     TITLE = 257,        // QString
     DESCRIPTION = 258,  // QString
