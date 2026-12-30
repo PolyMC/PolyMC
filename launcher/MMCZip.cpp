@@ -635,10 +635,14 @@ Result<> extractDirImpl(const QString& archive, const QString& subdir,
             {
                 extracted->append(absolute_file_path);
             }
-            QFile::setPermissions(absolute_file_path,
-                                  QFileDevice::Permission::ReadUser |
-                                      QFileDevice::Permission::WriteUser |
-                                      QFileDevice::Permission::ExeUser);
+            QFileDevice::Permissions perms =
+                QFileDevice::Permission::ReadUser |
+                QFileDevice::Permission::WriteUser;
+            if (info.m_has_mode && (info.m_mode & 0111U) != 0)
+            {
+                perms |= QFileDevice::Permission::ExeUser;
+            }
+            QFile::setPermissions(absolute_file_path, perms);
         }
 
         ++extracted_count;

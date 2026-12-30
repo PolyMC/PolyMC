@@ -167,6 +167,9 @@ void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
         (forgecdn &&
          host.compare("edge.forgecdn.net"_L1, Qt::CaseInsensitive) == 0);
 
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      APPLICATION->getUserAgent().toUtf8());
+
     if ((APPLICATION->capabilities() & Application::SupportsFlame) &&
         is_https && is_flame_host)
     {
@@ -174,11 +177,6 @@ void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
                              APPLICATION->getFlameAPIKey().toUtf8());
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                              QNetworkRequest::ManualRedirectPolicy);
-    }
-    else
-    {
-        request.setHeader(QNetworkRequest::UserAgentHeader,
-                          APPLICATION->getUserAgent().toUtf8());
     }
 
     const QString modrinth_token = Modrinth::tokenFor(url);
@@ -346,7 +344,10 @@ void NetAction::snapshotReply(QNetworkReply& reply)
     m_http_status =
         reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     m_network_error = reply.error();
-    m_error_string = reply.errorString();
+    if (m_error_string.isEmpty() || m_transfer_state == State::Running)
+    {
+        m_error_string = reply.errorString();
+    }
 }
 
 void NetAction::appendErrorBody(const QByteArray& chunk)
@@ -419,6 +420,10 @@ void NetAction::onTransferProgress(qint64 received, qint64 total)
 
 void NetAction::onNetworkError(QNetworkReply::NetworkError error)
 {
+    if (m_transfer_state == State::Failed)
+    {
+        return;
+    }
     if (m_reply)
     {
         snapshotReply(*m_reply);
@@ -505,12 +510,14 @@ void NetAction::onReadyRead()
             m_error_string = std::move(res).error();
             qCCritical(lcNet) << "Failed to process response chunk:"
                               << m_error_string;
+            m_reply->abort();
         }
     }
     else if (status < 400 && m_transfer_state != State::Failed &&
              m_transfer_state != State::AbortedByUser)
     {
-        qCCritical(lcNet) << "Cannot write transfer data in state" << m_status;
+        qCCritical(lcNet) << "Cannot write transfer data in state"
+                          << static_cast<int>(m_transfer_state);
     }
 }
 

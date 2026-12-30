@@ -162,6 +162,7 @@ void JavaCommon::TestCheck::checkFinished(const JavaCheckResult& result)
 {
     if (!m_parent)
     {
+        Q_EMIT finished();
         return;
     }
     if (result.validity != JavaCheckResult::Validity::Valid)
@@ -188,6 +189,7 @@ void JavaCommon::TestCheck::checkFinishedWithArgs(const JavaCheckResult& result)
 {
     if (!m_parent)
     {
+        Q_EMIT finished();
         return;
     }
     if (result.validity == JavaCheckResult::Validity::Valid)

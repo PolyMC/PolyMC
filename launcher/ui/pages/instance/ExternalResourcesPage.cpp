@@ -333,7 +333,8 @@ bool ExternalResourcesPage::shouldDisplay() const
             // Core mods apply only to legacy Minecraft versions before 1.6.
             static const QDateTime k_legacy_cutoff =
                 timeFromS3Time(u"2013-06-25T15:08:56+02:00"_s);
-            return mc->getReleaseDateTime() < k_legacy_cutoff;
+            const QDateTime release = mc->getReleaseDateTime();
+            return release.isValid() && release < k_legacy_cutoff;
         }
         case ResourcePageSpec::Visibility::ResourcePacks:
             return !m_instance->traits().contains(u"no-texturepacks"_s) &&

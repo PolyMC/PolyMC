@@ -123,6 +123,7 @@ Section "@Launcher_CommonName@"
 
   File "@Launcher_APP_BINARY_NAME@.exe"
   File "qt.conf"
+  File "legacy-jar-security.properties"
   File *.dll
   File /nonfatal /r "generic"
   File /r "iconengines"
@@ -186,6 +187,7 @@ Section "Uninstall"
 
   Delete $INSTDIR\@Launcher_APP_BINARY_NAME@.exe
   Delete $INSTDIR\qt.conf
+  Delete $INSTDIR\legacy-jar-security.properties
   Delete $INSTDIR\*.dll
 
   Delete $INSTDIR\uninstall.exe

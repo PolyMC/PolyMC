@@ -40,13 +40,16 @@ bool isNewerVersion(const VersionPtr& first, const VersionPtr& second)
     return first->rawTime() > second->rawTime();
 }
 
-// FIXME: this is dumb, we have 'recommended' as part of the metadata already...
 const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& first,
                                          const Meta::VersionPtr& second)
 {
     if (!first)
     {
         return second;
+    }
+    if (first->isRecommended() != second->isRecommended())
+    {
+        return first->isRecommended() ? first : second;
     }
     if (first->type() == second->type())
     {

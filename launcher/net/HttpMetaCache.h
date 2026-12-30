@@ -203,4 +203,5 @@ private:
     std::unique_ptr<MetaCacheStore> m_store;
     QString m_index_file;
     QTimer m_save_batching_timer;
+    bool m_dirty = false;
 };

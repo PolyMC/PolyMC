@@ -826,16 +826,6 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
             MinecraftServerTarget::parse(full_address)));
     }
 
-    if (target && !target->address.isEmpty() && target->port == 25565 &&
-        !instance.supportsQuickPlay() &&
-        !QHostAddress().setAddress(target->address))
-    {
-        auto step = makeUniqueQObjectPtr<LookupServerAddress>(process_ptr);
-        step->setLookupAddress(target->address);
-        step->setOutputAddressPtr(target);
-        process->appendStep(std::move(step));
-    }
-
     // run pre-launch command if that's needed
     if (!instance.getPreLaunchCommand().isEmpty())
     {
@@ -846,7 +836,7 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     }
 
     yggdrasilagent = QString();
-    if (!session->authlib_injector_base_url.isNull())
+    if (session && !session->authlib_injector_base_url.isNull())
     {
         const Version instance_version{
             instance.getPackProfile()->getComponentVersion(u"net.minecraft"_s)};
@@ -862,7 +852,8 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
 
     // Claim the account only for online non-demo sessions so offline/demo
     // launches don't mark an online profile as in use.
-    const bool online = session->status != AuthSession::PlayableOffline;
+    const bool online =
+        session && session->status != AuthSession::PlayableOffline;
     if (online && !session->demo)
     {
         process->setSessionAccountToClaim(session);
@@ -875,13 +866,22 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     // to local cache on network error). Offline launches check cached metadata
     // first and fall back to online only if metadata/dependencies are missing.
     const auto component_mode =
-        (online || session->demo)
+        (online || (session && session->demo))
             ? MinecraftUpdate::ComponentMode::Online
             : MinecraftUpdate::ComponentMode::OfflineWithOnlineFallback;
     process->appendStep(makeUniqueQObjectPtr<Update>(
         process_ptr,
         Task::Ptr(new MinecraftUpdate(
             &instance, MinecraftUpdate::Part::Components, component_mode))));
+
+    if (target && !target->address.isEmpty() && target->port == 25565 &&
+        !QHostAddress().setAddress(target->address))
+    {
+        auto step = makeUniqueQObjectPtr<LookupServerAddress>(process_ptr);
+        step->setLookupAddress(target->address);
+        step->setOutputAddressPtr(target);
+        process->appendStep(std::move(step));
+    }
 
     // pick or download a fitting Java, then check it. Both need the resolved
     // components from the update.

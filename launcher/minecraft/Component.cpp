@@ -109,10 +109,14 @@ std::shared_ptr<class VersionFile> Component::getVersionFile() const
 
 std::shared_ptr<class Meta::VersionList> Component::getVersionList() const
 {
-    // FIXME: what if the metadata index isn't loaded yet?
-    if (APPLICATION->metadataIndex()->hasUid(m_uid))
+    const auto index = APPLICATION->metadataIndex();
+    if (!index->isLoaded())
     {
-        return APPLICATION->metadataIndex()->get(m_uid);
+        index->load(Net::Mode::Offline);
+    }
+    if (index->hasUid(m_uid))
+    {
+        return index->get(m_uid);
     }
     return nullptr;
 }
@@ -148,8 +152,7 @@ QDateTime Component::getReleaseDateTime() const
     {
         return version_file->releaseTime;
     }
-    // FIXME: fake
-    return QDateTime::currentDateTime();
+    return {};
 }
 
 bool Component::isEnabled() const

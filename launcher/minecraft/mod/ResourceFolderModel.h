@@ -109,6 +109,10 @@ public:
     {
         return m_is_indexed;
     }
+    [[nodiscard]] bool isUpdating() const noexcept
+    {
+        return m_current_update_task != nullptr;
+    }
     [[nodiscard]] QDir indexDir() const
     {
         return {QStringLiteral("%1/.index").arg(m_dir.absolutePath())};

@@ -68,7 +68,10 @@ HttpMetaCache::HttpMetaCache(const QString& path)
 HttpMetaCache::~HttpMetaCache()
 {
     m_save_batching_timer.stop();
-    SaveNow();
+    if (m_dirty)
+    {
+        SaveNow();
+    }
 }
 
 MetaEntryPtr HttpMetaCache::getEntry(const QString& base,
@@ -269,17 +272,25 @@ void HttpMetaCache::Load()
         qCWarning(lcNet) << "The cache index" << m_index_file
                          << "is damaged, ignoring it";
     }
+    else if (status == MetaCacheStore::LoadStatus::UnsupportedVersion)
+    {
+        qCWarning(lcNet) << "The cache index" << m_index_file
+                         << "uses an unsupported format version, ignoring it";
+    }
 }
 
 void HttpMetaCache::SaveEventually()
 {
+    m_dirty = true;
     m_save_batching_timer.start(30000);
 }
 
 void HttpMetaCache::SaveNow()
 {
+    m_save_batching_timer.stop();
     if (m_index_file.isNull())
     {
+        m_dirty = false;
         return;
     }
 
@@ -293,7 +304,9 @@ void HttpMetaCache::SaveNow()
     if (const auto res = FS::write(m_index_file, out); !res)
     {
         qCWarning(lcNet) << res.error();
+        return;
     }
+    m_dirty = false;
 }
 
 #include "moc_HttpMetaCache.cpp"

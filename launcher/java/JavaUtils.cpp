@@ -143,8 +143,8 @@ void appendJavasFromRegistryKey(QList<QString>& out, DWORD wow64flag,
 
     for (DWORD i = 0; i < subkey_count; ++i)
     {
-        WCHAR name_buf[255];
-        DWORD name_len = 255;
+        WCHAR name_buf[256];
+        DWORD name_len = 256;
         if (RegEnumKeyExW(root, i, name_buf, &name_len, nullptr, nullptr,
                           nullptr, nullptr) != ERROR_SUCCESS)
         {

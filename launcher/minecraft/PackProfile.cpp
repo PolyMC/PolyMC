@@ -323,8 +323,10 @@ void PackProfile::save_internal()
     qCDebug(lcMinecraft) << "Component list save performed now for"
                          << d->m_instance->name();
     const auto filename = componentsFilePath();
-    savePackProfile(filename, d->components);
-    d->dirty = false;
+    if (savePackProfile(filename, d->components))
+    {
+        d->dirty = false;
+    }
 }
 
 Result<> PackProfile::load()
@@ -726,7 +728,7 @@ bool PackProfile::setData(const QModelIndex& index, const QVariant& /*value*/,
         return false;
     }
 
-    if (role == Qt::CheckStateRole)
+    if (role == Qt::CheckStateRole && index.column() == NameColumn)
     {
         Component* component =
             d->components[static_cast<size_t>(index.row())].get();
@@ -774,8 +776,8 @@ Qt::ItemFlags PackProfile::flags(const QModelIndex& index) const
     }
 
     Component* patch = d->components.at(static_cast<size_t>(row)).get();
-    // TODO: this will need fine-tuning later...
-    if (patch->canBeDisabled() && !d->interactionDisabled)
+    if (index.column() == NameColumn && patch->canBeDisabled() &&
+        !d->interactionDisabled)
     {
         out_flags |= Qt::ItemIsUserCheckable;
     }
@@ -878,6 +880,35 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     return true;
 }
 
+namespace
+{
+bool removeLocalLibraryFiles(const RuntimeContext& context,
+                             const QString& basepath, const LibraryPtr& lib)
+{
+    if (!lib || !lib->isLocal())
+    {
+        return true;
+    }
+    QStringList jars;
+    QStringList native_jars;
+    QStringList native32;
+    QStringList native64;
+    lib->getApplicableFiles(context, jars, native_jars, native32, native64,
+                            basepath);
+    bool removed = true;
+    for (const QString& path : jars)
+    {
+        if (QFileInfo::exists(path) && !QFile::remove(path))
+        {
+            qCCritical(lcMinecraft)
+                << "File" << path << "could not be removed.";
+            removed = false;
+        }
+    }
+    return removed;
+}
+}  // namespace
+
 bool PackProfile::removeComponent_internal(Component* patch)
 {
     bool ok = true;
@@ -895,8 +926,6 @@ bool PackProfile::removeComponent_internal(Component* patch)
         }
     }
 
-    // FIXME: we need a generic way of removing local resources, not just jar
-    // mods...
     const auto version_file = patch->getVersionFile();
     if (version_file)
     {
@@ -904,6 +933,18 @@ bool PackProfile::removeComponent_internal(Component* patch)
         for (const auto& jarmod : jar_mods)
         {
             ok &= preRemoveJarMod(jarmod);
+        }
+
+        const RuntimeContext& context = d->m_instance->runtimeContext();
+        const QString local_lib_path = d->m_instance->getLocalLibraryPath();
+        if (version_file->mainJar)
+        {
+            ok &= removeLocalLibraryFiles(context, local_lib_path,
+                                          version_file->mainJar);
+        }
+        for (const auto& lib : version_file->libraries)
+        {
+            ok &= removeLocalLibraryFiles(context, local_lib_path, lib);
         }
     }
     return ok;

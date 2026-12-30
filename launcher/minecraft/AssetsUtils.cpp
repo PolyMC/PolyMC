@@ -374,9 +374,15 @@ Result<> reconstructAssets(const QString& id, const QString& resources)
                 FS::ensureFolderPathExists(target_dir.path());
 
                 const bool could_copy = original.copy(target_path);
-                qCDebug(lcMinecraft)
-                    << " Copying" << original_path << "to" << target_path
-                    << QString::number(could_copy);
+                if (!could_copy)
+                {
+                    qCWarning(lcMinecraft)
+                        << "Failed to copy asset" << original_path << "to"
+                        << target_path << ":" << original.errorString();
+                    return Unexpected(u"Failed to copy asset %1 to %2: %3"_s
+                                          .arg(original_path, target_path,
+                                               original.errorString()));
+                }
             }
         }
     }

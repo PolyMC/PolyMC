@@ -75,7 +75,8 @@ QString findMangoHud()
     vk_layer_dirs << FS::pathCombine(xdg_data_home, u"vulkan"_s,
                                      u"implicit_layer.d"_s);
 
-    vk_layer_dirs << u"/etc"_s;
+    vk_layer_dirs << FS::pathCombine(u"/etc"_s, u"vulkan"_s,
+                                     u"implicit_layer.d"_s);
 
     const QStringList xdg_config_dirs =
         qEnvironmentVariable("XDG_CONFIG_DIRS", u"/etc/xdg"_s)

@@ -56,6 +56,12 @@ bool LookupServerAddress::abort()
 
 void LookupServerAddress::executeTask()
 {
+    if (m_parent && m_parent->instance() &&
+        m_parent->instance()->supportsQuickPlay())
+    {
+        emitSucceeded();
+        return;
+    }
     m_dnsLookup->lookup();
 }
 

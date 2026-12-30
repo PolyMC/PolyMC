@@ -185,7 +185,8 @@ Result<> putLevelDatDataToFS(const QFileInfo& file, const QByteArray& data)
 
 int64_t calculateWorldSize(const QFileInfo& file)
 {
-    if (file.isFile() && file.suffix() == "zip"_L1)
+    if (file.isFile() &&
+        file.suffix().compare("zip"_L1, Qt::CaseInsensitive) == 0)
     {
         return file.size();
     }
@@ -386,15 +387,12 @@ Result<> World::rename(const QString& to)
                 .arg(serialized.error()));
     }
 
-    PTRY(putLevelDatDataToFS(m_containerFile, serialized.value()));
-
-    m_actualName = to;
-
     QDir parent_dir(m_containerFile.absoluteFilePath());
     parent_dir.cdUp();
     const QString dir_name =
-        FS::dirNameFromString(m_actualName, parent_dir.absolutePath());
+        FS::dirNameFromString(to, parent_dir.absolutePath());
     const QString new_path = parent_dir.absoluteFilePath(dir_name);
+    QFileInfo target_file = m_containerFile;
     if (new_path != m_containerFile.absoluteFilePath())
     {
         QFile container(m_containerFile.absoluteFilePath());
@@ -406,7 +404,25 @@ Result<> World::rename(const QString& to)
                     .arg(m_containerFile.absoluteFilePath(), new_path,
                          container.errorString()));
         }
-        m_containerFile = QFileInfo(new_path);
+        target_file = QFileInfo(new_path);
+    }
+
+    if (const auto res = putLevelDatDataToFS(target_file, serialized.value());
+        !res)
+    {
+        if (target_file.absoluteFilePath() !=
+            m_containerFile.absoluteFilePath())
+        {
+            QFile(target_file.absoluteFilePath())
+                .rename(m_containerFile.absoluteFilePath());
+        }
+        return res;
+    }
+
+    m_actualName = to;
+    if (target_file.absoluteFilePath() != m_containerFile.absoluteFilePath())
+    {
+        m_containerFile = target_file;
         m_folderName = m_containerFile.fileName();
         const QFileInfo assumed_icon_path(m_containerFile.absoluteFilePath() +
                                           u"/icon.png"_s);

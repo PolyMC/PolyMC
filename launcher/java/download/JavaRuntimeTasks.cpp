@@ -1372,14 +1372,32 @@ Result<InstalledRuntime> InstallTask::installRuntimeFiles(
     const QString folder = runtimeFolderName(
         provider, release.type, release.version, release.mojangComponent);
     const QString target = root.absoluteFilePath(folder);
-    if (QFileInfo::exists(target) && !FS::deletePath(target))
+    QString backup;
+    if (QFileInfo::exists(target))
     {
-        return Unexpected(
-            tr("Could not replace %1. Is it still in use?").arg(target));
+        backup = target + u".old"_s;
+        if (QFileInfo::exists(backup) && !FS::deletePath(backup))
+        {
+            return Unexpected(
+                tr("Could not replace %1. Is it still in use?").arg(target));
+        }
+        if (!FS::move(target, backup))
+        {
+            return Unexpected(
+                tr("Could not replace %1. Is it still in use?").arg(target));
+        }
     }
     if (!FS::move(source, target))
     {
+        if (!backup.isEmpty())
+        {
+            FS::move(backup, target);
+        }
         return Unexpected(tr("Could not move Java into %1").arg(target));
+    }
+    if (!backup.isEmpty())
+    {
+        FS::deletePath(backup);
     }
 
     InstalledRuntime runtime;

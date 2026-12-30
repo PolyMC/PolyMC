@@ -1,6 +1,7 @@
 #include "InstanceCopyTask.h"
 #include "settings/SettingsObject.h"
 #include "FileSystem.h"
+#include <QRegularExpression>
 #include <QThreadPool>
 #include <QtConcurrentRun>
 #include <utility>
@@ -23,8 +24,9 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr source, bool saves,
 {
     if (!saves)
     {
-        // FIXME: get this from the original instance type...
-        m_matcher = PathMatcher(u"[.]?minecraft/saves"_s, false);
+        const QString game_dir = QRegularExpression::escape(
+            InstanceTask::gameDirName(m_origInstance.get()));
+        m_matcher = PathMatcher(u"^"_s + game_dir + u"/saves(?:/|$)"_s, false);
     }
 }
 

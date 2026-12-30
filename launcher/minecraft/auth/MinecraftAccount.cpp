@@ -291,6 +291,12 @@ void MinecraftAccount::authAborted()
 
 void MinecraftAccount::authFailed(QString /*reason*/)
 {
+    if (!m_currentTask)
+    {
+        Q_EMIT changed();
+        Q_EMIT activityChanged(false);
+        return;
+    }
     switch (m_currentTask->taskState())
     {
         case AccountTaskState::STATE_OFFLINE:

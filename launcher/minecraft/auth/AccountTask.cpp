@@ -1105,6 +1105,11 @@ void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
 
 void AccountTask::startGetSkin()
 {
+    if (m_data->minecraftProfile.skin.url.isEmpty())
+    {
+        finishStage(AccountTaskState::STATE_WORKING);
+        return;
+    }
     sendGet(QNetworkRequest(QUrl(m_data->minecraftProfile.skin.url)));
 }
 

@@ -76,6 +76,8 @@ void JavaInstallList::load()
 {
     if (m_status != Status::InProgress)
     {
+        prevIgnoreSymlinks =
+            APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
         m_status = Status::InProgress;
         if (m_loadTask)
         {
@@ -97,7 +99,6 @@ bool JavaInstallList::isLoaded()
     const auto ignore_symlinks =
         APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
     const auto changed = ignore_symlinks != prevIgnoreSymlinks;
-    prevIgnoreSymlinks = ignore_symlinks;
     return m_status == JavaInstallList::Status::Done && !changed;
 }
 
@@ -203,9 +204,18 @@ void JavaListLoadTask::executeTask()
 
     for (const QString& candidate : std::as_const(candidate_paths))
     {
-        const auto clean = canonical ? QDir(candidate).canonicalPath()
-                                     : QDir::cleanPath(candidate);
-        if (FS::resolveExecutable(candidate).isEmpty() || found.contains(clean))
+        const QString resolved = FS::resolveExecutable(candidate);
+        if (resolved.isEmpty())
+        {
+            continue;
+        }
+        QString clean = canonical ? QFileInfo(resolved).canonicalFilePath()
+                                  : QDir::cleanPath(resolved);
+        if (clean.isEmpty())
+        {
+            clean = QDir::cleanPath(resolved);
+        }
+        if (found.contains(clean))
         {
             continue;
         }

@@ -475,13 +475,17 @@ void LaunchTask::emitSucceeded()
 
 void LaunchTask::emitFailed(QString reason)
 {
-    if (state != LaunchTask::Aborted)
+    const bool aborted = (state == LaunchTask::Aborted);
+    if (!aborted)
     {
         state = LaunchTask::Failed;
     }
     m_instance->setSuspendState(false, false);
     m_instance->setRunning(false);
-    m_instance->setCrashed(true);
+    if (!aborted)
+    {
+        m_instance->setCrashed(true);
+    }
     Task::emitFailed(reason);
 }
 

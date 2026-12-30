@@ -519,8 +519,12 @@ bool MinecraftInstance::supportsQuickPlay() const
     static const QDateTime quick_play_introduced(QDate(2023, 4, 5), QTime(0, 0),
                                                  QTimeZone::UTC);
     const auto* component = m_components->getComponent(u"net.minecraft"_s);
-    return component &&
-           component->getReleaseDateTime() >= quick_play_introduced;
+    if (!component)
+    {
+        return false;
+    }
+    const QDateTime release = component->getReleaseDateTime();
+    return release.isValid() && release >= quick_play_introduced;
 }
 
 qint64 MinecraftInstance::lastLaunch() const
@@ -721,6 +725,10 @@ void MinecraftInstance::iconUpdated(const QString& key)
 
 QStringList MinecraftInstance::getClassPath()
 {
+    if (!m_components)
+    {
+        return {};
+    }
     QStringList jars;
     QStringList native_jars;
     const auto profile = m_components->getProfile();
@@ -731,11 +739,16 @@ QStringList MinecraftInstance::getClassPath()
 
 QString MinecraftInstance::getMainClass() const
 {
-    return m_components->getProfile()->getMainClass();
+    return m_components ? m_components->getProfile()->getMainClass()
+                        : QString();
 }
 
 QStringList MinecraftInstance::getNativeJars()
 {
+    if (!m_components)
+    {
+        return {};
+    }
     QStringList jars;
     QStringList native_jars;
     const auto profile = m_components->getProfile();

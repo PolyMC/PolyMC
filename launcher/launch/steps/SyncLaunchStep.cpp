@@ -46,7 +46,14 @@ void SyncLaunchStep::executeTask()
     if (!m_execute)
     {
         Q_EMIT logLine(m_message, m_level);
-        emitSucceeded();
+        if (m_level == MessageLevel::Fatal)
+        {
+            emitFailed(m_message.trimmed());
+        }
+        else
+        {
+            emitSucceeded();
+        }
         return;
     }
 

@@ -46,7 +46,7 @@ void ScanModFolders::executeTask()
     auto* loaders = inst->loaderModList();
     connect(loaders, &ResourceFolderModel::updateFinished, this,
             &ScanModFolders::modsDone, Qt::SingleShotConnection);
-    if (!loaders->update())
+    if (!loaders->update() && !loaders->isUpdating())
     {
         disconnect(loaders, &ResourceFolderModel::updateFinished, this,
                    &ScanModFolders::modsDone);
@@ -56,7 +56,7 @@ void ScanModFolders::executeTask()
     auto* cores = inst->coreModList();
     connect(cores, &ResourceFolderModel::updateFinished, this,
             &ScanModFolders::coreModsDone, Qt::SingleShotConnection);
-    if (!cores->update())
+    if (!cores->update() && !cores->isUpdating())
     {
         disconnect(cores, &ResourceFolderModel::updateFinished, this,
                    &ScanModFolders::coreModsDone);
