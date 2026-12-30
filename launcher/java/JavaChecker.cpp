@@ -215,12 +215,28 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     const auto os_arch = results[u"os.arch"_s];
     const auto java_version = results[u"java.version"_s];
     const auto java_vendor = results[u"java.vendor"_s];
-    const bool is_64bit =
-        os_arch == "x86_64"_L1 || os_arch == "amd64"_L1 || os_arch == "aarch64"_L1 ||
-        os_arch == "aarch64_be"_L1 || os_arch == "arm64"_L1 || os_arch == "ppc64le"_L1 ||
-        os_arch == "ppc64"_L1 || os_arch == "riscv64"_L1 || os_arch == "riscv64be"_L1 ||
-        os_arch == "sparc64"_L1 || os_arch == "mips64el"_L1 || os_arch == "mips64"_L1 ||
-        os_arch == "ia64"_L1;
+    const auto data_model = results.value(u"sun.arch.data.model"_s);
+    bool is_64bit = false;
+    if (data_model == "64"_L1)
+    {
+        is_64bit = true;
+    }
+    else if (data_model == "32"_L1)
+    {
+        is_64bit = false;
+    }
+    else
+    {
+        is_64bit = os_arch == "x86_64"_L1 || os_arch == "amd64"_L1 ||
+                   os_arch == "aarch64"_L1 || os_arch == "aarch64_be"_L1 ||
+                   os_arch == "arm64"_L1 || os_arch == "ppc64le"_L1 ||
+                   os_arch == "ppc64"_L1 || os_arch == "riscv64"_L1 ||
+                   os_arch == "riscv64be"_L1 || os_arch == "sparc64"_L1 ||
+                   os_arch == "sparcv9"_L1 || os_arch == "mips64el"_L1 ||
+                   os_arch == "mips64"_L1 || os_arch == "loongarch64"_L1 ||
+                   os_arch == "loongarch64_be"_L1 || os_arch == "s390x"_L1 ||
+                   os_arch == "alpha"_L1 || os_arch == "ia64"_L1;
+    }
 
     result.validity = JavaCheckResult::Validity::Valid;
     result.is_64bit = is_64bit;

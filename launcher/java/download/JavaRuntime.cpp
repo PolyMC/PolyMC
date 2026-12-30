@@ -121,9 +121,23 @@ QString hostArch()
     {
         return u"aarch64"_s;
     }
-    if (arch == "arm"_L1)
+    if (arch == "power64le"_L1)
     {
-        return u"arm"_s;
+        return u"ppc64le"_s;
+    }
+    if (arch == "power64"_L1)
+    {
+        return u"ppc64"_s;
+    }
+    if (arch == "sparc64"_L1)
+    {
+        return u"sparcv9"_s;
+    }
+    if (arch == "arm"_L1 || arch == "ppc64le"_L1 || arch == "ppc64"_L1 ||
+        arch == "s390x"_L1 || arch == "riscv64"_L1 || arch == "sparcv9"_L1 ||
+        arch == "loongarch64"_L1)
+    {
+        return arch;
     }
     return {};
 }

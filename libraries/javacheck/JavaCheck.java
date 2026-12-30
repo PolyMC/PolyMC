@@ -6,6 +6,10 @@ public final class JavaCheck {
             "java.vendor"
     };
 
+    private static final String[] OPTIONAL_PROPERTIES = new String[] {
+            "sun.arch.data.model"
+    };
+
     public static void main(String[] args) {
         int returnCode = 0;
 
@@ -16,6 +20,14 @@ public final class JavaCheck {
                 System.out.println(key + "=" + property);
             } else {
                 returnCode = 1;
+            }
+        }
+
+        for (String key : OPTIONAL_PROPERTIES) {
+            String property = System.getProperty(key);
+
+            if (property != null) {
+                System.out.println(key + "=" + property);
             }
         }
 

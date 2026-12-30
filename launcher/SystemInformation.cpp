@@ -32,6 +32,10 @@
 #if defined(Q_OS_NETBSD)
 #include <sys/param.h>
 #include <sys/sysctl.h>
+#elif !defined(Q_OS_WIN32) && !defined(Q_OS_LINUX) && !defined(Q_OS_FREEBSD) && \
+    !defined(Q_OS_OPENBSD) && !defined(Q_OS_MACOS) && !defined(Q_OS_HAIKU) &&  \
+    defined(Q_OS_UNIX)
+#include <unistd.h>
 #endif
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -216,7 +220,23 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
     return kernelVersionFromUname();
 }
 #else
-#error "SystemInformation.cpp requires a platform implementation"
+uint64_t SystemInformation::getSystemMemoryInBytes()
+{
+#if defined(Q_OS_UNIX) && defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE)
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long page_size = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && page_size > 0)
+    {
+        return static_cast<uint64_t>(pages) * static_cast<uint64_t>(page_size);
+    }
+#endif
+    return 0ull;
+}
+
+SystemInformation::KernelInfo SystemInformation::getKernelInfo()
+{
+    return kernelVersionFromUname();
+}
 #endif
 
 ///////////////////////////////////////////////////////////////////////////////

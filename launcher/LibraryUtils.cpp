@@ -181,6 +181,24 @@ QString find(const QString& name)
         FS::pathCombine(QString::fromLocal8Bit(origin), name);
     dlclose(handle);
     return full_path;
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    QStringList search_dirs;
+    const QString ld_library_path = qEnvironmentVariable("LD_LIBRARY_PATH");
+    if (!ld_library_path.isEmpty())
+    {
+        search_dirs << ld_library_path.split(u':', Qt::SkipEmptyParts);
+    }
+    search_dirs << u"/usr/local/lib"_s << u"/usr/lib64"_s << u"/usr/lib"_s
+                << u"/lib64"_s << u"/lib"_s << u"/usr/X11R6/lib"_s;
+    for (const QString& dir : search_dirs)
+    {
+        const QString candidate = FS::pathCombine(dir, name);
+        if (QFile::exists(candidate))
+        {
+            return candidate;
+        }
+    }
+    return {};
 #else
     Q_UNUSED(name)
     return {};

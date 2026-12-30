@@ -1628,7 +1628,7 @@ void Application::detectLibraries()
         return;
     }
     m_d->m_libraries_detected = true;
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
     m_d->m_detected_glfw_path =
         LibraryUtils::find(BuildConfig.GLFW_LIBRARY_NAME);
     m_d->m_detected_openal_path =
