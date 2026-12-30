@@ -177,12 +177,8 @@ Result<> V1::updateModIndex(const QDir& dir, const Mod& mod)
     }
 
     const QString normalized_filename = indexFileName(mod.slug);
-    auto real_res = getRealIndexName(dir, normalized_filename);
-    if (!real_res)
-    {
-        return Unexpected(std::move(real_res).error());
-    }
-    const QString& real_filename = real_res.value();
+    PTRY_VAR(const QString real_filename,
+             getRealIndexName(dir, normalized_filename));
     const QString target_path = dir.absoluteFilePath(normalized_filename);
 
     // A bare file name would be relative to the working directory, not the
@@ -258,13 +254,10 @@ Result<> V1::updateModIndex(const QDir& dir, const Mod& mod)
 Result<> V1::deleteModIndex(const QDir& dir, const QString& slug)
 {
     const QString normalized_filename = indexFileName(slug);
-    auto real_res = getRealIndexName(dir, normalized_filename);
-    if (!real_res)
-    {
-        return Unexpected(std::move(real_res).error());
-    }
+    PTRY_VAR(const QString real_filename,
+             getRealIndexName(dir, normalized_filename));
 
-    QFile index_file(dir.absoluteFilePath(real_res.value()));
+    QFile index_file(dir.absoluteFilePath(real_filename));
     if (!index_file.exists())
     {
         return {};
@@ -281,13 +274,10 @@ Result<> V1::deleteModIndex(const QDir& dir, const QString& slug)
 Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
 {
     const QString normalized_filename = indexFileName(slug);
-    auto real_res = getRealIndexName(dir, normalized_filename, true);
-    if (!real_res)
-    {
-        return Unexpected(std::move(real_res).error());
-    }
+    PTRY_VAR(const QString real_filename,
+             getRealIndexName(dir, normalized_filename, true));
 
-    const QString file_path = dir.absoluteFilePath(real_res.value());
+    const QString file_path = dir.absoluteFilePath(real_filename);
     const auto raw_res = FS::read(file_path);
     if (!raw_res)
     {

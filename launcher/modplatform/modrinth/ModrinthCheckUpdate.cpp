@@ -321,15 +321,10 @@ Result<> ModrinthCheckUpdate::parseLatestVersions(
             << doc_res.error();
         qCWarning(lcModPlatform) << response;
 
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
-    auto root_res =
-        Json::requireObject(doc_res.value(), u"ModrinthCheckUpdate"_s);
-    if (!root_res)
-    {
-        return Unexpected(std::move(root_res).error());
-    }
-    const QJsonObject root = std::move(root_res).value();
+    PTRY_VAR(const QJsonObject root,
+             Json::requireObject(doc_res.value(), u"ModrinthCheckUpdate"_s));
 
     setStatus(tr("Parsing API response from %1").arg(source.displayName()));
 
@@ -378,13 +373,9 @@ Result<> ModrinthCheckUpdate::parseLatestVersions(
         // case) Such is the pain of having arbitrary files for a
         // given version .-.
 
-        auto project_ver_res = Modrinth::loadIndexedPackVersion(
-            project_obj, format, loader_filter);
-        if (!project_ver_res)
-        {
-            return Unexpected(std::move(project_ver_res).error());
-        }
-        const auto project_ver = std::move(project_ver_res).value();
+        PTRY_VAR(const auto project_ver,
+                 Modrinth::loadIndexedPackVersion(project_obj, format,
+                                                  loader_filter));
         if (project_ver.downloadUrl.isEmpty())
         {
             qCCritical(lcModPlatform) << "Modrinth mod without download url!";

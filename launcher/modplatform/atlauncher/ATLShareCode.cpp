@@ -30,66 +30,24 @@ namespace
 
 [[nodiscard]] Result<ShareCodeMod> parseShareCodeMod(const QJsonObject& object)
 {
-    auto selected_res = Json::requireBoolean(object, "selected");
-    if (!selected_res)
-    {
-        return Unexpected(std::move(selected_res).error());
-    }
-
-    auto name_res = Json::requireString(object, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-
     ShareCodeMod mod;
-    mod.selected = selected_res.value();
-    mod.name = std::move(name_res).value();
+    PTRY_ASSIGN(mod.selected, Json::requireBoolean(object, "selected"));
+    PTRY_ASSIGN(mod.name, Json::requireString(object, "name"));
     return mod;
 }
 
 [[nodiscard]] Result<ShareCode> parseShareCodeData(const QJsonObject& object)
 {
     ShareCode code;
-
-    auto pack_res = Json::requireString(object, "pack");
-    if (!pack_res)
-    {
-        return Unexpected(std::move(pack_res).error());
-    }
-    code.pack = std::move(pack_res).value();
-
-    auto version_res = Json::requireString(object, "version");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    code.version = std::move(version_res).value();
-
-    auto mods_res = Json::requireObject(object, "mods");
-    if (!mods_res)
-    {
-        return Unexpected(std::move(mods_res).error());
-    }
-    auto optional_res = Json::requireArray(mods_res.value(), "optional");
-    if (!optional_res)
-    {
-        return Unexpected(std::move(optional_res).error());
-    }
-    const auto optional = std::move(optional_res).value();
+    PTRY_ASSIGN(code.pack, Json::requireString(object, "pack"));
+    PTRY_ASSIGN(code.version, Json::requireString(object, "version"));
+    PTRY_VAR(const auto mods, Json::requireObject(object, "mods"));
+    PTRY_VAR(const auto optional, Json::requireArray(mods, "optional"));
     for (const auto mod_raw : optional)
     {
-        auto mod_object_res = Json::requireObject(mod_raw);
-        if (!mod_object_res)
-        {
-            return Unexpected(std::move(mod_object_res).error());
-        }
-        auto mod_res = parseShareCodeMod(mod_object_res.value());
-        if (!mod_res)
-        {
-            return Unexpected(std::move(mod_res).error());
-        }
-        code.mods.append(std::move(mod_res).value());
+        PTRY_VAR(const auto mod_object, Json::requireObject(mod_raw));
+        PTRY_VAR(auto mod, parseShareCodeMod(mod_object));
+        code.mods.append(std::move(mod));
     }
     return code;
 }
@@ -98,44 +56,25 @@ namespace
 
 Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
 {
-    auto error_res = Json::requireBoolean(object, "error");
-    if (!error_res)
-    {
-        return Unexpected(std::move(error_res).error());
-    }
-
-    auto code_res = Json::requireInteger(object, "code");
-    if (!code_res)
-    {
-        return Unexpected(std::move(code_res).error());
-    }
+    PTRY_VAR(const auto is_error, Json::requireBoolean(object, "error"));
+    PTRY_VAR(const auto code, Json::requireInteger(object, "code"));
 
     QString message;
     if (object.contains("message"_L1) && !object.value("message"_L1).isNull())
     {
-        auto message_res = Json::requireString(object, "message");
-        if (!message_res)
-        {
-            return Unexpected(std::move(message_res).error());
-        }
-        message = std::move(message_res).value();
+        PTRY_ASSIGN(message, Json::requireString(object, "message"));
     }
 
-    if (error_res.value())
+    if (is_error)
     {
         return Unexpected(
             message.isEmpty()
-                ? u"ATLauncher API returned an error (code %1)."_s.arg(
-                      code_res.value())
+                ? u"ATLauncher API returned an error (code %1)."_s.arg(code)
                 : std::move(message));
     }
 
-    auto data_object_res = Json::requireObject(object, "data");
-    if (!data_object_res)
-    {
-        return Unexpected(std::move(data_object_res).error());
-    }
-    return parseShareCodeData(data_object_res.value());
+    PTRY_VAR(const auto data_object, Json::requireObject(object, "data"));
+    return parseShareCodeData(data_object);
 }
 
 }  // namespace ATLauncher

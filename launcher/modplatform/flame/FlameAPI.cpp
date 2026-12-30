@@ -45,33 +45,15 @@ private:
 Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
     const QJsonDocument& doc, const QSet<QString>& versions)
 {
-    auto obj_res = Json::requireObject(doc);
-    if (!obj_res)
-    {
-        return Unexpected(std::move(obj_res).error());
-    }
-    auto data_array_res = Json::requireArray(obj_res.value(), "data");
-    if (!data_array_res)
-    {
-        return Unexpected(std::move(data_array_res).error());
-    }
+    PTRY_VAR(const auto obj, Json::requireObject(doc));
+    PTRY_VAR(const auto data_array, Json::requireArray(obj, "data"));
 
     ModPlatform::IndexedVersion candidate_version;
-    const auto data_array = std::move(data_array_res).value();
     for (const auto file : data_array)
     {
-        auto file_object_res = Json::requireObject(file);
-        if (!file_object_res)
-        {
-            return Unexpected(std::move(file_object_res).error());
-        }
-        auto file_version_res =
-            FlameMod::loadIndexedPackVersion(file_object_res.value());
-        if (!file_version_res)
-        {
-            return Unexpected(std::move(file_version_res).error());
-        }
-        const auto file_version = std::move(file_version_res).value();
+        PTRY_VAR(auto file_object, Json::requireObject(file));
+        PTRY_VAR(const auto file_version,
+                 FlameMod::loadIndexedPackVersion(file_object));
         if (!file_version.addonId.isValid())
         {
             continue;
@@ -142,15 +124,11 @@ Result<QString> FlameAPI::parseModFileChangelog(const QByteArray& response)
             << "Error while parsing JSON response from Flame::FileChangelog:"
             << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
-    auto obj_res =
-        Json::requireObject(doc_res.value(), u"Flame::FileChangelog"_s);
-    if (!obj_res)
-    {
-        return Unexpected(std::move(obj_res).error());
-    }
-    return Json::ensureString(obj_res.value(), "data");
+    PTRY_VAR(const auto obj,
+             Json::requireObject(doc_res.value(), u"Flame::FileChangelog"_s));
+    return Json::ensureString(obj, "data");
 }
 
 NetJob::Ptr FlameAPI::getModDescription(const QString& addon) const
@@ -178,7 +156,7 @@ Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
             << "Error while parsing JSON response from latest mod version:"
             << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
 
     QSet<QString> allowed_versions;
@@ -195,7 +173,7 @@ Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
             << "Failed to parse response from a version request.";
         qCCritical(lcModPlatform) << version_res.error();
         qCDebug(lcModPlatform) << doc_res.value();
-        return Unexpected(std::move(version_res).error());
+        return version_res.takeError();
     }
 
     return std::move(version_res).value();
@@ -417,14 +395,14 @@ Result<QList<ModPlatform::Category>> FlameAPI::parseCategories(
     {
         qCWarning(lcModPlatform)
             << "Error while parsing CurseForge categories:" << doc_res.error();
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
     auto obj_res = Json::requireObject(doc_res.value(), u"Flame::Categories"_s);
     if (!obj_res)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing CurseForge categories:" << obj_res.error();
-        return Unexpected(std::move(obj_res).error());
+        return obj_res.takeError();
     }
     auto data_res =
         Json::requireArray(obj_res.value(), "data", u"Flame::Categories"_s);
@@ -432,7 +410,7 @@ Result<QList<ModPlatform::Category>> FlameAPI::parseCategories(
     {
         qCWarning(lcModPlatform)
             << "Error while parsing CurseForge categories:" << data_res.error();
-        return Unexpected(std::move(data_res).error());
+        return data_res.takeError();
     }
 
     QList<ModPlatform::Category> categories;

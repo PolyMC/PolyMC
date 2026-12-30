@@ -101,20 +101,10 @@ static ATLauncher::ModType parseModType(const QString& type)
 static Result<> loadVersionLoader(ATLauncher::VersionLoader& loader,
                                   const QJsonObject& object)
 {
-    auto type_res = Json::requireString(object, "type");
-    if (!type_res)
-    {
-        return Unexpected(std::move(type_res).error());
-    }
-    loader.type = std::move(type_res).value();
+    PTRY_ASSIGN(loader.type, Json::requireString(object, "type"));
     loader.choose = Json::ensureBoolean(object, "choose", false);
 
-    auto metadata_res = Json::requireObject(object, "metadata");
-    if (!metadata_res)
-    {
-        return Unexpected(std::move(metadata_res).error());
-    }
-    const auto metadata = std::move(metadata_res).value();
+    PTRY_VAR(const auto metadata, Json::requireObject(object, "metadata"));
     loader.latest = Json::ensureBoolean(metadata, "latest", false);
     loader.recommended = Json::ensureBoolean(metadata, "recommended", false);
 
@@ -135,35 +125,11 @@ static Result<> loadVersionLoader(ATLauncher::VersionLoader& loader,
 static Result<> loadVersionLibrary(ATLauncher::VersionLibrary& library,
                                    const QJsonObject& object)
 {
-    auto url_res = Json::requireString(object, "url");
-    if (!url_res)
-    {
-        return Unexpected(std::move(url_res).error());
-    }
-    library.url = std::move(url_res).value();
-
-    auto file_res = Json::requireString(object, "file");
-    if (!file_res)
-    {
-        return Unexpected(std::move(file_res).error());
-    }
-    library.file = std::move(file_res).value();
-
-    auto md5_res = Json::requireString(object, "md5");
-    if (!md5_res)
-    {
-        return Unexpected(std::move(md5_res).error());
-    }
-    library.md5 = std::move(md5_res).value();
-
-    auto download_res = Json::requireString(object, "download");
-    if (!download_res)
-    {
-        return Unexpected(std::move(download_res).error());
-    }
-    library.download_raw = std::move(download_res).value();
+    PTRY_ASSIGN(library.url, Json::requireString(object, "url"));
+    PTRY_ASSIGN(library.file, Json::requireString(object, "file"));
+    PTRY_ASSIGN(library.md5, Json::requireString(object, "md5"));
+    PTRY_ASSIGN(library.download_raw, Json::requireString(object, "download"));
     library.download = parseDownloadType(library.download_raw);
-
     library.server = Json::ensureString(object, "server", u""_s);
     return {};
 }
@@ -171,70 +137,23 @@ static Result<> loadVersionLibrary(ATLauncher::VersionLibrary& library,
 static Result<> loadVersionConfigs(ATLauncher::VersionConfigs& configs,
                                    const QJsonObject& object)
 {
-    auto filesize_res = Json::requireInteger(object, "filesize");
-    if (!filesize_res)
-    {
-        return Unexpected(std::move(filesize_res).error());
-    }
-    configs.filesize = filesize_res.value();
-
-    auto sha1_res = Json::requireString(object, "sha1");
-    if (!sha1_res)
-    {
-        return Unexpected(std::move(sha1_res).error());
-    }
-    configs.sha1 = std::move(sha1_res).value();
+    PTRY_ASSIGN(configs.filesize, Json::requireInteger(object, "filesize"));
+    PTRY_ASSIGN(configs.sha1, Json::requireString(object, "sha1"));
     return {};
 }
 
 static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
                                const QJsonObject& object)
 {
-    auto name_res = Json::requireString(object, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    mod.name = std::move(name_res).value();
-
-    auto version_res = Json::requireString(object, "version");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    mod.version = std::move(version_res).value();
-
-    auto url_res = Json::requireString(object, "url");
-    if (!url_res)
-    {
-        return Unexpected(std::move(url_res).error());
-    }
-    mod.url = std::move(url_res).value();
-
-    auto file_res = Json::requireString(object, "file");
-    if (!file_res)
-    {
-        return Unexpected(std::move(file_res).error());
-    }
-    mod.file = std::move(file_res).value();
-
+    PTRY_ASSIGN(mod.name, Json::requireString(object, "name"));
+    PTRY_ASSIGN(mod.version, Json::requireString(object, "version"));
+    PTRY_ASSIGN(mod.url, Json::requireString(object, "url"));
+    PTRY_ASSIGN(mod.file, Json::requireString(object, "file"));
     mod.md5 = Json::ensureString(object, "md5", u""_s);
     mod.filesize = Json::ensureInteger64(object, "filesize", 0);
-
-    auto download_res = Json::requireString(object, "download");
-    if (!download_res)
-    {
-        return Unexpected(std::move(download_res).error());
-    }
-    mod.download_raw = std::move(download_res).value();
+    PTRY_ASSIGN(mod.download_raw, Json::requireString(object, "download"));
     mod.download = parseDownloadType(mod.download_raw);
-
-    auto type_res = Json::requireString(object, "type");
-    if (!type_res)
-    {
-        return Unexpected(std::move(type_res).error());
-    }
-    mod.type_raw = std::move(type_res).value();
+    PTRY_ASSIGN(mod.type_raw, Json::requireString(object, "type"));
     mod.type = parseModType(mod.type_raw);
 
     // This contributes to the Minecraft Forge detection, where we rely on
@@ -250,12 +169,8 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
 
     if (object.contains("extractTo"_L1))
     {
-        auto extract_to_res = Json::requireString(object, "extractTo");
-        if (!extract_to_res)
-        {
-            return Unexpected(std::move(extract_to_res).error());
-        }
-        mod.extractTo_raw = std::move(extract_to_res).value();
+        PTRY_ASSIGN(mod.extractTo_raw,
+                    Json::requireString(object, "extractTo"));
         mod.extractTo = parseModType(mod.extractTo_raw);
         mod.extractFolder = Json::ensureString(object, "extractFolder")
                                 .replace("%s%"_L1, "/"_L1);
@@ -263,20 +178,10 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
 
     if (object.contains("decompType"_L1))
     {
-        auto decomp_type_res = Json::requireString(object, "decompType");
-        if (!decomp_type_res)
-        {
-            return Unexpected(std::move(decomp_type_res).error());
-        }
-        mod.decompType_raw = std::move(decomp_type_res).value();
+        PTRY_ASSIGN(mod.decompType_raw,
+                    Json::requireString(object, "decompType"));
         mod.decompType = parseModType(mod.decompType_raw);
-
-        auto decomp_file_res = Json::requireString(object, "decompFile");
-        if (!decomp_file_res)
-        {
-            return Unexpected(std::move(decomp_file_res).error());
-        }
-        mod.decompFile = std::move(decomp_file_res).value();
+        PTRY_ASSIGN(mod.decompFile, Json::requireString(object, "decompFile"));
     }
 
     mod.description = Json::ensureString(object, "description", u""_s);
@@ -288,20 +193,12 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
     mod.group = Json::ensureString(object, "group", u""_s);
     if (object.contains("depends"_L1))
     {
-        auto depends_array_res = Json::requireArray(object, "depends");
-        if (!depends_array_res)
-        {
-            return Unexpected(std::move(depends_array_res).error());
-        }
-        const auto depends_array = std::move(depends_array_res).value();
+        PTRY_VAR(const auto depends_array,
+                 Json::requireArray(object, "depends"));
         for (const auto dependency : depends_array)
         {
-            auto dep_res = Json::requireString(dependency);
-            if (!dep_res)
-            {
-                return Unexpected(std::move(dep_res).error());
-            }
-            mod.depends.append(std::move(dep_res).value());
+            PTRY_VAR(auto dep, Json::requireString(dependency));
+            mod.depends.append(std::move(dep));
         }
     }
     mod.colour = Json::ensureString(object, "colour", u""_s);
@@ -344,30 +241,13 @@ static Result<> loadVersionPathRuleArray(QVector<ATLauncher::VersionKeep>& out,
     {
         return {};
     }
-    auto items_res = Json::requireArray(object, key);
-    if (!items_res)
+    PTRY_VAR(const auto items, Json::requireArray(object, key));
+    for (const auto item_raw : items)
     {
-        return Unexpected(std::move(items_res).error());
-    }
-    for (const auto item_raw : items_res.value())
-    {
-        auto item_obj_res = Json::requireObject(item_raw);
-        if (!item_obj_res)
-        {
-            return Unexpected(std::move(item_obj_res).error());
-        }
-        auto base_res = Json::requireString(item_obj_res.value(), "base");
-        if (!base_res)
-        {
-            return Unexpected(std::move(base_res).error());
-        }
-        auto target_res = Json::requireString(item_obj_res.value(), "target");
-        if (!target_res)
-        {
-            return Unexpected(std::move(target_res).error());
-        }
-        out.append(ATLauncher::VersionKeep{std::move(base_res).value(),
-                                           std::move(target_res).value()});
+        PTRY_VAR(const auto item_obj, Json::requireObject(item_raw));
+        PTRY_VAR(auto base, Json::requireString(item_obj, "base"));
+        PTRY_VAR(auto target, Json::requireString(item_obj, "target"));
+        out.append(ATLauncher::VersionKeep{std::move(base), std::move(target)});
     }
     return {};
 }
@@ -375,174 +255,91 @@ static Result<> loadVersionPathRuleArray(QVector<ATLauncher::VersionKeep>& out,
 static Result<> loadVersionPathRules(ATLauncher::VersionKeeps& rules,
                                      const QJsonObject& object)
 {
-    if (auto res = loadVersionPathRuleArray(rules.files, object, "files"_L1);
-        !res)
-    {
-        return res;
-    }
+    PTRY(loadVersionPathRuleArray(rules.files, object, "files"_L1));
     return loadVersionPathRuleArray(rules.folders, object, "folders"_L1);
 }
 
 Result<> ATLauncher::loadVersion(PackVersion& version,
                                  const QJsonObject& object) noexcept
 {
-    auto version_res = Json::requireString(object, "version");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    version.version = std::move(version_res).value();
-
-    auto minecraft_res = Json::requireString(object, "minecraft");
-    if (!minecraft_res)
-    {
-        return Unexpected(std::move(minecraft_res).error());
-    }
-    version.minecraft = std::move(minecraft_res).value();
+    PTRY_ASSIGN(version.version, Json::requireString(object, "version"));
+    PTRY_ASSIGN(version.minecraft, Json::requireString(object, "minecraft"));
     version.noConfigs = Json::ensureBoolean(object, "noConfigs", false);
 
     if (object.contains("mainClass"_L1))
     {
-        auto main_res = Json::requireObject(object, "mainClass");
-        if (!main_res)
-        {
-            return Unexpected(std::move(main_res).error());
-        }
-        loadVersionMainClass(version.mainClass, main_res.value());
+        PTRY_VAR(const auto main_obj, Json::requireObject(object, "mainClass"));
+        loadVersionMainClass(version.mainClass, main_obj);
     }
 
     if (object.contains("extraArguments"_L1))
     {
-        auto arguments_res = Json::requireObject(object, "extraArguments");
-        if (!arguments_res)
-        {
-            return Unexpected(std::move(arguments_res).error());
-        }
-        loadVersionExtraArguments(version.extraArguments,
-                                  arguments_res.value());
+        PTRY_VAR(const auto arguments_obj,
+                 Json::requireObject(object, "extraArguments"));
+        loadVersionExtraArguments(version.extraArguments, arguments_obj);
     }
 
     if (object.contains("loader"_L1))
     {
-        auto loader_res = Json::requireObject(object, "loader");
-        if (!loader_res)
-        {
-            return Unexpected(std::move(loader_res).error());
-        }
-        auto load_res = loadVersionLoader(version.loader, loader_res.value());
-        if (!load_res)
-        {
-            return Unexpected(std::move(load_res).error());
-        }
+        PTRY_VAR(const auto loader_obj, Json::requireObject(object, "loader"));
+        PTRY(loadVersionLoader(version.loader, loader_obj));
     }
 
     if (object.contains("libraries"_L1))
     {
-        auto libraries_res = Json::requireArray(object, "libraries");
-        if (!libraries_res)
-        {
-            return Unexpected(std::move(libraries_res).error());
-        }
-        const auto libraries = std::move(libraries_res).value();
+        PTRY_VAR(const auto libraries, Json::requireArray(object, "libraries"));
         for (const auto library_raw : libraries)
         {
-            auto library_object_res = Json::requireObject(library_raw);
-            if (!library_object_res)
-            {
-                return Unexpected(std::move(library_object_res).error());
-            }
+            PTRY_VAR(const auto library_object,
+                     Json::requireObject(library_raw));
             ATLauncher::VersionLibrary library;
-            auto load_res =
-                loadVersionLibrary(library, library_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
+            PTRY(loadVersionLibrary(library, library_object));
             version.libraries.append(library);
         }
     }
 
     if (object.contains("mods"_L1))
     {
-        auto mods_res = Json::requireArray(object, "mods");
-        if (!mods_res)
-        {
-            return Unexpected(std::move(mods_res).error());
-        }
-        const auto mods = std::move(mods_res).value();
+        PTRY_VAR(const auto mods, Json::requireArray(object, "mods"));
         for (const auto mod_raw : mods)
         {
-            auto mod_object_res = Json::requireObject(mod_raw);
-            if (!mod_object_res)
-            {
-                return Unexpected(std::move(mod_object_res).error());
-            }
+            PTRY_VAR(const auto mod_object, Json::requireObject(mod_raw));
             ATLauncher::VersionMod mod;
-            auto load_res = loadVersionMod(mod, mod_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
+            PTRY(loadVersionMod(mod, mod_object));
             version.mods.append(mod);
         }
     }
 
     if (object.contains("configs"_L1))
     {
-        auto configs_object_res = Json::requireObject(object, "configs");
-        if (!configs_object_res)
-        {
-            return Unexpected(std::move(configs_object_res).error());
-        }
-        auto load_res =
-            loadVersionConfigs(version.configs, configs_object_res.value());
-        if (!load_res)
-        {
-            return Unexpected(std::move(load_res).error());
-        }
+        PTRY_VAR(const auto configs_object,
+                 Json::requireObject(object, "configs"));
+        PTRY(loadVersionConfigs(version.configs, configs_object));
     }
 
     const auto colour_object = Json::ensureObject(object, "colours");
     const auto colour_keys = colour_object.keys();
     for (const auto& key : colour_keys)
     {
-        auto colour_res =
-            Json::requireString(colour_object.value(key), "colour"_L1);
-        if (!colour_res)
-        {
-            return Unexpected(std::move(colour_res).error());
-        }
-        version.colours[key] = std::move(colour_res).value();
+        PTRY_ASSIGN(version.colours[key],
+                    Json::requireString(colour_object.value(key), "colour"_L1));
     }
 
     const auto warnings_object = Json::ensureObject(object, "warnings");
     const auto warning_keys = warnings_object.keys();
     for (const auto& key : warning_keys)
     {
-        auto warning_res =
-            Json::requireString(warnings_object.value(key), "warning"_L1);
-        if (!warning_res)
-        {
-            return Unexpected(std::move(warning_res).error());
-        }
-        version.warnings[key] = std::move(warning_res).value();
+        PTRY_ASSIGN(
+            version.warnings[key],
+            Json::requireString(warnings_object.value(key), "warning"_L1));
     }
 
     const auto messages = Json::ensureObject(object, "messages");
     loadVersionMessages(version.messages, messages);
 
     const auto keeps = Json::ensureObject(object, "keeps");
-    auto keeps_res = loadVersionPathRules(version.keeps, keeps);
-    if (!keeps_res)
-    {
-        return Unexpected(std::move(keeps_res).error());
-    }
+    PTRY(loadVersionPathRules(version.keeps, keeps));
 
     const auto deletes = Json::ensureObject(object, "deletes");
-    auto deletes_res = loadVersionPathRules(version.deletes, deletes);
-    if (!deletes_res)
-    {
-        return Unexpected(std::move(deletes_res).error());
-    }
-    return {};
+    return loadVersionPathRules(version.deletes, deletes);
 }

@@ -71,20 +71,9 @@ Result<> loadIndexedPack(Modpack& pack, const QJsonObject& obj,
     // Search results call it project_id, projects themselves id
     if (pack.id.isEmpty())
     {
-        auto id_res = Json::requireString(obj, "id");
-        if (!id_res)
-        {
-            return Unexpected(std::move(id_res).error());
-        }
-        pack.id = std::move(id_res).value();
+        PTRY_ASSIGN(pack.id, Json::requireString(obj, "id"));
     }
-
-    auto title_res = Json::requireString(obj, "title");
-    if (!title_res)
-    {
-        return Unexpected(std::move(title_res).error());
-    }
-    pack.name = std::move(title_res).value();
+    PTRY_ASSIGN(pack.name, Json::requireString(obj, "title"));
 
     pack.description = Json::ensureString(obj, "description");
     const auto author_name = Json::ensureString(obj, "author");
@@ -133,12 +122,7 @@ Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
     const auto donate_entries = Json::ensureArray(obj, "donation_urls");
     for (const auto& entry : donate_entries)
     {
-        auto donate_obj_res = Json::requireObject(entry);
-        if (!donate_obj_res)
-        {
-            return Unexpected(std::move(donate_obj_res).error());
-        }
-        const auto donate_obj = std::move(donate_obj_res).value();
+        PTRY_VAR(const auto donate_obj, Json::requireObject(entry));
 
         DonationData donate;
 
@@ -156,27 +140,12 @@ Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
 Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc) noexcept
 {
     QVector<ModpackVersion> unsorted_versions;
-
-    auto arr_res = Json::requireArray(doc);
-    if (!arr_res)
-    {
-        return Unexpected(std::move(arr_res).error());
-    }
-    const auto arr = std::move(arr_res).value();
+    PTRY_VAR(const auto arr, Json::requireArray(doc));
 
     for (const auto& version_value : arr)
     {
-        auto obj_res = Json::requireObject(version_value);
-        if (!obj_res)
-        {
-            return Unexpected(std::move(obj_res).error());
-        }
-        auto file_res = loadIndexedVersion(obj_res.value());
-        if (!file_res)
-        {
-            return Unexpected(std::move(file_res).error());
-        }
-        const auto file = std::move(file_res).value();
+        PTRY_VAR(const auto obj, Json::requireObject(version_value));
+        PTRY_VAR(const auto file, loadIndexedVersion(obj));
 
         if (!file.id.isEmpty())
         {  // Heuristic to check if the returned value is
@@ -220,57 +189,16 @@ bool isModrinthCdnUrl(const QUrl& url) noexcept
 Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
 {
     ModpackVersion file;
-
-    auto name_res = Json::requireString(obj, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    file.name = std::move(name_res).value();
-
-    auto version_res = Json::requireString(obj, "version_number");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    file.version = std::move(version_res).value();
-
-    auto id_res = Json::requireString(obj, "id");
-    if (!id_res)
-    {
-        return Unexpected(std::move(id_res).error());
-    }
-    file.id = std::move(id_res).value();
-
-    auto project_id_res = Json::requireString(obj, "project_id");
-    if (!project_id_res)
-    {
-        return Unexpected(std::move(project_id_res).error());
-    }
-    file.project_id = std::move(project_id_res).value();
-
-    auto date_res = Json::requireString(obj, "date_published");
-    if (!date_res)
-    {
-        return Unexpected(std::move(date_res).error());
-    }
-    file.date = std::move(date_res).value();
-
-    auto files_res = Json::requireArray(obj, "files");
-    if (!files_res)
-    {
-        return Unexpected(std::move(files_res).error());
-    }
-    const auto files = std::move(files_res).value();
+    PTRY_ASSIGN(file.name, Json::requireString(obj, "name"));
+    PTRY_ASSIGN(file.version, Json::requireString(obj, "version_number"));
+    PTRY_ASSIGN(file.id, Json::requireString(obj, "id"));
+    PTRY_ASSIGN(file.project_id, Json::requireString(obj, "project_id"));
+    PTRY_ASSIGN(file.date, Json::requireString(obj, "date_published"));
+    PTRY_VAR(const auto files, Json::requireArray(obj, "files"));
 
     for (const auto& file_value : files)
     {
-        auto parent_res = Json::requireObject(file_value);
-        if (!parent_res)
-        {
-            return Unexpected(std::move(parent_res).error());
-        }
-        const auto parent = std::move(parent_res).value();
+        PTRY_VAR(const auto parent, Json::requireObject(file_value));
         const auto is_primary = Json::ensureBoolean(parent, "primary", false);
         if (!is_primary)
         {
@@ -283,12 +211,7 @@ Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
             }
         }
 
-        auto url_res = Json::requireString(parent, "url");
-        if (!url_res)
-        {
-            return Unexpected(std::move(url_res).error());
-        }
-        file.download_url = std::move(url_res).value();
+        PTRY_ASSIGN(file.download_url, Json::requireString(parent, "url"));
         if (is_primary)
         {
             break;

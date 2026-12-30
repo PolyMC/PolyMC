@@ -58,45 +58,18 @@ namespace
 Result<QList<Technic::Modpack>> parseTechnicSearchResults(
     const QJsonDocument& doc, bool single)
 {
-    auto root_res = Json::requireObject(doc);
-    if (!root_res)
-    {
-        return Unexpected(std::move(root_res).error());
-    }
-    const auto root = std::move(root_res).value();
+    PTRY_VAR(const auto root, Json::requireObject(doc));
 
     QList<Technic::Modpack> new_packs;
     if (!single)
     {
-        auto entries_res = Json::requireArray(root, "modpacks");
-        if (!entries_res)
-        {
-            return Unexpected(std::move(entries_res).error());
-        }
-        const auto pack_entries = std::move(entries_res).value();
+        PTRY_VAR(const auto pack_entries, Json::requireArray(root, "modpacks"));
         for (const auto technic_pack : pack_entries)
         {
             Technic::Modpack pack;
-            auto pack_obj_res = Json::requireObject(technic_pack);
-            if (!pack_obj_res)
-            {
-                return Unexpected(std::move(pack_obj_res).error());
-            }
-            const auto pack_object = std::move(pack_obj_res).value();
-
-            auto name_res = Json::requireString(pack_object, "name");
-            if (!name_res)
-            {
-                return Unexpected(std::move(name_res).error());
-            }
-            pack.name = std::move(name_res).value();
-
-            auto slug_res = Json::requireString(pack_object, "slug");
-            if (!slug_res)
-            {
-                return Unexpected(std::move(slug_res).error());
-            }
-            pack.slug = std::move(slug_res).value();
+            PTRY_VAR(const auto pack_object, Json::requireObject(technic_pack));
+            PTRY_ASSIGN(pack.name, Json::requireString(pack_object, "name"));
+            PTRY_ASSIGN(pack.slug, Json::requireString(pack_object, "slug"));
 
             if (pack.slug == "vanilla"_L1)
             {
@@ -139,35 +112,13 @@ Result<QList<Technic::Modpack>> parseTechnicSearchResults(
     }
 
     Technic::Modpack pack;
-    auto name_res = Json::requireString(root, "displayName");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    pack.name = std::move(name_res).value();
-
-    auto slug_res = Json::requireString(root, "name");
-    if (!slug_res)
-    {
-        return Unexpected(std::move(slug_res).error());
-    }
-    pack.slug = std::move(slug_res).value();
+    PTRY_ASSIGN(pack.name, Json::requireString(root, "displayName"));
+    PTRY_ASSIGN(pack.slug, Json::requireString(root, "name"));
 
     if (root.contains("icon"_L1))
     {
-        auto icon_obj_res = Json::requireObject(root, "icon");
-        if (!icon_obj_res)
-        {
-            return Unexpected(std::move(icon_obj_res).error());
-        }
-        const auto icon_object = std::move(icon_obj_res).value();
-
-        auto icon_url_res = Json::requireString(icon_object, "url");
-        if (!icon_url_res)
-        {
-            return Unexpected(std::move(icon_url_res).error());
-        }
-        const auto icon_url = std::move(icon_url_res).value();
+        PTRY_VAR(const auto icon_object, Json::requireObject(root, "icon"));
+        PTRY_VAR(const auto icon_url, Json::requireString(icon_object, "url"));
 
         pack.logoUrl = icon_url;
         QStringView logo_view(icon_url);

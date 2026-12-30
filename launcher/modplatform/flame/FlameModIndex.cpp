@@ -40,27 +40,10 @@ QString enumToString(int algorithm)
 Result<> FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
                                    QJsonObject& object) noexcept
 {
-    auto addon_id_res = Json::requireInteger(object, "id");
-    if (!addon_id_res)
-    {
-        return Unexpected(std::move(addon_id_res).error());
-    }
-    pack.addonId = addon_id_res.value();
+    PTRY_ASSIGN(pack.addonId, Json::requireInteger(object, "id"));
     pack.provider = ModPlatform::Provider::FLAME;
-
-    auto name_res = Json::requireString(object, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    pack.name = std::move(name_res).value();
-
-    auto slug_res = Json::requireString(object, "slug");
-    if (!slug_res)
-    {
-        return Unexpected(std::move(slug_res).error());
-    }
-    pack.slug = std::move(slug_res).value();
+    PTRY_ASSIGN(pack.name, Json::requireString(object, "name"));
+    PTRY_ASSIGN(pack.slug, Json::requireString(object, "slug"));
 
     pack.websiteUrl = Json::ensureString(Json::ensureObject(object, "links"),
                                          "websiteUrl", u""_s);
@@ -81,25 +64,10 @@ Result<> FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
     const auto authors = Json::ensureArray(object, "authors");
     for (const auto& author_entry : authors)
     {
-        auto author_res = Json::requireObject(author_entry);
-        if (!author_res)
-        {
-            return Unexpected(std::move(author_res).error());
-        }
+        PTRY_VAR(const auto author, Json::requireObject(author_entry));
         ModPlatform::ModpackAuthor pack_author;
-        auto author_name_res = Json::requireString(author_res.value(), "name");
-        if (!author_name_res)
-        {
-            return Unexpected(std::move(author_name_res).error());
-        }
-        pack_author.name = std::move(author_name_res).value();
-
-        auto author_url_res = Json::requireString(author_res.value(), "url");
-        if (!author_url_res)
-        {
-            return Unexpected(std::move(author_url_res).error());
-        }
-        pack_author.url = std::move(author_url_res).value();
+        PTRY_ASSIGN(pack_author.name, Json::requireString(author, "name"));
+        PTRY_ASSIGN(pack_author.url, Json::requireString(author, "url"));
         pack.authors.append(pack_author);
     }
 
@@ -153,13 +121,7 @@ Result<> FlameMod::loadIndexedPackVersions(
     for (const auto& version_entry : std::as_const(array))
     {
         auto version_object = version_entry.toObject();
-
-        auto file_res = loadIndexedPackVersion(version_object);
-        if (!file_res)
-        {
-            return Unexpected(std::move(file_res).error());
-        }
-        auto file = std::move(file_res).value();
+        PTRY_VAR(auto file, loadIndexedPackVersion(version_object));
         if (!file.addonId.isValid())
         {
             file.addonId = pack.addonId;
@@ -182,12 +144,8 @@ Result<> FlameMod::loadIndexedPackVersions(
 Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
     QJsonObject& object) noexcept
 {
-    auto version_array_res = Json::requireArray(object, "gameVersions");
-    if (!version_array_res)
-    {
-        return Unexpected(std::move(version_array_res).error());
-    }
-    const auto version_array = std::move(version_array_res).value();
+    PTRY_VAR(const auto version_array,
+             Json::requireArray(object, "gameVersions"));
     if (version_array.isEmpty())
     {
         return ModPlatform::IndexedVersion{};
@@ -231,43 +189,12 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
     file.version_type = ModPlatform::releaseTypeFromFlame(
         Json::ensureInteger(object, "releaseType", 0));
 
-    auto addon_id_res = Json::requireInteger(object, "modId");
-    if (!addon_id_res)
-    {
-        return Unexpected(std::move(addon_id_res).error());
-    }
-    file.addonId = addon_id_res.value();
-
-    auto file_id_res = Json::requireInteger(object, "id");
-    if (!file_id_res)
-    {
-        return Unexpected(std::move(file_id_res).error());
-    }
-    file.fileId = file_id_res.value();
-
-    auto date_res = Json::requireString(object, "fileDate");
-    if (!date_res)
-    {
-        return Unexpected(std::move(date_res).error());
-    }
-    file.date = std::move(date_res).value();
-
-    auto version_res = Json::requireString(object, "displayName");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    file.version = std::move(version_res).value();
-
+    PTRY_ASSIGN(file.addonId, Json::requireInteger(object, "modId"));
+    PTRY_ASSIGN(file.fileId, Json::requireInteger(object, "id"));
+    PTRY_ASSIGN(file.date, Json::requireString(object, "fileDate"));
+    PTRY_ASSIGN(file.version, Json::requireString(object, "displayName"));
     file.downloadUrl = Json::ensureString(object, "downloadUrl");
-
-    auto file_name_res = Json::requireString(object, "fileName");
-    if (!file_name_res)
-    {
-        return Unexpected(std::move(file_name_res).error());
-    }
-    file.fileName = std::move(file_name_res).value();
-
+    PTRY_ASSIGN(file.fileName, Json::requireString(object, "fileName"));
     file.fileSize = Json::ensureInteger64(object, "fileLength", 0);
 
     const auto dependencies = Json::ensureArray(object, "dependencies");
@@ -309,12 +236,7 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
             enumToString(Json::ensureInteger(hash_entry, "algo", 1));
         if (hash_types.contains(hash_algorithm))
         {
-            auto hash_res = Json::requireString(hash_entry, "value");
-            if (!hash_res)
-            {
-                return Unexpected(std::move(hash_res).error());
-            }
-            file.hash = std::move(hash_res).value();
+            PTRY_ASSIGN(file.hash, Json::requireString(hash_entry, "value"));
             file.hash_type = hash_algorithm;
             break;
         }

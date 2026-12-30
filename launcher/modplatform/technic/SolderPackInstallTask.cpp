@@ -71,10 +71,7 @@ Result<> extractDownloadedModsWorker(QString staging, QString output, int count,
     for (int i = 0; i < count; ++i)
     {
         const QString path = FS::pathCombine(output, u"%1"_s.arg(i));
-        if (auto res = MMCZip::extractDir(path, extract_dir, progress); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(MMCZip::extractDir(path, extract_dir, progress));
         if (progress)
         {
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);

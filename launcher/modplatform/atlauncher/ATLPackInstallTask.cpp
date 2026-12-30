@@ -243,7 +243,7 @@ Result<> extractConfigsWorker(QString archive, QString target,
             if (!dir_res)
             {
                 qCWarning(lcModPlatform) << dir_res.error();
-                return Unexpected(std::move(dir_res).error());
+                return dir_res.takeError();
             }
             extract_to_dir = std::move(dir_res).value();
         }
@@ -285,12 +285,8 @@ Result<> extractConfigsWorker(QString archive, QString target,
 
         qCDebug(lcModPlatform)
             << u"Extracting "_s + mod.file + u" to "_s + extract_to_dir;
-        if (auto res = MMCZip::extractDir(mod_path, folder_to_extract,
-                                          *extract_to_path, progress);
-            !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        PTRY(MMCZip::extractDir(mod_path, folder_to_extract, *extract_to_path,
+                                progress));
         if (progress)
         {
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
@@ -306,7 +302,7 @@ Result<> extractConfigsWorker(QString archive, QString target,
         if (!dir_res)
         {
             qCWarning(lcModPlatform) << dir_res.error();
-            return Unexpected(std::move(dir_res).error());
+            return dir_res.takeError();
         }
         const QString extract_to_dir = std::move(dir_res).value();
 
@@ -339,7 +335,7 @@ Result<> extractConfigsWorker(QString archive, QString target,
         {
             qCWarning(lcModPlatform)
                 << "Failed to extract" << mod.decompFile << ":" << res.error();
-            return Unexpected(std::move(res).error());
+            return res.takeError();
         }
         if (progress)
         {

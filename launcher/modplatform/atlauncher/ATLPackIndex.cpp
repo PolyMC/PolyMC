@@ -28,19 +28,8 @@ namespace
 Result<> loadIndexedVersion(ATLauncher::IndexedVersion& version,
                             const QJsonObject& object)
 {
-    auto version_res = Json::requireString(object, "version");
-    if (!version_res)
-    {
-        return Unexpected(std::move(version_res).error());
-    }
-    version.version = std::move(version_res).value();
-
-    auto minecraft_res = Json::requireString(object, "minecraft");
-    if (!minecraft_res)
-    {
-        return Unexpected(std::move(minecraft_res).error());
-    }
-    version.minecraft = std::move(minecraft_res).value();
+    PTRY_ASSIGN(version.version, Json::requireString(object, "version"));
+    PTRY_ASSIGN(version.minecraft, Json::requireString(object, "minecraft"));
     return {};
 }
 }  // namespace
@@ -48,55 +37,19 @@ Result<> loadIndexedVersion(ATLauncher::IndexedVersion& version,
 Result<> ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
                                      const QJsonObject& object) noexcept
 {
-    auto id_res = Json::requireInteger(object, "id");
-    if (!id_res)
-    {
-        return Unexpected(std::move(id_res).error());
-    }
-    pack.id = id_res.value();
+    PTRY_ASSIGN(pack.id, Json::requireInteger(object, "id"));
+    PTRY_ASSIGN(pack.position, Json::requireInteger(object, "position"));
+    PTRY_ASSIGN(pack.name, Json::requireString(object, "name"));
+    PTRY_VAR(const auto type, Json::requireString(object, "type"));
+    pack.type = type == "private"_L1 ? ATLauncher::PackType::Private
+                                     : ATLauncher::PackType::Public;
 
-    auto position_res = Json::requireInteger(object, "position");
-    if (!position_res)
-    {
-        return Unexpected(std::move(position_res).error());
-    }
-    pack.position = position_res.value();
-
-    auto name_res = Json::requireString(object, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    pack.name = std::move(name_res).value();
-
-    auto type_res = Json::requireString(object, "type");
-    if (!type_res)
-    {
-        return Unexpected(std::move(type_res).error());
-    }
-    pack.type = type_res.value() == "private"_L1 ? ATLauncher::PackType::Private
-                                                 : ATLauncher::PackType::Public;
-
-    auto versions_res = Json::requireArray(object, "versions");
-    if (!versions_res)
-    {
-        return Unexpected(std::move(versions_res).error());
-    }
-    const auto versions = std::move(versions_res).value();
+    PTRY_VAR(const auto versions, Json::requireArray(object, "versions"));
     for (const auto version_value : versions)
     {
-        auto version_object_res = Json::requireObject(version_value);
-        if (!version_object_res)
-        {
-            return Unexpected(std::move(version_object_res).error());
-        }
+        PTRY_VAR(const auto version_object, Json::requireObject(version_value));
         ATLauncher::IndexedVersion version;
-        auto load_res =
-            loadIndexedVersion(version, version_object_res.value());
-        if (!load_res)
-        {
-            return Unexpected(std::move(load_res).error());
-        }
+        PTRY(loadIndexedVersion(version, version_object));
         pack.versions.append(version);
     }
     pack.system = Json::ensureBoolean(object, "system", false);

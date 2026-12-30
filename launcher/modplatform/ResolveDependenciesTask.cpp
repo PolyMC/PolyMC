@@ -38,27 +38,29 @@ constexpr int g_max_dependencies = 100;
 {
     if (flame)
     {
-        auto doc_object_res = Json::requireObject(doc);
-        if (!doc_object_res)
-        {
-            return Unexpected(std::move(doc_object_res).error());
-        }
-        auto versions_res = Json::requireArray(doc_object_res.value(), "data");
-        if (!versions_res)
-        {
-            return Unexpected(std::move(versions_res).error());
-        }
-        return FlameMod::loadIndexedPackVersions(pack, versions_res.value(),
-                                                 instance);
+        PTRY_VAR(const auto doc_object, Json::requireObject(doc));
+        PTRY_VAR(auto versions, Json::requireArray(doc_object, "data"));
+        return FlameMod::loadIndexedPackVersions(pack, versions, instance);
     }
 
-    auto versions_res = Json::requireArray(doc);
-    if (!versions_res)
+    PTRY_VAR(const auto versions, Json::requireArray(doc));
+    return Modrinth::loadIndexedPackVersions(pack, versions, instance);
+}
+
+[[nodiscard]] Result<> parsePackPayload(const QJsonDocument& doc, bool flame,
+                                        const Modrinth::Source& source,
+                                        ModPlatform::IndexedPack& pack)
+{
+    if (flame)
     {
-        return Unexpected(std::move(versions_res).error());
+        PTRY_VAR(const auto doc_object, Json::requireObject(doc));
+        PTRY_VAR(auto project_object, Json::requireObject(doc_object, "data"));
+        return FlameMod::loadIndexedPack(pack, project_object);
     }
-    return Modrinth::loadIndexedPackVersions(pack, versions_res.value(),
-                                             instance);
+
+    PTRY_VAR(const auto project_object, Json::requireObject(doc));
+    const ModrinthAPI api(source);
+    return Modrinth::loadIndexedPack(pack, project_object, ModAPI::Mod, &api);
 }
 }  // namespace
 
@@ -470,43 +472,8 @@ void ResolveDependenciesTask::onProjectFetched()
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
     const auto doc = QJsonDocument::fromJson(job->response());
-    Result<> load_res;
-    if (is_flame)
-    {
-        auto doc_object_res = Json::requireObject(doc);
-        if (!doc_object_res)
-        {
-            load_res = Unexpected(std::move(doc_object_res).error());
-        }
-        else
-        {
-            auto project_object_res =
-                Json::requireObject(doc_object_res.value(), "data");
-            if (!project_object_res)
-            {
-                load_res = Unexpected(std::move(project_object_res).error());
-            }
-            else
-            {
-                load_res = FlameMod::loadIndexedPack(
-                    m_active_pack, project_object_res.value());
-            }
-        }
-    }
-    else
-    {
-        auto project_object_res = Json::requireObject(doc);
-        if (!project_object_res)
-        {
-            load_res = Unexpected(std::move(project_object_res).error());
-        }
-        else
-        {
-            const ModrinthAPI api(m_active_target.source);
-            load_res = Modrinth::loadIndexedPack(
-                m_active_pack, project_object_res.value(), ModAPI::Mod, &api);
-        }
-    }
+    const Result<> load_res = parsePackPayload(
+        doc, is_flame, m_active_target.source, m_active_pack);
     if (!load_res)
     {
         qCWarning(lcModPlatform) << "Couldn't read a dependency from"

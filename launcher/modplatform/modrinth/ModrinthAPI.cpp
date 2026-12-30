@@ -309,7 +309,7 @@ Result<QList<ModPlatform::Category>> ModrinthAPI::parseCategories(
     {
         qCWarning(lcModPlatform)
             << "Error while parsing Modrinth categories:" << doc_res.error();
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
     auto array_res =
         Json::requireArray(doc_res.value(), u"Modrinth::Categories"_s);
@@ -317,7 +317,7 @@ Result<QList<ModPlatform::Category>> ModrinthAPI::parseCategories(
     {
         qCWarning(lcModPlatform)
             << "Error while parsing Modrinth categories:" << array_res.error();
-        return Unexpected(std::move(array_res).error());
+        return array_res.takeError();
     }
 
     QList<ModPlatform::Category> categories;

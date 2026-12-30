@@ -23,20 +23,8 @@ bool isNewerFile(const Flame::IndexedVersion& a, const Flame::IndexedVersion& b)
 Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack,
                                 QJsonObject& object) noexcept
 {
-    auto addon_id_res = Json::requireInteger(object, "id");
-    if (!addon_id_res)
-    {
-        return Unexpected(std::move(addon_id_res).error());
-    }
-    pack.addonId = addon_id_res.value();
-
-    auto name_res = Json::requireString(object, "name");
-    if (!name_res)
-    {
-        return Unexpected(std::move(name_res).error());
-    }
-    pack.name = std::move(name_res).value();
-
+    PTRY_ASSIGN(pack.addonId, Json::requireInteger(object, "id"));
+    PTRY_ASSIGN(pack.name, Json::requireString(object, "name"));
     pack.description = Json::ensureString(object, "summary", u""_s);
 
     const QJsonObject logo = Json::ensureObject(object, "logo");
@@ -51,77 +39,36 @@ Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack,
         pack.logoName = QFileInfo(QUrl(pack.logoUrl).path()).fileName();
     }
 
-    auto authors_res = Json::requireArray(object, "authors");
-    if (!authors_res)
-    {
-        return Unexpected(std::move(authors_res).error());
-    }
-    const auto authors = std::move(authors_res).value();
+    PTRY_VAR(const auto authors, Json::requireArray(object, "authors"));
     for (const auto& author_entry : authors)
     {
-        auto author_res = Json::requireObject(author_entry);
-        if (!author_res)
-        {
-            return Unexpected(std::move(author_res).error());
-        }
+        PTRY_VAR(const auto author, Json::requireObject(author_entry));
         Flame::ModpackAuthor pack_author;
-        auto author_name_res = Json::requireString(author_res.value(), "name");
-        if (!author_name_res)
-        {
-            return Unexpected(std::move(author_name_res).error());
-        }
-        pack_author.name = std::move(author_name_res).value();
-
-        auto author_url_res = Json::requireString(author_res.value(), "url");
-        if (!author_url_res)
-        {
-            return Unexpected(std::move(author_url_res).error());
-        }
-        pack_author.url = std::move(author_url_res).value();
+        PTRY_ASSIGN(pack_author.name, Json::requireString(author, "name"));
+        PTRY_ASSIGN(pack_author.url, Json::requireString(author, "url"));
         pack.authors.append(pack_author);
     }
 
-    auto default_file_id_res = Json::requireInteger(object, "mainFileId");
-    if (!default_file_id_res)
-    {
-        return Unexpected(std::move(default_file_id_res).error());
-    }
-    const int default_file_id = default_file_id_res.value();
+    PTRY_VAR(const int default_file_id,
+             Json::requireInteger(object, "mainFileId"));
 
     bool found = false;
     // check if there are some files before adding the pack
-    auto files_res = Json::requireArray(object, "latestFiles");
-    if (!files_res)
-    {
-        return Unexpected(std::move(files_res).error());
-    }
-    const auto files = std::move(files_res).value();
+    PTRY_VAR(const auto files, Json::requireArray(object, "latestFiles"));
     for (const auto& file_entry : files)
     {
-        auto file_res = Json::requireObject(file_entry);
-        if (!file_res)
-        {
-            return Unexpected(std::move(file_res).error());
-        }
-        auto id_res = Json::requireInteger(file_res.value(), "id");
-        if (!id_res)
-        {
-            return Unexpected(std::move(id_res).error());
-        }
+        PTRY_VAR(const auto file, Json::requireObject(file_entry));
+        PTRY_VAR(const auto id, Json::requireInteger(file, "id"));
 
         // NOTE: for now, ignore everything that's not the default...
-        if (id_res.value() != default_file_id)
+        if (id != default_file_id)
         {
             continue;
         }
 
-        auto version_array_res =
-            Json::requireArray(file_res.value(), "gameVersions");
-        if (!version_array_res)
-        {
-            return Unexpected(std::move(version_array_res).error());
-        }
-        if (version_array_res.value().isEmpty())
+        PTRY_VAR(const auto version_array,
+                 Json::requireArray(file, "gameVersions"));
+        if (version_array.isEmpty())
         {
             continue;
         }
@@ -176,45 +123,23 @@ Result<> Flame::loadIndexedPackVersions(Flame::IndexedPack& pack,
     QVector<Flame::IndexedVersion> unsorted_versions;
     for (const auto& version_entry : std::as_const(array))
     {
-        auto version_res = Json::requireObject(version_entry);
-        if (!version_res)
-        {
-            return Unexpected(std::move(version_res).error());
-        }
+        PTRY_VAR(const auto version, Json::requireObject(version_entry));
         Flame::IndexedVersion file;
 
         file.addonId = pack.addonId;
-        auto file_id_res = Json::requireInteger(version_res.value(), "id");
-        if (!file_id_res)
-        {
-            return Unexpected(std::move(file_id_res).error());
-        }
-        file.fileId = file_id_res.value();
+        PTRY_ASSIGN(file.fileId, Json::requireInteger(version, "id"));
 
-        auto version_array_res =
-            Json::requireArray(version_res.value(), "gameVersions");
-        if (!version_array_res)
-        {
-            return Unexpected(std::move(version_array_res).error());
-        }
-        if (version_array_res.value().isEmpty())
+        PTRY_VAR(const auto version_array,
+                 Json::requireArray(version, "gameVersions"));
+        if (version_array.isEmpty())
         {
             continue;
         }
 
         // pick the latest version supported
-        file.mcVersion = version_array_res.value().at(0).toString();
-
-        auto display_name_res =
-            Json::requireString(version_res.value(), "displayName");
-        if (!display_name_res)
-        {
-            return Unexpected(std::move(display_name_res).error());
-        }
-        file.version = std::move(display_name_res).value();
-
-        file.downloadUrl =
-            Json::ensureString(version_res.value(), "downloadUrl");
+        file.mcVersion = version_array.at(0).toString();
+        PTRY_ASSIGN(file.version, Json::requireString(version, "displayName"));
+        file.downloadUrl = Json::ensureString(version, "downloadUrl");
 
         // only add if we have a download URL (third party distribution is
         // enabled)

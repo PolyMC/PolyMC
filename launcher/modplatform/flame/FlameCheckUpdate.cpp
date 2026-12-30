@@ -48,7 +48,7 @@ QByteArray succeededData(const Net::Request* download)
             << "Error while parsing JSON response from FlameCheckUpdate:"
             << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return Unexpected(std::move(doc_res).error());
+        return doc_res.takeError();
     }
 
     auto doc_object_res = Json::requireObject(doc_res.value());
@@ -56,14 +56,14 @@ QByteArray succeededData(const Net::Request* download)
     {
         qCWarning(lcModPlatform) << doc_object_res.error();
         qCDebug(lcModPlatform) << doc_res.value();
-        return Unexpected(std::move(doc_object_res).error());
+        return doc_object_res.takeError();
     }
     auto data_res = Json::requireObject(doc_object_res.value(), "data");
     if (!data_res)
     {
         qCWarning(lcModPlatform) << data_res.error();
         qCDebug(lcModPlatform) << doc_res.value();
-        return Unexpected(std::move(data_res).error());
+        return data_res.takeError();
     }
     return std::move(data_res).value();
 }

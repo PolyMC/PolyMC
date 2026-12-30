@@ -78,41 +78,24 @@ bool isAllowedPackDownloadUrl(const QUrl& url, const QStringList& hosts)
 
 Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
 {
-    auto doc_res = Json::requireDocument(path);
-    if (!doc_res)
+    PTRY_VAR(const auto doc, Json::requireDocument(path));
+    PTRY_VAR(auto obj, Json::requireObject(doc, u"modrinth.index.json"_s));
+    PTRY_VAR(const auto format_version,
+             Json::requireInteger(obj, "formatVersion",
+                                  u"modrinth.index.json"_s));
+    if (format_version != 1)
     {
-        return Unexpected(std::move(doc_res).error());
-    }
-    auto obj_res =
-        Json::requireObject(doc_res.value(), u"modrinth.index.json"_s);
-    if (!obj_res)
-    {
-        return Unexpected(std::move(obj_res).error());
-    }
-    auto format_version_res = Json::requireInteger(
-        obj_res.value(), "formatVersion", u"modrinth.index.json"_s);
-    if (!format_version_res)
-    {
-        return Unexpected(std::move(format_version_res).error());
-    }
-    if (format_version_res.value() != 1)
-    {
-        return Unexpected(
-            u"Unknown format version: %1"_s.arg(format_version_res.value()));
+        return Unexpected(u"Unknown format version: %1"_s.arg(format_version));
     }
 
-    auto game_res =
-        Json::requireString(obj_res.value(), "game", u"modrinth.index.json"_s);
-    if (!game_res)
+    PTRY_VAR(const auto game,
+             Json::requireString(obj, "game", u"modrinth.index.json"_s));
+    if (game != "minecraft"_L1)
     {
-        return Unexpected(std::move(game_res).error());
-    }
-    if (game_res.value() != "minecraft"_L1)
-    {
-        return Unexpected(u"Unknown game: "_s + game_res.value());
+        return Unexpected(u"Unknown game: "_s + game);
     }
 
-    return std::move(obj_res).value();
+    return obj;
 }
 
 Result<> appendManifestFileEntry(const QJsonValue& value,
@@ -121,20 +104,12 @@ Result<> appendManifestFileEntry(const QJsonValue& value,
                                  bool checkdownloads,
                                  std::vector<Modrinth::File>& out)
 {
-    auto mod_info_res = Json::requireObject(value, u"modrinth.index.json"_s);
-    if (!mod_info_res)
-    {
-        return Unexpected(std::move(mod_info_res).error());
-    }
-    const auto mod_info = std::move(mod_info_res).value();
+    PTRY_VAR(const auto mod_info,
+             Json::requireObject(value, u"modrinth.index.json"_s));
 
     Modrinth::File file;
-    auto path_res = Json::requireString(mod_info, "path");
-    if (!path_res)
-    {
-        return Unexpected(std::move(path_res).error());
-    }
-    file.path = FS::cleanRelativePath(path_res.value());
+    PTRY_VAR(const auto raw_path, Json::requireString(mod_info, "path"));
+    file.path = FS::cleanRelativePath(raw_path);
     file.fileSize = Json::ensureInteger64(mod_info, "fileSize", 0);
 
     if (file.path.isEmpty())
@@ -180,12 +155,7 @@ Result<> appendManifestFileEntry(const QJsonValue& value,
         }
     }
 
-    auto hashes_res = Json::requireObject(mod_info, "hashes");
-    if (!hashes_res)
-    {
-        return Unexpected(std::move(hashes_res).error());
-    }
-    const QJsonObject hashes = std::move(hashes_res).value();
+    PTRY_VAR(const QJsonObject hashes, Json::requireObject(mod_info, "hashes"));
     QString hash = Json::ensureString(hashes, "sha1");
     QCryptographicHash::Algorithm hash_algorithm = QCryptographicHash::Sha1;
     if (hash.isEmpty())
@@ -277,61 +247,35 @@ Result<> parseManifestDependencies(const QJsonObject& obj, QString& minecraft,
                                    QString& fabric, QString& quilt,
                                    QString& forge, QString& neoforge)
 {
-    auto deps_res =
-        Json::requireObject(obj, "dependencies", u"modrinth.index.json"_s);
-    if (!deps_res)
-    {
-        return Unexpected(std::move(deps_res).error());
-    }
-    const auto dependencies = std::move(deps_res).value();
+    PTRY_VAR(const auto dependencies,
+             Json::requireObject(obj, "dependencies", u"modrinth.index.json"_s));
     for (auto it = dependencies.begin(), end = dependencies.end(); it != end;
          ++it)
     {
         const QString name = it.key();
         if (name == "minecraft"_L1)
         {
-            auto ver_res = Json::requireString(*it, u"Minecraft version"_s);
-            if (!ver_res)
-            {
-                return Unexpected(std::move(ver_res).error());
-            }
-            minecraft = std::move(ver_res).value();
+            PTRY_ASSIGN(minecraft,
+                        Json::requireString(*it, u"Minecraft version"_s));
         }
         else if (name == "fabric-loader"_L1)
         {
-            auto ver_res = Json::requireString(*it, u"Fabric Loader version"_s);
-            if (!ver_res)
-            {
-                return Unexpected(std::move(ver_res).error());
-            }
-            fabric = std::move(ver_res).value();
+            PTRY_ASSIGN(fabric,
+                        Json::requireString(*it, u"Fabric Loader version"_s));
         }
         else if (name == "quilt-loader"_L1)
         {
-            auto ver_res = Json::requireString(*it, u"Quilt Loader version"_s);
-            if (!ver_res)
-            {
-                return Unexpected(std::move(ver_res).error());
-            }
-            quilt = std::move(ver_res).value();
+            PTRY_ASSIGN(quilt,
+                        Json::requireString(*it, u"Quilt Loader version"_s));
         }
         else if (name == "forge"_L1)
         {
-            auto ver_res = Json::requireString(*it, u"Forge version"_s);
-            if (!ver_res)
-            {
-                return Unexpected(std::move(ver_res).error());
-            }
-            forge = std::move(ver_res).value();
+            PTRY_ASSIGN(forge, Json::requireString(*it, u"Forge version"_s));
         }
         else if (name == "neoforge"_L1)
         {
-            auto ver_res = Json::requireString(*it, u"NeoForge version"_s);
-            if (!ver_res)
-            {
-                return Unexpected(std::move(ver_res).error());
-            }
-            neoforge = std::move(ver_res).value();
+            PTRY_ASSIGN(neoforge,
+                        Json::requireString(*it, u"NeoForge version"_s));
         }
         else
         {
@@ -443,7 +387,7 @@ void ModrinthCreationTask::startUpdate()
 
     if (auto res = parseManifest(index_path, m_files, true, false); !res)
     {
-        finishUpdate(Unexpected(std::move(res).error()));
+        finishUpdate(res.takeError());
         return;
     }
 
@@ -568,7 +512,7 @@ void ModrinthCreationTask::startCreation()
     {
         if (auto res = parseManifest(index_path, m_files, true, true); !res)
         {
-            finishCreation(Unexpected(std::move(res).error()));
+            finishCreation(res.takeError());
             return;
         }
     }
