@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string notr="true">Confirm mod selection</string>
+   <string>Confirm mod selection</string>
   </property>
   <property name="sizeGripEnabled">
    <bool>true</bool>
@@ -47,7 +47,7 @@
    <item row="1" column="0">
     <widget class="QLabel" name="explainLabel">
      <property name="text">
-      <string notr="true">You're about to download the following mods:</string>
+      <string>You're about to download the following mods:</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
@@ -62,7 +62,7 @@
      <item>
       <widget class="QLabel" name="onlyCheckedLabel">
        <property name="text">
-        <string notr="true">Only mods with a check will be downloaded!</string>
+        <string>Only mods with a check will be downloaded!</string>
        </property>
        <property name="wordWrap">
         <bool>true</bool>

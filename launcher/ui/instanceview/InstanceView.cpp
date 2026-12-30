@@ -991,7 +991,10 @@ QPixmap InstanceView::renderToPixmap(const QModelIndexList& indices,
     {
         return QPixmap();
     }
-    QPixmap pixmap(bounds->size());
+    const qreal dpr = devicePixelRatioF();
+    QPixmap pixmap(
+        (QSizeF(bounds->size()) * dpr).toSize().expandedTo(QSize(1, 1)));
+    pixmap.setDevicePixelRatio(dpr);
     pixmap.fill(Qt::transparent);
     QPainter painter(&pixmap);
 

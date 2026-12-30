@@ -40,6 +40,7 @@
 
 #include "Application.h"
 #include "Result.h"
+#include "ui/themes/ThemeUtils.h"
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
@@ -979,20 +980,27 @@ public:
                             .arg(QLocale().toString(
                                 m_servers[row].m_maxPlayers));
                     case Qt::ForegroundRole:
+                    {
                         if (!m_servers[row].m_checked || !m_servers[row].m_up)
                         {
                             return QVariant();
                         }
+                        const QColor base =
+                            QApplication::palette().color(QPalette::Base);
                         if (m_servers[row].m_currentPlayers == 0)
                         {
-                            return QColor(Qt::gray);
+                            return ThemeUtils::ensureContrast(QColor(Qt::gray),
+                                                              base, 4.5);
                         }
                         if (m_servers[row].m_currentPlayers >=
                             m_servers[row].m_maxPlayers)
                         {
-                            return QColor(Qt::red);
+                            return ThemeUtils::ensureContrast(QColor(Qt::red),
+                                                              base, 4.5);
                         }
-                        return QColor(Qt::green);
+                        return ThemeUtils::ensureContrast(QColor(0, 180, 0),
+                                                          base, 4.5);
+                    }
                     default:
                         return QVariant();
                 }
@@ -1011,20 +1019,26 @@ public:
                         {
                             return QVariant();
                         }
+                        const QColor base =
+                            QApplication::palette().color(QPalette::Base);
                         const int ping = m_servers[row].m_ping;
                         if (ping < 80)
                         {
-                            return QColor(Qt::green);
+                            return ThemeUtils::ensureContrast(QColor(0, 180, 0),
+                                                              base, 4.5);
                         }
                         if (ping < 150)
                         {
-                            return QColor(Qt::yellow);
+                            return ThemeUtils::ensureContrast(
+                                QColor(200, 160, 0), base, 4.5);
                         }
                         if (ping < 200)
                         {
-                            return QColor(255, 165, 0);  // orange
+                            return ThemeUtils::ensureContrast(
+                                QColor(255, 140, 0), base, 4.5);
                         }
-                        return QColor(Qt::red);
+                        return ThemeUtils::ensureContrast(QColor(Qt::red), base,
+                                                          4.5);
                     }
                     default:
                         return QVariant();

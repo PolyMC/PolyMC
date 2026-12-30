@@ -36,12 +36,15 @@
 #include "ListModel.h"
 #include "Logging.h"
 
+#include <QApplication>
 #include <QColor>
 #include <QDebug>
+#include <QPalette>
 
 #include <BuildConfig.h>
 
 #include "ui/pages/modplatform/LogoCache.h"
+#include "ui/themes/ThemeUtils.h"
 
 using namespace Qt::StringLiterals;
 
@@ -134,14 +137,14 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     {
         if (pack.broken)
         {
-            // FIXME: Hardcoded color
-            return QColor(255, 0, 50);
+            const QColor base = QApplication::palette().color(QPalette::Base);
+            return ThemeUtils::ensureContrast(QColor(255, 0, 50), base, 4.5);
         }
         else if (pack.bugged)
         {
-            // FIXME: Hardcoded color
             // bugged pack, currently only indicates bugged xml
-            return QColor(244, 229, 66);
+            const QColor base = QApplication::palette().color(QPalette::Base);
+            return ThemeUtils::ensureContrast(QColor(200, 160, 0), base, 4.5);
         }
     }
     else if (role == Qt::UserRole)

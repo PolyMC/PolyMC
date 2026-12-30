@@ -449,7 +449,9 @@ QImage RemoteTextBrowser::loadScaled(const QString& path) const
     const int viewport_width = viewport()->width();
     const int max_width =
         viewport_width >= 80 ? viewport_width - 16 : default_max_width;
-    const QSize max_size(max_width, max_height);
+    const qreal dpr = qMax<qreal>(1.0, devicePixelRatioF());
+    const QSize max_size =
+        (QSizeF(max_width, max_height) * dpr).toSize().expandedTo({1, 1});
 
     const QSize image_size = reader.size();
     if (image_size.isValid() && (image_size.width() > max_size.width() ||

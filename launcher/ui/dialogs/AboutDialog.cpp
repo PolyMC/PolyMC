@@ -183,7 +183,8 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     ui->urlLabel->setOpenExternalLinks(true);
 
-    ui->icon->setPixmap(APPLICATION->getThemedIcon(u"logo"_s).pixmap(64));
+    ui->icon->setPixmap(APPLICATION->getThemedIcon(u"logo"_s).pixmap(
+        QSize(64, 64), devicePixelRatioF()));
     ui->title->setText(launcher_name);
 
     ui->versionLabel->setText(BuildConfig.printableVersionString());

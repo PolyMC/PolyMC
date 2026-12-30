@@ -1624,8 +1624,8 @@ void MainWindow::updateToolsMenu()
 
     const bool can_launch =
         m_selectedInstance && m_selectedInstance->canLaunch();
-    auto* instance = qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
-    const bool can_demo = can_launch && instance && instance->supportsDemo();
+    const bool can_demo =
+        can_launch && m_selectedInstance && m_selectedInstance->supportsDemo();
 
     ui->actionLaunchInstance->setEnabled(can_launch);
     ui->actionLaunchInstanceOffline->setEnabled(can_launch);

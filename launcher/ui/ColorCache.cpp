@@ -9,11 +9,8 @@ namespace
 QColor adaptLogColor(const QColor& color, const QColor& front,
                      const QColor& back, bool dark)
 {
-    if (!dark)
-    {
-        return color;
-    }
-    const QColor tinted = ThemeUtils::mixColors(color, front, 0.35);
+    const QColor tinted =
+        dark ? ThemeUtils::mixColors(color, front, 0.35) : color;
     return ThemeUtils::ensureContrast(tinted, back, 4.5);
 }
 }  // namespace

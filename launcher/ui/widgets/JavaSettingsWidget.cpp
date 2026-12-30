@@ -146,7 +146,7 @@ void JavaSettingsWidget::setupUi()
     m_lowMemWarnIcon->setPixmap(
         style()
             ->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this)
-            .pixmap(24));
+            .pixmap(QSize(24, 24), devicePixelRatioF()));
     m_lowMemWarnLabel = new QLabel(m_lowMemWarnWidget);
     m_lowMemWarnLabel->setWordWrap(true);
     m_lowMemWarnLayout->addWidget(m_lowMemWarnIcon);

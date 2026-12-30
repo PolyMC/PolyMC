@@ -398,7 +398,7 @@ MemorySettingsWidget::MemorySettingsWidget(QWidget* parent) : QWidget(parent)
     warn_icon->setPixmap(
         style()
             ->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this)
-            .pixmap(24));
+            .pixmap(QSize(24, 24), devicePixelRatioF()));
     m_low_mem_warn_label = new QLabel(m_low_mem_warn_widget);
     m_low_mem_warn_label->setWordWrap(true);
     warn_layout->addWidget(warn_icon);

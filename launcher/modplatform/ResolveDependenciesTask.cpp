@@ -149,7 +149,7 @@ void ResolveDependenciesTask::executeTask()
     setStatus(tr("Resolving dependencies"));
     setProgress(0, 0);
 
-    auto* instance = qobject_cast<MinecraftInstance*>(m_instance.data());
+    auto* instance = m_instance.data();
     if (!instance)
     {
         emitSucceeded();

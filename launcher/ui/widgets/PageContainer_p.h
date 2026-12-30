@@ -17,10 +17,11 @@
 
 #include <QListView>
 #include <QStyledItemDelegate>
-#include <QEvent>
-#include <QScrollBar>
 #include <QAbstractListModel>
+#include <QEvent>
+#include <QGuiApplication>
 #include <QIcon>
+#include <QScrollBar>
 #include <QList>
 #include <QPixmap>
 #include <QSize>
@@ -89,10 +90,12 @@ public:
                 auto& cached = m_iconCache[index.row()];
                 if (cached.first != key)
                 {
-                    // HACK: fixes icon stretching on windows. TODO: report Qt
-                    // bug for this
+                    // NOTE: pre-render icon to avoid Qt Windows QListView
+                    // non-square icon stretching; use app DPR for crispness.
+                    const qreal dpr =
+                        qGuiApp ? qGuiApp->devicePixelRatio() : 1.0;
                     cached.first = key;
-                    cached.second = QIcon(icon.pixmap(QSize(48, 48)));
+                    cached.second = QIcon(icon.pixmap(QSize(48, 48), dpr));
                 }
                 return cached.second;
             }

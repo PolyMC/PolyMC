@@ -62,6 +62,7 @@
 #include "settings/SettingsObject.h"
 #include "ui/GuiUtil.h"
 #include "ui/themes/Theme.h"
+#include "ui/themes/ThemeUtils.h"
 
 using namespace Qt::StringLiterals;
 
@@ -320,6 +321,13 @@ void LauncherPage::refreshFontColors()
     const auto background =
         ui->fontPreview->palette().color(ui->fontPreview->backgroundRole());
     m_colors = std::make_unique<LogColorCache>(foreground, background);
+
+    QPalette warn_palette = ui->metadataWarningLabel->palette();
+    const QColor warn_bg = warn_palette.color(QPalette::Window);
+    const QColor warn_fg =
+        ThemeUtils::ensureContrast(QColor(217, 140, 0), warn_bg, 4.5);
+    warn_palette.setColor(QPalette::WindowText, warn_fg);
+    ui->metadataWarningLabel->setPalette(warn_palette);
 }
 
 void LauncherPage::changeEvent(QEvent* event)
