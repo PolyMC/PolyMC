@@ -103,10 +103,10 @@ public:
         }
     }
 
-signals:
+Q_SIGNALS:
     void messageReady(const QByteArray& message);
 
-private slots:
+private Q_SLOTS:
     void onReadyRead()
     {
         if (m_finished)
@@ -162,7 +162,7 @@ private slots:
                 m_state = State::SendingAck;
                 m_socket->write(ack, qstrlen(ack));
                 m_socket->flush();
-                emit messageReady(m_buffer);
+                Q_EMIT messageReady(m_buffer);
                 m_buffer.clear();
                 if (m_socket->state() == QLocalSocket::UnconnectedState)
                 {

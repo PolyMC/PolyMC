@@ -8,6 +8,7 @@ set(SINGLE_SOURCES
     include/LocalPeer.h)
 
 add_library(LocalPeer STATIC ${SINGLE_SOURCES})
+target_compile_definitions(LocalPeer PRIVATE QT_NO_KEYWORDS)
 target_include_directories(LocalPeer PUBLIC include)
 
 target_link_libraries(LocalPeer Qt6::Core Qt6::Network ${LocalPeer_LIBS})
