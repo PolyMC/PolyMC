@@ -351,7 +351,7 @@ Application::Application(int& argc, char** argv)
         DWORD written;
         const char* endline = "\n";
         WriteConsole(out, endline, static_cast<DWORD>(strlen(endline)),
-                     &written, NULL);
+                     &written, nullptr);
         m_d->m_console_attached = true;
     }
     {

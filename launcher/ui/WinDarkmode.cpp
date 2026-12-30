@@ -42,18 +42,18 @@ constexpr DWORD g_dwmwa_use_immersive_dark_mode_before_20h1 = 19;
 BOOL IsWindows11()
 {
     const HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
-    return kernel32 != NULL &&
+    return kernel32 != nullptr &&
            GetProcAddress(kernel32, "Wow64SetThreadDefaultGuestMachine") !=
-               NULL;  // Win11 21h2+
+               nullptr;  // Win11 21h2+
 }
 
 BOOL IsWindows10_Only()
 {
     const HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
     const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    return kernel32 != NULL && ntdll != NULL &&
-           GetProcAddress(kernel32, "SetThreadSelectedCpuSets") != NULL &&
-           GetProcAddress(ntdll, "ZwSetInformationCpuPartition") == NULL;
+    return kernel32 != nullptr && ntdll != nullptr &&
+           GetProcAddress(kernel32, "SetThreadSelectedCpuSets") != nullptr &&
+           GetProcAddress(ntdll, "ZwSetInformationCpuPartition") == nullptr;
 }
 }  // namespace
 

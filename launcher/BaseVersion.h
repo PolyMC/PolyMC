@@ -46,4 +46,4 @@ public:
     virtual QString typeString() const = 0;
 };
 
-typedef std::shared_ptr<BaseVersion> BaseVersionPtr;
+using BaseVersionPtr = std::shared_ptr<BaseVersion>;

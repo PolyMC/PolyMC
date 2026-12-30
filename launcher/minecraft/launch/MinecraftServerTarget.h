@@ -28,4 +28,4 @@ struct MinecraftServerTarget
     static MinecraftServerTarget parse(QStringView input);
 };
 
-typedef std::shared_ptr<MinecraftServerTarget> MinecraftServerTargetPtr;
+using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;

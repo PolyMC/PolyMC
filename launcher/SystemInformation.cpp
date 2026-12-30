@@ -104,7 +104,7 @@ uint64_t SystemInformation::getSystemMemoryInBytes()
 
     size_t length = sizeof(result);
 
-    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+    if (sysctl(mib, 2, &result, &length, nullptr, 0) == -1 ||
         length != sizeof(result))
     {
         return 0ull;
@@ -133,7 +133,7 @@ uint64_t SystemInformation::getSystemMemoryInBytes()
 
     size_t length = sizeof(result);
 
-    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+    if (sysctl(mib, 2, &result, &length, nullptr, 0) == -1 ||
         length != sizeof(result))
     {
         return 0ull;
@@ -152,7 +152,7 @@ uint64_t SystemInformation::getSystemMemoryInBytes()
     uint64_t result = 0;
     size_t length = sizeof(result);
 
-    if (sysctlbyname("hw.memsize", &result, &length, NULL, 0))
+    if (sysctlbyname("hw.memsize", &result, &length, nullptr, 0))
     {
         return 0ull;
     }
@@ -202,7 +202,7 @@ uint64_t SystemInformation::getSystemMemoryInBytes()
 
     size_t length = sizeof(result);
 
-    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+    if (sysctl(mib, 2, &result, &length, nullptr, 0) == -1 ||
         length != sizeof(result))
     {
         return 0ull;

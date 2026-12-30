@@ -130,7 +130,7 @@ HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut,
                    const LPCWSTR& description, const LPCWSTR& arguments)
 {
     IShellLinkW* shell_link = nullptr;
-    HRESULT result = CoCreateInstance(CLSID_ShellLink, NULL,
+    HRESULT result = CoCreateInstance(CLSID_ShellLink, nullptr,
                                       CLSCTX_INPROC_SERVER, IID_IShellLinkW,
                                       IID_PPV_ARGS_Helper(&shell_link));
     if (SUCCEEDED(result))
