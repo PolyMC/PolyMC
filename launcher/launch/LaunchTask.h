@@ -46,6 +46,7 @@
 #include "LogModel.h"
 #include "MessageLevel.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/MinecraftLogParser.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "tasks/Task.h"
 
@@ -174,10 +175,15 @@ public Q_SLOTS:
 
 private: /*methods */
     void finalizeSteps(bool successful, const QString& error);
+    void appendParsedItems(const QList<MinecraftLogParser::Item>& items,
+                           MessageLevel::Enum streamlevel);
+    void flushLogParsers();
 
 protected: /* data */
     InstancePtr m_instance;
     unique_qobject_ptr<LogModel> m_logModel;
+    MinecraftLogParser::LogParser m_stdout_parser;
+    MinecraftLogParser::LogParser m_stderr_parser;
     std::deque<unique_qobject_ptr<LaunchStep>> m_steps;
     QMap<QString, QString> m_censorFilter;
     int currentStep = -1;

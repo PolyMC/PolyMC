@@ -47,6 +47,7 @@
 #include <QStringView>
 
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -119,6 +120,8 @@ void LaunchTask::executeTask()
     m_exit_code = 0;
     m_fail_reason.clear();
     m_started_steps.clear();
+    m_stdout_parser.clear();
+    m_stderr_parser.clear();
     currentStep = -1;
     if (m_steps.empty())
     {
@@ -138,6 +141,8 @@ void LaunchTask::onReadyForLaunch()
 
 void LaunchTask::onStepFinished()
 {
+    flushLogParsers();
+
     // initial -> just start the first step
     if (currentStep == -1)
     {
@@ -195,6 +200,7 @@ void LaunchTask::onStepFinished()
 
 void LaunchTask::finalizeSteps(bool successful, const QString& error)
 {
+    flushLogParsers();
     for (auto it = m_started_steps.rbegin(); it != m_started_steps.rend(); ++it)
     {
         m_steps[*it]->finalize();
@@ -352,8 +358,73 @@ void LaunchTask::clearLog()
     }
 }
 
+void LaunchTask::appendParsedItems(
+    const QList<MinecraftLogParser::Item>& items,
+    MessageLevel::Enum streamlevel)
+{
+    if (items.isEmpty())
+    {
+        return;
+    }
+
+    auto* model = getLogModel();
+    QList<MinecraftLogParser::FormattedLine> formatted;
+    for (const auto& item : items)
+    {
+        if (item.m_kind == MinecraftLogParser::Item::Kind::Event)
+        {
+            formatted.clear();
+            MinecraftLogParser::formatEvent(item.m_event, formatted);
+            for (const auto& line : std::as_const(formatted))
+            {
+                model->append(line.m_level, censorPrivateInfo(line.m_text));
+            }
+            continue;
+        }
+
+        QString text = item.m_text;
+        MessageLevel::Enum resolved = MessageLevel::fromLine(text);
+        if (resolved == MessageLevel::Unknown)
+        {
+            resolved = MinecraftLogParser::guessLevel(
+                text, model->previousLevel(), streamlevel);
+        }
+        model->append(resolved, censorPrivateInfo(std::move(text)));
+    }
+}
+
+void LaunchTask::flushLogParsers()
+{
+    if (m_stdout_parser.hasPendingData())
+    {
+        QList<MinecraftLogParser::Item> items;
+        m_stdout_parser.flush(items);
+        appendParsedItems(items, MessageLevel::StdOut);
+    }
+    if (m_stderr_parser.hasPendingData())
+    {
+        QList<MinecraftLogParser::Item> items;
+        m_stderr_parser.flush(items);
+        appendParsedItems(items, MessageLevel::StdErr);
+    }
+}
+
 void LaunchTask::onLogLines(const QStringList& lines, MessageLevel::Enum level)
 {
+    if (level == MessageLevel::StdOut || level == MessageLevel::StdErr)
+    {
+        auto& parser =
+            level == MessageLevel::StdErr ? m_stderr_parser : m_stdout_parser;
+        QList<MinecraftLogParser::Item> items;
+        items.reserve(lines.size());
+        for (const auto& line : lines)
+        {
+            parser.feedLine(line, items);
+        }
+        appendParsedItems(items, level);
+        return;
+    }
+
     for (const auto& line : lines)
     {
         onLogLine(line, level);
@@ -362,6 +433,16 @@ void LaunchTask::onLogLines(const QStringList& lines, MessageLevel::Enum level)
 
 void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
 {
+    if (level == MessageLevel::StdOut || level == MessageLevel::StdErr)
+    {
+        auto& parser =
+            level == MessageLevel::StdErr ? m_stderr_parser : m_stdout_parser;
+        QList<MinecraftLogParser::Item> items;
+        parser.feedLine(line, items);
+        appendParsedItems(items, level);
+        return;
+    }
+
     // if the launcher part set a log level, use it
     const auto inner_level = MessageLevel::fromLine(line);
     if (inner_level != MessageLevel::Unknown)
@@ -372,17 +453,16 @@ void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
     auto* model = getLogModel();
 
     // If the level is still undetermined, guess level
-    if (level == MessageLevel::StdErr || level == MessageLevel::StdOut ||
-        level == MessageLevel::Unknown)
+    if (level == MessageLevel::Unknown)
     {
         level = MinecraftLogParser::guessLevel(line, model->previousLevel(),
                                                level);
     }
 
     // censor private user info
-    line = censorPrivateInfo(line);
+    line = censorPrivateInfo(std::move(line));
 
-    model->append(level, line);
+    model->append(level, std::move(line));
 }
 
 void LaunchTask::emitSucceeded()

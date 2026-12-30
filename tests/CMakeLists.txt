@@ -4,6 +4,7 @@ set(TEST_SOURCES
     FileSystem_test.cpp
     GZip_test.cpp
     LogModel_test.cpp
+    MinecraftLogParser_test.cpp
     ArchiveExtractor_test.cpp
     GradleSpecifier_test.cpp
     MojangVersionFormat_test.cpp
