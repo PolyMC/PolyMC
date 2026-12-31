@@ -1048,7 +1048,7 @@ void Application::startCliCommand()
     }
     m_d->m_cli_event_loop_locker = std::make_unique<QEventLoopLocker>();
     connect(m_d->m_cli_command, &Cli::Command::finished, this,
-            &Application::onCliCommandFinished);
+            &Application::onCliCommandFinished, Qt::QueuedConnection);
     m_d->m_cli_command->start(m_d->m_cli_context);
 }
 

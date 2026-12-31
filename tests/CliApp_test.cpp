@@ -23,6 +23,7 @@
 #include "cli/Registry.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/auth/AccountList.h"
+#include "tasks/Task.h"
 
 #include <LocalPeer.h>
 
@@ -572,15 +573,15 @@ bool test_readOnlyDataFolderUntouched()
     {
         std::fprintf(stderr,
                      "FAIL [readOnlyDataFolderUntouched]: data folder changed "
-                     "(before=%lld entries, after=%lld entries)\n",
-                     static_cast<long long>(before.size()),
-                     static_cast<long long>(after.size()));
+                     "(before=%zu entries, after=%zu entries)\n",
+                     static_cast<size_t>(before.size()),
+                     static_cast<size_t>(after.size()));
         for (const auto& entry : after)
         {
-            std::fprintf(stderr, "  after: %s (dir=%d mtime=%lld len=%lld)\n",
+            std::fprintf(stderr, "  after: %s (dir=%d mtime=%lld len=%zu)\n",
                          qPrintable(entry.m_rel_path), entry.m_is_dir ? 1 : 0,
-                         static_cast<long long>(entry.m_mtime_ms),
-                         static_cast<long long>(entry.m_content.size()));
+                         entry.m_mtime_ms,
+                         static_cast<size_t>(entry.m_content.size()));
         }
         return false;
     }
@@ -659,8 +660,8 @@ bool test_jsonSilentFailureFallback()
     {
         std::fprintf(stderr,
                      "FAIL [jsonSilentFailureFallback]: stdout not valid JSON "
-                     "(len=%lld): %s\n",
-                     static_cast<long long>(out.size()), out.constData());
+                     "(len=%zu): %s\n",
+                     static_cast<size_t>(out.size()), out.constData());
         return false;
     }
     const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
@@ -765,8 +766,8 @@ bool test_forwardGetsReadOnlySubsystemsAndValidatesIds()
     {
         std::fprintf(stderr,
                      "FAIL [forwardGetsReadOnlySubsystems]: expected 1 message "
-                     "for demo, got %lld\n",
-                     static_cast<long long>(msgs.size()));
+                     "for demo, got %zu\n",
+                     static_cast<size_t>(msgs.size()));
         return false;
     }
 
@@ -1327,9 +1328,9 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
         if (rc != 0 || !saw_activate || !saw_import)
         {
             std::fprintf(stderr,
-                         "FAIL [doubleStartSlowPeerImport]: rc=%d msgs=%lld "
+                         "FAIL [doubleStartSlowPeerImport]: rc=%d msgs=%zu "
                          "activate=%d import=%d\n",
-                         rc, static_cast<long long>(msgs.size()),
+                         rc, static_cast<size_t>(msgs.size()),
                          saw_activate ? 1 : 0, saw_import ? 1 : 0);
             ok = false;
         }
@@ -1576,8 +1577,8 @@ bool test_forwardToSlowPeerVsLockOnly()
             err_obj.value("exitCode"_L1).toInt() != 1 || msgs.isEmpty())
         {
             std::fprintf(stderr,
-                         "FAIL [forwardToSlowPeer]: rc=%d msgs=%lld out=%s\n",
-                         rc, static_cast<long long>(msgs.size()),
+                         "FAIL [forwardToSlowPeer]: rc=%d msgs=%zu out=%s\n",
+                         rc, static_cast<size_t>(msgs.size()),
                          out.constData());
             ok = false;
         }
@@ -1862,9 +1863,9 @@ bool test_importRetryWhenPeerClosesDuringImport()
         {
             std::fprintf(stderr,
                          "FAIL [importRetryOnPeerClosed]: rc=%d "
-                         "activate_sent=%d import_acked=%d received=%lld\n",
+                         "activate_sent=%d import_acked=%d received=%zu\n",
                          rc, activate_sent, import_acked,
-                         static_cast<long long>(received.size()));
+                         static_cast<size_t>(received.size()));
             ok = false;
         }
     }
@@ -1917,9 +1918,9 @@ bool test_importRetryWhenPeerClosesDuringImport()
         {
             std::fprintf(stderr,
                          "FAIL [importRetryAfterActivateTimeout]: rc=%d "
-                         "activate_sent=%d import_acked=%d received=%lld\n",
+                         "activate_sent=%d import_acked=%d received=%zu\n",
                          rc, activate_sent, import_acked,
-                         static_cast<long long>(received.size()));
+                         static_cast<size_t>(received.size()));
             ok = false;
         }
     }
@@ -1963,9 +1964,9 @@ bool test_importRetryWhenPeerClosesDuringImport()
         {
             std::fprintf(stderr,
                          "FAIL [importAlwaysDroppedExits7]: rc=%d "
-                         "activate_sent=%d received=%lld\n",
+                         "activate_sent=%d received=%zu\n",
                          rc, activate_sent,
-                         static_cast<long long>(received.size()));
+                         static_cast<size_t>(received.size()));
             ok = false;
         }
     }
@@ -1975,6 +1976,123 @@ bool test_importRetryWhenPeerClosesDuringImport()
         return false;
     }
     std::fprintf(stderr, "PASS [importRetryWhenPeerClosesDuringImport]\n");
+    return true;
+}
+
+class DeferredSucceedTask : public Task
+{
+    Q_OBJECT
+
+public:
+    explicit DeferredSucceedTask(QObject* parent = nullptr) : Task(parent) {}
+
+protected:
+    void executeTask() override
+    {
+        QTimer::singleShot(0, this, &DeferredSucceedTask::complete);
+    }
+
+private Q_SLOTS:
+    void complete() { emitSucceeded(); }
+};
+
+class TaskFinishCommand : public Cli::Command
+{
+    Q_OBJECT
+
+public:
+    struct ProbeState
+    {
+        bool m_destroyed = false;
+        bool m_alive_after_first_finish = false;
+        bool m_alive_after_second_finish = false;
+        bool m_task_finished_seen = false;
+    };
+
+    explicit TaskFinishCommand(ProbeState* state, QObject* parent = nullptr)
+        : Command(parent), m_state(state)
+    {
+    }
+
+    ~TaskFinishCommand() override
+    {
+        if (m_state)
+        {
+            m_state->m_destroyed = true;
+        }
+    }
+
+    QString group() const override { return u"taskfinish"_s; }
+    QString summary() const override
+    {
+        return u"Finish from owned Task::succeeded"_s;
+    }
+    bool changesData() const noexcept override { return false; }
+    bool needsLauncherSubsystems() const noexcept override { return false; }
+
+    void start(const Cli::Context& context) override
+    {
+        Q_UNUSED(context);
+        auto* task = new DeferredSucceedTask(this);
+        connect(task, &Task::succeeded, this,
+                &TaskFinishCommand::onTaskSucceeded);
+        connect(task, &Task::finished, this,
+                &TaskFinishCommand::onTaskFinished);
+        task->start();
+    }
+
+private Q_SLOTS:
+    void onTaskSucceeded()
+    {
+        ProbeState* const state = m_state;
+        finish(Cli::ExitCode::NotFound);
+        if (state)
+        {
+            state->m_alive_after_first_finish = !state->m_destroyed;
+        }
+        finish(Cli::ExitCode::GeneralFailure);
+        if (state)
+        {
+            state->m_alive_after_second_finish = !state->m_destroyed;
+        }
+    }
+
+    void onTaskFinished()
+    {
+        if (m_state)
+        {
+            m_state->m_task_finished_seen = !m_state->m_destroyed;
+        }
+    }
+
+private:
+    ProbeState* m_state = nullptr;
+};
+
+bool test_taskFinishDoesNotDestroyCommandSynchronously()
+{
+    TaskFinishCommand::ProbeState state;
+    auto reg = std::make_unique<Cli::Registry>();
+    reg->add(std::make_unique<TaskFinishCommand>(&state));
+
+    const int rc = runApp({u"polymc"_s, u"taskfinish"_s}, std::move(reg));
+
+    if (rc != Cli::toInt(Cli::ExitCode::NotFound) ||
+        !state.m_alive_after_first_finish ||
+        !state.m_alive_after_second_finish || !state.m_task_finished_seen ||
+        !state.m_destroyed)
+    {
+        std::fprintf(stderr,
+                     "FAIL [taskFinishDoesNotDestroyCommandSynchronously]: "
+                     "rc=%d alive1=%d alive2=%d task_finished=%d destroyed=%d\n",
+                     rc, state.m_alive_after_first_finish ? 1 : 0,
+                     state.m_alive_after_second_finish ? 1 : 0,
+                     state.m_task_finished_seen ? 1 : 0,
+                     state.m_destroyed ? 1 : 0);
+        return false;
+    }
+    std::fprintf(stderr,
+                 "PASS [taskFinishDoesNotDestroyCommandSynchronously]\n");
     return true;
 }
 
@@ -2022,6 +2140,10 @@ int main(int /*argc*/, char** /*argv*/)
         ++failures;
     }
     if (!test_importRetryWhenPeerClosesDuringImport())
+    {
+        ++failures;
+    }
+    if (!test_taskFinishDoesNotDestroyCommandSynchronously())
     {
         ++failures;
     }
