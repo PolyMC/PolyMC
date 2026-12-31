@@ -21,6 +21,7 @@ set(TEST_SOURCES
     Task_test.cpp
     INIFile_test.cpp
     JavaVersion_test.cpp
+    LaunchController_test.cpp
     MinecraftServerTarget_test.cpp
     Packwiz_test.cpp
     Index_test.cpp
