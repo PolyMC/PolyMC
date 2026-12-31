@@ -627,19 +627,24 @@ private Q_SLOTS:
 #if defined(Q_OS_UNIX)
         QVERIFY(QFile::setPermissions(
             non_exec, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+#endif
         QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"java-path",
                                                         non_exec)
                      .hasValue());
-#endif
 
-        const QString fake_java = FS::pathCombine(temp.path(), u"fake-java"_s);
+#ifdef Q_OS_WIN
+        const QString fake_java_name = u"fake-java.exe"_s;
+#else
+        const QString fake_java_name = u"fake-java"_s;
+#endif
+        const QString fake_java = FS::pathCombine(temp.path(), fake_java_name);
         QVERIFY(FS::write(fake_java, "#!/bin/sh\nexit 0\n"));
         QVERIFY(QFile::setPermissions(
             fake_java, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                            QFileDevice::ExeOwner));
 
         const auto set_java = InstanceOperations::setInstanceSetting(
-            *inst, u"java-path", u"./fake-java"_s, temp.path());
+            *inst, u"java-path", u"./"_s + fake_java_name, temp.path());
         QVERIFY(set_java.hasValue());
         QVERIFY(set_java.value().overridden);
         QVERIFY(inst->settings()->get(u"OverrideJavaLocation"_s).toBool());

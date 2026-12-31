@@ -581,7 +581,13 @@ private Q_SLOTS:
                  Cli::ExitCode::Success);
 
         // Settings get / set (including -- for jvm-args and relative java-path) / reset
-        const QString fake_java = FS::pathCombine(cwd_dir, u"bin"_s, u"java"_s);
+#ifdef Q_OS_WIN
+        const QString fake_java_name = u"java.exe"_s;
+#else
+        const QString fake_java_name = u"java"_s;
+#endif
+        const QString fake_java =
+            FS::pathCombine(cwd_dir, u"bin"_s, fake_java_name);
         QVERIFY(FS::write(
             fake_java, "#!/bin/sh\nexit 0\n",
             QFileDevice::ReadOwner | QFileDevice::WriteOwner |
@@ -589,7 +595,7 @@ private Q_SLOTS:
 
         const auto set_java = env.run(
             {u"--json"_s, u"instance"_s, u"setting-set"_s, u"pack1"_s,
-             u"java-path"_s, u"./bin/java"_s});
+             u"java-path"_s, u"./bin/"_s + fake_java_name});
         QCOMPARE(set_java.exit_code, Cli::ExitCode::Success);
         QCOMPARE(parseSingleJson(set_java.stdout_bytes)
                      .object()
