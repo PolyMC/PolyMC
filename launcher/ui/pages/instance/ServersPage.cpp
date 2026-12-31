@@ -44,6 +44,7 @@
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
+#include <minecraft/ServersFile.h>
 #include <minecraft/launch/MinecraftServerTarget.h>
 
 #include <QFileSystemWatcher>
@@ -94,66 +95,15 @@ namespace
 constexpr int g_column_count = 4;  // Name, Address, Players, Ping
 }  // namespace
 
-struct Server
+struct Server : ServerEntry
 {
-    // Types
-    enum class AcceptsTextures : int
-    {
-        ASK = 0,
-        ALWAYS = 1,
-        NEVER = 2
-    };
-
-    // Methods
-    Server()
-    {
-        m_name = QObject::tr("Minecraft Server");
-    }
+    Server() = default;
     Server(const QString& name, const QString& address)
+        : ServerEntry(name, address)
     {
-        m_name = name;
-        m_address = address;
     }
-    Server(const NBT::Compound& server)
+    explicit Server(ServerEntry entry) : ServerEntry(std::move(entry))
     {
-        if (const auto* ip = server.find("ip", NBT::TagType::String))
-        {
-            m_address = ip->asString();
-        }
-
-        if (const auto* name = server.find("name", NBT::TagType::String))
-        {
-            m_name = name->asString();
-        }
-
-        if (const auto* icon = server.find("icon", NBT::TagType::String))
-        {
-            m_icon = QByteArray::fromBase64(icon->asBytes());
-        }
-
-        if (const auto* accept =
-                server.find("acceptTextures", NBT::TagType::Byte))
-        {
-            m_acceptsTextures = accept->asByte() != 0 ? AcceptsTextures::ALWAYS
-                                                      : AcceptsTextures::NEVER;
-        }
-    }
-
-    void serialize(NBT::Compound& server) const
-    {
-        server.set("name", NBT::Tag::makeString(m_name.trimmed()));
-        server.set("ip", NBT::Tag::makeString(m_address.trimmed()));
-        if (!m_icon.isEmpty())
-        {
-            server.set("icon", NBT::Tag::makeString(m_icon.toBase64()));
-        }
-        if (m_acceptsTextures != AcceptsTextures::ASK)
-        {
-            server.set(
-                "acceptTextures",
-                NBT::Tag::makeByte(
-                    m_acceptsTextures == AcceptsTextures::ALWAYS ? 1 : 0));
-        }
     }
 
     void setIconBytes(const QByteArray& bytes)
@@ -180,13 +130,7 @@ struct Server
         return m_cachedIcon;
     }
 
-    // Data - persistent and user changeable
-    QString m_name;
-    QString m_address;
-    AcceptsTextures m_acceptsTextures = AcceptsTextures::ASK;
-
-    // Data - persistent and automatically updated
-    QByteArray m_icon;
+    // Data - cached icon
     mutable QIcon m_cachedIcon;
     mutable bool m_iconDecoded = false;
 
@@ -200,45 +144,8 @@ struct Server
     quint64 m_pingGeneration = 0;
 };
 
-Q_DECLARE_TYPEINFO(Server, Q_RELOCATABLE_TYPE);
-
 namespace
 {
-[[nodiscard]] Result<NBT::Compound> parseServersDat(
-    const QString& filename) noexcept
-{
-    PTRY_VAR(const auto input, FS::read(filename));
-    PTRY_VAR(auto parsed, NBT::parse(input));
-    if (!parsed.m_name.isEmpty())
-    {
-        return Unexpected(
-            u"Unexpected non-empty root compound name in servers.dat."_s);
-    }
-    return std::move(parsed.m_compound);
-}
-
-[[nodiscard]] Result<> serializeServerDat(
-    const QString& filename, const NBT::Compound& compound) noexcept
-{
-    if (!FS::ensureFilePathExists(filename))
-    {
-        return Unexpected(
-            u"Failed to create parent directory for %1"_s.arg(filename));
-    }
-    auto bytes = NBT::serialize(compound);
-    if (!bytes)
-    {
-        return Unexpected(u"Failed to serialize servers.dat: %1"_s.arg(
-            bytes.error()));
-    }
-    if (const auto res = FS::write(filename, bytes.value()); !res)
-    {
-        return Unexpected(
-            u"Failed to write servers.dat: %1"_s.arg(res.error()));
-    }
-    return {};
-}
-
 QString stripMinecraftFormatting(const QString& text)
 {
     QString result;
@@ -1106,11 +1013,11 @@ public:
             return;
         }
         auto* server = at(row);
-        if (!server || server->m_acceptsTextures == textures)
+        if (!server || server->m_accepts_textures == textures)
         {
             return;
         }
-        server->m_acceptsTextures = textures;
+        server->m_accepts_textures = textures;
         Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
         scheduleSave();
     }
@@ -1120,33 +1027,23 @@ public:
         cancelSave();
         beginResetModel();
         QList<Server> servers;
-        const QString path = serversPath();
-        if (QFileInfo::exists(path))
+        NBT::Compound root_nbt;
+        auto loaded = ServersFile::load(serversPath());
+        if (loaded)
         {
-            if (auto servers_dat = parseServersDat(path); servers_dat)
+            root_nbt = std::move(loaded.value().m_root_nbt);
+            servers.reserve(loaded.value().m_servers.size());
+            for (auto& entry : loaded.value().m_servers)
             {
-                const NBT::Tag* list_tag =
-                    servers_dat.value().find("servers", NBT::TagType::List);
-                if (list_tag && list_tag->asList() &&
-                    list_tag->asList()->m_element_type ==
-                        NBT::TagType::Compound)
-                {
-                    for (const auto& entry : list_tag->asList()->m_elements)
-                    {
-                        if (const auto* server_tag = entry.asCompound())
-                        {
-                            servers.append(Server(*server_tag));
-                        }
-                    }
-                }
-            }
-            else
-            {
-                qCWarning(lcLauncher)
-                    << "Failed to load servers.dat:" << servers_dat.error();
+                servers.append(Server(std::move(entry)));
             }
         }
+        else
+        {
+            qCWarning(lcLauncher) << loaded.error();
+        }
         m_servers.swap(servers);
+        m_root_nbt = std::move(root_nbt);
         m_loaded = true;
         updateServersDatStamp();
         endResetModel();
@@ -1229,17 +1126,15 @@ private Q_SLOTS:
         const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
-        NBT::Compound out;
-        NBT::List list;
+        ServersFile file;
+        file.m_root_nbt = m_root_nbt.clone();
+        file.m_servers.reserve(m_servers.size());
         for (const auto& server : std::as_const(m_servers))
         {
-            NBT::Compound server_nbt;
-            server.serialize(server_nbt);
-            list.append(NBT::Tag::makeCompound(std::move(server_nbt)));
+            file.m_servers.append(server);
         }
-        out.set("servers", NBT::Tag::makeList(std::move(list)));
 
-        if (const auto res = serializeServerDat(path, out); !res)
+        if (const auto res = ServersFile::save(path, file); !res)
         {
             ++m_save_retries;
             if (m_save_retries < k_max_save_retries)
@@ -1363,8 +1258,7 @@ private:
 
     QString serversPath() const
     {
-        const QFileInfo info(FS::pathCombine(m_path, u"servers.dat"_s));
-        return info.filePath();
+        return ServersFile::pathForGameRoot(m_path);
     }
 
     void updateServersDatStamp()
@@ -1394,6 +1288,7 @@ private:
     int m_save_retries = 0;
     QString m_path;
     QList<Server> m_servers;
+    NBT::Compound m_root_nbt;
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;
     QQueue<QPersistentModelIndex> m_pingQueue;
@@ -1602,7 +1497,8 @@ void ServersPage::updateState()
     {
         ui->addressLine->setText(server->m_address);
         ui->nameLine->setText(server->m_name);
-        ui->resourceComboBox->setCurrentIndex(int(server->m_acceptsTextures));
+        ui->resourceComboBox->setCurrentIndex(
+            static_cast<int>(server->m_accepts_textures));
     }
     else
     {

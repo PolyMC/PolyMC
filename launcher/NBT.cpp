@@ -509,6 +509,110 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
     return Unexpected(u"Invalid NBT tag type"_s);
 }
 
+QByteArray encodeModifiedUtf8(QStringView text) noexcept
+{
+    QByteArray out;
+    out.reserve(text.size());
+    for (const QChar ch : text)
+    {
+        const uint16_t u = ch.unicode();
+        if (u >= 0x0001 && u <= 0x007F)
+        {
+            out.append(static_cast<char>(u));
+        }
+        else if (u <= 0x07FF)
+        {
+            const char buf[2] = {
+                static_cast<char>(0xC0 | ((u >> 6) & 0x1F)),
+                static_cast<char>(0x80 | (u & 0x3F)),
+            };
+            out.append(buf, 2);
+        }
+        else
+        {
+            const char buf[3] = {
+                static_cast<char>(0xE0 | ((u >> 12) & 0x0F)),
+                static_cast<char>(0x80 | ((u >> 6) & 0x3F)),
+                static_cast<char>(0x80 | (u & 0x3F)),
+            };
+            out.append(buf, 3);
+        }
+    }
+    return out;
+}
+
+QString decodeModifiedUtf8(QByteArrayView bytes) noexcept
+{
+    QString out;
+    out.reserve(bytes.size());
+    const qsizetype size = bytes.size();
+    qsizetype i = 0;
+    while (i < size)
+    {
+        const uint8_t b0 = static_cast<uint8_t>(bytes[i]);
+        if (b0 < 0x80)
+        {
+            out.append(QChar(static_cast<char16_t>(b0)));
+            ++i;
+            continue;
+        }
+        if ((b0 & 0xE0) == 0xC0 && i + 1 < size)
+        {
+            const uint8_t b1 = static_cast<uint8_t>(bytes[i + 1]);
+            if ((b1 & 0xC0) == 0x80 &&
+                (b0 >= 0xC2 || (b0 == 0xC0 && b1 == 0x80)))
+            {
+                const char16_t u =
+                    static_cast<char16_t>(((b0 & 0x1F) << 6) | (b1 & 0x3F));
+                out.append(QChar(u));
+                i += 2;
+                continue;
+            }
+        }
+        else if ((b0 & 0xF0) == 0xE0 && i + 2 < size)
+        {
+            const uint8_t b1 = static_cast<uint8_t>(bytes[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(bytes[i + 2]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80)
+            {
+                const char16_t u = static_cast<char16_t>(
+                    ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F));
+                if (u >= 0x0800)
+                {
+                    out.append(QChar(u));
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        else if ((b0 & 0xF8) == 0xF0 && i + 3 < size)
+        {
+            const uint8_t b1 = static_cast<uint8_t>(bytes[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(bytes[i + 2]);
+            const uint8_t b3 = static_cast<uint8_t>(bytes[i + 3]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 &&
+                (b3 & 0xC0) == 0x80)
+            {
+                const uint32_t cp =
+                    ((static_cast<uint32_t>(b0 & 0x07) << 18) |
+                     (static_cast<uint32_t>(b1 & 0x3F) << 12) |
+                     (static_cast<uint32_t>(b2 & 0x3F) << 6) |
+                     static_cast<uint32_t>(b3 & 0x3F));
+                if (cp >= 0x10000 && cp <= 0x10FFFF)
+                {
+                    out.append(QChar(QChar::highSurrogate(cp)));
+                    out.append(QChar(QChar::lowSurrogate(cp)));
+                    i += 4;
+                    continue;
+                }
+            }
+        }
+        out.append(QChar::ReplacementCharacter);
+        ++i;
+    }
+    return out;
+}
+
 }  // namespace
 
 Tag::Tag(TagType type, Payload payload) noexcept
@@ -562,7 +666,7 @@ Tag Tag::makeString(QByteArray utf8) noexcept
 
 Tag Tag::makeString(QStringView text) noexcept
 {
-    return Tag(TagType::String, text.toUtf8());
+    return Tag(TagType::String, encodeModifiedUtf8(text));
 }
 
 Tag Tag::makeList(List list) noexcept
@@ -584,6 +688,48 @@ Tag Tag::makeIntArray(QByteArray bytes) noexcept
 Tag Tag::makeLongArray(QByteArray bytes) noexcept
 {
     return Tag(TagType::LongArray, std::move(bytes));
+}
+
+Tag Tag::clone() const noexcept
+{
+    switch (m_type)
+    {
+        case TagType::End:
+            return {};
+        case TagType::Byte:
+            return makeByte(asByte());
+        case TagType::Short:
+            return makeShort(asShort());
+        case TagType::Int:
+            return makeInt(asInt());
+        case TagType::Long:
+            return makeLong(asLong());
+        case TagType::Float:
+            return makeFloatBits(asFloatBits());
+        case TagType::Double:
+            return makeDoubleBits(asDoubleBits());
+        case TagType::ByteArray:
+            return makeByteArray(asBytes());
+        case TagType::String:
+            return makeString(asBytes());
+        case TagType::List:
+            if (const List* list = asList())
+            {
+                return makeList(list->clone());
+            }
+            return makeList({});
+        case TagType::Compound:
+            if (const Compound* compound = asCompound())
+            {
+                return makeCompound(compound->clone());
+            }
+            return makeCompound({});
+        case TagType::IntArray:
+            return makeIntArray(asBytes());
+        case TagType::LongArray:
+            return makeLongArray(asBytes());
+    }
+    return {};
 }
 
 int8_t Tag::asByte() const noexcept
@@ -651,7 +797,7 @@ const QByteArray& Tag::asBytes() const noexcept
 
 QString Tag::asString() const noexcept
 {
-    return QString::fromUtf8(asBytes());
+    return decodeModifiedUtf8(asBytes());
 }
 
 const List* Tag::asList() const noexcept
@@ -697,6 +843,18 @@ void List::append(Tag element) noexcept
         m_element_type = element.type();
     }
     m_elements.push_back(std::move(element));
+}
+
+List List::clone() const noexcept
+{
+    List copy;
+    copy.m_element_type = m_element_type;
+    copy.m_elements.reserve(m_elements.size());
+    for (const auto& element : m_elements)
+    {
+        copy.m_elements.push_back(element.clone());
+    }
+    return copy;
 }
 
 const Tag* Compound::find(QByteArrayView name) const noexcept
@@ -746,6 +904,35 @@ void Compound::set(QByteArray name, Tag value) noexcept
         }
     }
     m_entries.push_back({std::move(name), std::move(value)});
+}
+
+bool Compound::remove(QByteArrayView name) noexcept
+{
+    bool removed = false;
+    for (auto it = m_entries.begin(); it != m_entries.end();)
+    {
+        if (it->m_name == name)
+        {
+            it = m_entries.erase(it);
+            removed = true;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    return removed;
+}
+
+Compound Compound::clone() const noexcept
+{
+    Compound copy;
+    copy.m_entries.reserve(m_entries.size());
+    for (const auto& entry : m_entries)
+    {
+        copy.m_entries.push_back({entry.m_name, entry.m_value.clone()});
+    }
+    return copy;
 }
 
 Result<Root> parse(QByteArrayView data) noexcept
