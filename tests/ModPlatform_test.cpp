@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -10,8 +13,12 @@
 #include "InstanceList.h"
 #include "InstanceTask.h"
 #include "Json.h"
+#include "ModDownloadTask.h"
 #include "Version.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/WorldList.h"
+#include "minecraft/mod/ResourceFolderModel.h"
+#include "minecraft/mod/tasks/LocalModUpdateTask.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModTypes.h"
 #include "modplatform/atlauncher/ATLPackManifest.h"
@@ -23,6 +30,7 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "modplatform/modrinth/ModrinthPackManifest.h"
+#include "modplatform/packwiz/Packwiz.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -671,6 +679,211 @@ private Q_SLOTS:
         QVERIFY(pack.versionsLoaded);
         QVERIFY(pack.versions.isEmpty());
         QVERIFY(pack.thirdPartyDisabled);
+    }
+
+    void testUntrustedRemoteFilenamesNeverEscapeTargetFolder()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+
+        const QString mods_path = FS::pathCombine(root.path(), u"mods"_s);
+        QVERIFY(QDir().mkpath(mods_path));
+        ResourceFolderModel model(QDir(mods_path),
+                                  ResourceFolderModel::Kind::Mod, true);
+
+        const QStringList bad_names = {
+            QString(),
+            u"."_s,
+            u".."_s,
+            u"..."_s,
+            u"../escape.jar"_s,
+            u"../../escape.jar"_s,
+            u"..\\escape.jar"_s,
+            u"sub/escape.jar"_s,
+            u"sub\\escape.jar"_s,
+            u"/tmp/escape.jar"_s,
+            u"bad:name.jar"_s,
+            u"bad\x01name.jar"_s,
+            u".index"_s,
+            u".index.disabled"_s,
+        };
+
+        for (const auto& bad_name : bad_names)
+        {
+            QVERIFY2(!bool(ModDownloadTask::resolveTargetPath(model.dir(),
+                                                              bad_name)),
+                     qPrintable(u"Expected rejection for: %1"_s.arg(bad_name)));
+
+            ModPlatform::IndexedPack pack;
+            pack.addonId = u"evil-id"_s;
+            pack.name = u"Evil Mod"_s;
+            pack.slug = u"evil-mod"_s;
+            pack.provider = ModPlatform::Provider::MODRINTH;
+
+            ModPlatform::IndexedVersion version;
+            version.addonId = pack.addonId;
+            version.fileId = u"v1"_s;
+            version.fileName = bad_name;
+            version.downloadUrl = u"https://example.invalid/evil.jar"_s;
+
+            ModDownloadTask task(pack, version, &model, true);
+            QSignalSpy failed_spy(&task, &Task::failed);
+            QSignalSpy succeeded_spy(&task, &Task::succeeded);
+            task.start();
+
+            QCOMPARE(failed_spy.count(), 1);
+            QCOMPARE(succeeded_spy.count(), 0);
+            QVERIFY(!task.wasSuccessful());
+        }
+
+        // Neither an escaped file nor metadata for the failed downloads may exist
+        QVERIFY(!QFileInfo::exists(FS::pathCombine(root.path(), u"escape.jar"_s)));
+        QVERIFY(!QFileInfo::exists(
+            FS::pathCombine(model.indexDir().absolutePath(),
+                            u"evil-mod.pw.toml"_s)));
+
+        // Valid simple filename resolves inside the target folder
+        const auto ok_path =
+            ModDownloadTask::resolveTargetPath(model.dir(), u"sodium-1.0.jar"_s);
+        QVERIFY(bool(ok_path));
+        QVERIFY(FS::isPathInside(mods_path, ok_path.value(), false));
+
+#ifndef Q_OS_WIN
+        // Live symlink inside mods/ pointing outside must be rejected
+        const QString outside_file =
+            FS::pathCombine(root.path(), u"outside.jar"_s);
+        QVERIFY(bool(FS::write(outside_file, QByteArray("untouched"))));
+        const QString live_link =
+            FS::pathCombine(mods_path, u"linked.jar"_s);
+        QVERIFY(QFile::link(outside_file, live_link));
+        QVERIFY(!bool(
+            ModDownloadTask::resolveTargetPath(model.dir(), u"linked.jar"_s)));
+
+        // Dangling symlink inside mods/ pointing outside must also be rejected
+        const QString dangling_target =
+            FS::pathCombine(root.path(), u"dangling-escape.jar"_s);
+        const QString dangling_link =
+            FS::pathCombine(mods_path, u"dangling.jar"_s);
+        QVERIFY(QFile::link(dangling_target, dangling_link));
+        QVERIFY(!bool(ModDownloadTask::resolveTargetPath(model.dir(),
+                                                         u"dangling.jar"_s)));
+#endif
+    }
+
+    void testUntrustedRemoteSlugsNeverEscapeIndexFolder()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+
+        const QString index_path = FS::pathCombine(root.path(), u".index"_s);
+        QVERIFY(QDir().mkpath(index_path));
+        const QDir index_dir(index_path);
+
+        const QStringList bad_slugs = {
+            u"../escape"_s,
+            u"../../escape"_s,
+            u"..\\escape"_s,
+            u"sub/escape"_s,
+            u"/tmp/escape"_s,
+        };
+
+        for (const auto& bad_slug : bad_slugs)
+        {
+            ModPlatform::IndexedPack pack;
+            pack.addonId = u"evil-id"_s;
+            pack.name = u"Evil Mod"_s;
+            pack.slug = bad_slug;
+            pack.provider = ModPlatform::Provider::MODRINTH;
+
+            ModPlatform::IndexedVersion version;
+            version.addonId = pack.addonId;
+            version.fileId = u"v1"_s;
+            version.fileName = u"ok.jar"_s;
+            version.downloadUrl = u"https://example.invalid/ok.jar"_s;
+
+            LocalModUpdateTask task(index_dir, pack, version);
+            QSignalSpy failed_spy(&task, &Task::failed);
+            QSignalSpy succeeded_spy(&task, &Task::succeeded);
+            task.start();
+
+            QCOMPARE(failed_spy.count(), 1);
+            QCOMPARE(succeeded_spy.count(), 0);
+            QVERIFY(!task.wasSuccessful());
+
+            // Direct Packwiz call also refuses unsafe slugs
+            auto mod_meta =
+                Packwiz::V1::createModFormat(index_dir, pack, version);
+            QVERIFY(bool(mod_meta));
+            QVERIFY(!Packwiz::V1::updateModIndex(index_dir, mod_meta.value()));
+        }
+
+        QVERIFY(!QFileInfo::exists(
+            FS::pathCombine(root.path(), u"escape.pw.toml"_s)));
+
+#ifndef Q_OS_WIN
+        // Symlink inside .index pointing outside must be refused
+        const QString outside_toml =
+            FS::pathCombine(root.path(), u"outside.pw.toml"_s);
+        const QString linked_toml =
+            FS::pathCombine(index_path, u"linked-slug.pw.toml"_s);
+        QVERIFY(QFile::link(outside_toml, linked_toml));
+
+        ModPlatform::IndexedPack pack;
+        pack.addonId = u"id-link"_s;
+        pack.name = u"Linked Mod"_s;
+        pack.slug = u"linked-slug"_s;
+        pack.provider = ModPlatform::Provider::MODRINTH;
+
+        ModPlatform::IndexedVersion version;
+        version.addonId = pack.addonId;
+        version.fileId = u"v1"_s;
+        version.fileName = u"linked-ok.jar"_s;
+        version.downloadUrl = u"https://example.invalid/ok.jar"_s;
+
+        LocalModUpdateTask task(index_dir, pack, version);
+        QSignalSpy failed_spy(&task, &Task::failed);
+        task.start();
+        QCOMPARE(failed_spy.count(), 1);
+        QVERIFY(!QFileInfo::exists(outside_toml));
+#endif
+    }
+
+    void testWorldScanDoesNotCreateMissingFolder()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+
+        const QString missing = FS::pathCombine(root.path(), u"saves"_s);
+        QVERIFY(!QFileInfo::exists(missing));
+        const auto worlds = WorldList::scanDirectory(missing);
+        QVERIFY(worlds.isEmpty());
+        QVERIFY(!QFileInfo::exists(missing));
+    }
+
+    void testModrinthLatestVersionsDataPackLoaderFilter()
+    {
+        const QByteArray dp_body = ModrinthAPI::buildLatestVersionsBody(
+            {u"abc123"_s}, u"sha512"_s, {Version(u"1.21.1"_s)},
+            ModAPI::Unspecified, ModAPI::DataPack);
+        const QJsonObject dp_obj = QJsonDocument::fromJson(dp_body).object();
+        QCOMPARE(dp_obj.value("algorithm"_L1).toString(), u"sha512"_s);
+        const QJsonArray dp_loaders = dp_obj.value("loaders"_L1).toArray();
+        QCOMPARE(dp_loaders.size(), 1);
+        QCOMPARE(dp_loaders.at(0).toString(), u"datapack"_s);
+
+        const QByteArray mod_body = ModrinthAPI::buildLatestVersionsBody(
+            {u"abc123"_s}, u"sha512"_s, {Version(u"1.21.1"_s)}, ModAPI::Fabric,
+            ModAPI::Mod);
+        const QJsonObject mod_obj = QJsonDocument::fromJson(mod_body).object();
+        const QJsonArray mod_loaders = mod_obj.value("loaders"_L1).toArray();
+        QCOMPARE(mod_loaders.size(), 1);
+        QCOMPARE(mod_loaders.at(0).toString(), u"fabric"_s);
+
+        const QByteArray rp_body = ModrinthAPI::buildLatestVersionsBody(
+            {u"abc123"_s}, u"sha512"_s, {Version(u"1.21.1"_s)},
+            ModAPI::Unspecified, ModAPI::ResourcePack);
+        const QJsonObject rp_obj = QJsonDocument::fromJson(rp_body).object();
+        QVERIFY(!rp_obj.contains("loaders"_L1));
     }
 };
 

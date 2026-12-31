@@ -233,7 +233,8 @@ QString ModrinthAPI::getModSearchURL(SearchArgs& args) const
 
 QString ModrinthAPI::getModInfoURL(QString& id) const
 {
-    return apiRoot() + u"/project/"_s + id;
+    return apiRoot() + u"/project/"_s +
+           QString::fromUtf8(QUrl::toPercentEncoding(id));
 }
 
 QString ModrinthAPI::getMultipleModInfoURL(const QStringList& ids) const
@@ -273,7 +274,9 @@ QString ModrinthAPI::getVersionsURL(VersionSearchArgs& args) const
 
     const QString query =
         params.isEmpty() ? QString() : u"?"_s + params.join(u'&');
-    return apiRoot() + u"/project/"_s + args.addonId + u"/version"_s + query;
+    return apiRoot() + u"/project/"_s +
+           QString::fromUtf8(QUrl::toPercentEncoding(args.addonId)) +
+           u"/version"_s + query;
 }
 
 bool ModrinthAPI::validateModLoaders(ModLoaderTypes loaders) const
@@ -359,20 +362,25 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
     return net_job;
 }
 
-NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
-                                        const QString& format,
-                                        const std::list<Version>& versions,
-                                        ModLoaderTypes loaders) const
+QByteArray ModrinthAPI::buildLatestVersionsBody(
+    const QStringList& hashes, const QString& format,
+    const std::list<Version>& versions, ModLoaderTypes loaders,
+    ResourceType type)
 {
-    auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
-
     QJsonObject body_obj;
 
     Json::writeStringList(body_obj, u"hashes"_s, hashes);
     Json::writeString(body_obj, u"algorithm"_s, format);
 
-    const auto loader_strings = getModLoaderStrings(loaders);
+    QStringList loader_strings;
+    if (type == DataPack)
+    {
+        loader_strings = {u"datapack"_s};
+    }
+    else if (type == Mod)
+    {
+        loader_strings = getModLoaderStrings(loaders);
+    }
     if (!loader_strings.isEmpty())
     {
         Json::writeStringList(body_obj, u"loaders"_s, loader_strings);
@@ -388,8 +396,20 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
         Json::writeStringList(body_obj, u"game_versions"_s, game_versions);
     }
 
-    const QJsonDocument body(body_obj);
-    const auto body_raw = body.toJson();
+    return QJsonDocument(body_obj).toJson();
+}
+
+NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
+                                        const QString& format,
+                                        const std::list<Version>& versions,
+                                        ModLoaderTypes loaders,
+                                        ResourceType type) const
+{
+    auto net_job = makeUniqueQObjectPtr<NetJob>(
+        u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
+
+    const auto body_raw =
+        buildLatestVersionsBody(hashes, format, versions, loaders, type);
 
     net_job->addNetAction(Net::Request::makePost(
         QUrl(apiRoot() + u"/version_files/update"_s), body_raw));

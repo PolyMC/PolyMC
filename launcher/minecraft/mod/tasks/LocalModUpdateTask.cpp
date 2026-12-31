@@ -69,8 +69,14 @@ void LocalModUpdateTask::executeTask()
 #endif
 
     Metadata::ModStruct old_metadata;
-    if (!m_mod.slug.isEmpty() &&
-        QFile::exists(m_index_dir.absoluteFilePath(m_mod.slug + u".pw.toml"_s)))
+    const QString initial_slug_file =
+        m_mod.slug.endsWith(".pw.toml"_L1) ? m_mod.slug
+                                           : m_mod.slug + u".pw.toml"_s;
+    if (!m_mod.slug.isEmpty() && FS::isSafeFileName(initial_slug_file) &&
+        FS::isPathInside(m_index_dir.absolutePath(),
+                         m_index_dir.absoluteFilePath(initial_slug_file),
+                         false) &&
+        QFile::exists(m_index_dir.absoluteFilePath(initial_slug_file)))
     {
         if (auto res = Metadata::get(m_index_dir, m_mod.slug); res)
         {
@@ -115,8 +121,24 @@ void LocalModUpdateTask::executeTask()
         emitFailed(packwiz_mod.error());
         return;
     }
-    if (const auto res = Metadata::update(m_index_dir, packwiz_mod.value());
-        !res)
+
+    const auto& mod_metadata = packwiz_mod.value();
+    const QString index_name =
+        mod_metadata.slug.endsWith(".pw.toml"_L1)
+            ? mod_metadata.slug
+            : mod_metadata.slug + u".pw.toml"_s;
+    const QString index_path = m_index_dir.absoluteFilePath(index_name);
+    if (!FS::isSafeFileName(index_name) ||
+        !FS::isPathInside(m_index_dir.absolutePath(), index_path, false))
+    {
+        qCCritical(lcModParse)
+            << "Refusing unsafe metadata file name:" << index_name;
+        emitFailed(
+            tr("Invalid metadata file name: %1").arg(mod_metadata.slug));
+        return;
+    }
+
+    if (const auto res = Metadata::update(m_index_dir, mod_metadata); !res)
     {
         qCCritical(lcModParse) << res.error();
         emitFailed(res.error());

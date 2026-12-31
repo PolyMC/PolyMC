@@ -19,10 +19,13 @@
 
 #pragma once
 
+#include <QDir>
 #include <QString>
+#include <QStringView>
 
 #include <memory>
 
+#include "Result.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "net/NetJob.h"
 #include "tasks/SequentialTask.h"
@@ -38,6 +41,8 @@ public:
                              const ModPlatform::IndexedVersion& version,
                              ResourceFolderModel* mods,
                              bool indexed = true);
+    [[nodiscard]] static Result<QString> resolveTargetPath(
+        const QDir& target_dir, QStringView file_name) noexcept;
     const QString& getFilename() const
     {
         return m_mod_version.fileName;

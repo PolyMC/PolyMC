@@ -48,7 +48,13 @@ Result<QString> getRealIndexName(const QDir& dir, const QString& filename,
         return Unexpected(
             u"Refusing unsafe Packwiz index filename: "_s + filename);
     }
-    const QFile index_file(dir.absoluteFilePath(filename));
+    const QString candidate_path = dir.absoluteFilePath(filename);
+    if (!FS::isPathInside(dir.absolutePath(), candidate_path, false))
+    {
+        return Unexpected(
+            u"Refusing Packwiz index path outside index folder: "_s + filename);
+    }
+    const QFile index_file(candidate_path);
 
     QString real_filename = filename;
     if (!index_file.exists())

@@ -20,10 +20,12 @@
 #include "ModDownloadTask.h"
 
 #include <QFile>
+#include <QFileInfo>
 
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
+#include "minecraft/mod/Resource.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
@@ -37,8 +39,12 @@ namespace
 bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
 {
     Metadata::ModStruct existing;
-    if (!pack.slug.isEmpty() &&
-        QFile::exists(dir.absoluteFilePath(pack.slug + u".pw.toml"_s)))
+    const QString slug_file =
+        pack.slug.endsWith(".pw.toml"_L1) ? pack.slug : pack.slug + u".pw.toml"_s;
+    if (!pack.slug.isEmpty() && FS::isSafeFileName(slug_file) &&
+        FS::isPathInside(dir.absolutePath(), dir.absoluteFilePath(slug_file),
+                         false) &&
+        QFile::exists(dir.absoluteFilePath(slug_file)))
     {
         if (auto res = Metadata::get(dir, pack.slug); res)
         {
@@ -80,6 +86,38 @@ std::optional<QCryptographicHash::Algorithm> checksumAlgorithmFor(
 }
 }  // namespace
 
+Result<QString> ModDownloadTask::resolveTargetPath(
+    const QDir& target_dir, QStringView file_name) noexcept
+{
+    if (!FS::isSafeFileName(file_name))
+    {
+        return Unexpected(tr("Invalid file name: %1").arg(file_name));
+    }
+    const QString stripped = Resource::stripDisabledSuffix(file_name.toString());
+    if (file_name.compare(".index"_L1, Qt::CaseInsensitive) == 0 ||
+        stripped.compare(".index"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return Unexpected(tr("Invalid file name: %1").arg(file_name));
+    }
+
+    const QString base = target_dir.absolutePath();
+    const QString target = target_dir.absoluteFilePath(file_name.toString());
+    if (!FS::isPathInside(base, target, false))
+    {
+        return Unexpected(
+            tr("Target path escapes destination folder: %1").arg(file_name));
+    }
+
+    const QFileInfo info(target);
+    if (info.isDir() && !info.isSymLink())
+    {
+        return Unexpected(
+            tr("Target path is a directory: %1").arg(file_name));
+    }
+
+    return target;
+}
+
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
     const ModPlatform::IndexedVersion& version, ResourceFolderModel* mods,
@@ -89,13 +127,26 @@ ModDownloadTask::ModDownloadTask(
       mods(mods),
       m_is_indexed(indexed && mods && mods->isIndexed())
 {
-    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
-                                                      APPLICATION->network());
+    setStatusSubject(tr("Downloading mod"));
+
+    if (!mods)
+    {
+        return;
+    }
+
+    const auto target_res = resolveTargetPath(mods->dir(), getFilename());
+    if (!target_res)
+    {
+        return;
+    }
+
+    auto* network = APPLICATION ? APPLICATION->network() : nullptr;
+    auto files_net_job =
+        makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s, network);
     files_net_job->setStatusSubject(tr("Downloading mod"));
 
-    auto download = Net::Request::makeFile(
-        QUrl(m_mod_version.downloadUrl),
-        mods->dir().absoluteFilePath(getFilename()));
+    auto download = Net::Request::makeFile(QUrl(m_mod_version.downloadUrl),
+                                           target_res.value());
     if (m_mod_version.fileSize > 0)
     {
         download->setExpectedSize(m_mod_version.fileSize);
@@ -114,7 +165,6 @@ ModDownloadTask::ModDownloadTask(
     m_download = download.get();
     files_net_job->addNetAction(std::move(download));
 
-    setStatusSubject(tr("Downloading mod"));
     addTask(std::move(files_net_job));
 
     if (m_is_indexed)
@@ -136,10 +186,17 @@ bool ModDownloadTask::wasCacheHit() const
 
 void ModDownloadTask::executeTask()
 {
-    const auto& file_name = getFilename();
-    if (!FS::isSafeFileName(file_name))
+    if (!mods)
     {
-        emitFailed(tr("Invalid file name: %1").arg(file_name));
+        emitFailed(tr("Missing target content folder."));
+        return;
+    }
+
+    const auto& file_name = getFilename();
+    const auto target_res = resolveTargetPath(mods->dir(), file_name);
+    if (!target_res)
+    {
+        emitFailed(target_res.error());
         return;
     }
     if (!mods->canInteract())
