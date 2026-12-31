@@ -83,6 +83,20 @@ int remainingTimeoutMs(const QElapsedTimer& timer, int timeout)
     return remaining > 0 ? static_cast<int>(remaining) : 0;
 }
 
+bool isSocketWaitTimeout(const QLocalSocket& socket, int timeout)
+{
+    if (socket.error() == QLocalSocket::SocketTimeoutError)
+    {
+        return true;
+    }
+    // On Windows (qlocalsocket_win.cpp), waitForBytesWritten() and
+    // waitForReadyRead() return false on timeout without setting
+    // SocketTimeoutError, leaving error() == UnknownSocketError while the
+    // socket remains in ConnectedState.
+    return timeout >= 0 && socket.state() == QLocalSocket::ConnectedState &&
+           socket.error() == QLocalSocket::UnknownSocketError;
+}
+
 bool connectToPeerSocket(QLocalSocket& socket, const QString& socket_name,
                          int timeout)
 {
@@ -667,7 +681,7 @@ LocalPeerRequestStatus LocalPeer::sendRequestToExisting(
         {
             return LocalPeerRequestStatus::PeerClosed;
         }
-        return socket.error() == QLocalSocket::SocketTimeoutError
+        return isSocketWaitTimeout(socket, timeout)
                    ? LocalPeerRequestStatus::TimedOut
                    : LocalPeerRequestStatus::Failed;
     }
@@ -682,12 +696,9 @@ LocalPeerRequestStatus LocalPeer::sendRequestToExisting(
         {
             return LocalPeerRequestStatus::PeerClosed;
         }
-        const bool timed_out =
-            socket.error() == QLocalSocket::SocketTimeoutError ||
-            (timeout >= 0 && timer.elapsed() >= timeout &&
-             socket.state() == QLocalSocket::ConnectedState);
-        return timed_out ? LocalPeerRequestStatus::TimedOut
-                         : LocalPeerRequestStatus::Failed;
+        return isSocketWaitTimeout(socket, timeout)
+                   ? LocalPeerRequestStatus::TimedOut
+                   : LocalPeerRequestStatus::Failed;
     }
     if (ack_bytes != ack)
     {
@@ -698,12 +709,9 @@ LocalPeerRequestStatus LocalPeer::sendRequestToExisting(
     if (!readExactBytes(socket, static_cast<qsizetype>(sizeof(quint32)), timer,
                         timeout, header))
     {
-        const bool timed_out =
-            socket.error() == QLocalSocket::SocketTimeoutError ||
-            (timeout >= 0 && timer.elapsed() >= timeout &&
-             socket.state() == QLocalSocket::ConnectedState);
-        return timed_out ? LocalPeerRequestStatus::TimedOut
-                         : LocalPeerRequestStatus::Failed;
+        return isSocketWaitTimeout(socket, timeout)
+                   ? LocalPeerRequestStatus::TimedOut
+                   : LocalPeerRequestStatus::Failed;
     }
 
     quint32 reply_size = 0;
@@ -719,12 +727,9 @@ LocalPeerRequestStatus LocalPeer::sendRequestToExisting(
                         timeout, reply))
     {
         reply.clear();
-        const bool timed_out =
-            socket.error() == QLocalSocket::SocketTimeoutError ||
-            (timeout >= 0 && timer.elapsed() >= timeout &&
-             socket.state() == QLocalSocket::ConnectedState);
-        return timed_out ? LocalPeerRequestStatus::TimedOut
-                         : LocalPeerRequestStatus::Failed;
+        return isSocketWaitTimeout(socket, timeout)
+                   ? LocalPeerRequestStatus::TimedOut
+                   : LocalPeerRequestStatus::Failed;
     }
     return LocalPeerRequestStatus::Ok;
 }
