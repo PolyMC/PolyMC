@@ -15,6 +15,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
@@ -30,7 +31,12 @@
 #include <LocalPeer.h>
 
 #include "ApplicationMessage.h"
+#include "cli/Command.h"
 #include "cli/ExitCode.h"
+#include "cli/LaunchCommands.h"
+#include "cli/Output.h"
+#include "cli/Parser.h"
+#include "cli/Registry.h"
 
 #ifndef Q_OS_WIN
 #include <sys/stat.h>
@@ -420,6 +426,348 @@ private Q_SLOTS:
                 QByteArray("{\"command\":\"kill\",\"args\":{\"id\":\"a\"}}"),
                 reply, 200);
             QCOMPARE(status, LocalPeerRequestStatus::NotConnected);
+        }
+    }
+
+    void test_parseLaunchCommandsAndLegacyServerValidation()
+    {
+        Cli::Registry registry;
+        Cli::registerBuiltinCommands(registry);
+
+        // Help for group and actions
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"--help"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Help);
+            QVERIFY(res.m_message.contains("start"_L1));
+            QVERIFY(res.m_message.contains("kill"_L1));
+            QVERIFY(res.m_message.contains("pause"_L1));
+            QVERIFY(res.m_message.contains("resume"_L1));
+        }
+
+        // Valid launch start with full options
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"start"_s, u"my-inst"_s,
+                 u"--offline"_s, u"--offline-name"_s, u"Steve"_s, u"-s"_s,
+                 u"[::1]:25565"_s, u"-a"_s, u"MyAccount"_s, u"-w"_s,
+                 u"--log-stdout"_s, u"--json"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QVERIFY(res.m_json);
+            QCOMPARE(res.m_command->fullName(), u"launch start"_s);
+
+            const auto opts = Cli::parseLaunchStartOptions(res.m_command_args);
+            QVERIFY2(opts, opts ? "" : qPrintable(opts.error()));
+            QCOMPARE(opts.value().m_instance_id, u"my-inst"_s);
+            QCOMPARE(opts.value().m_mode, u"offline"_s);
+            QCOMPARE(opts.value().m_online, false);
+            QCOMPARE(opts.value().m_demo, false);
+            QCOMPARE(opts.value().m_offline_name, u"Steve"_s);
+            QCOMPARE(opts.value().m_profile, u"MyAccount"_s);
+            QCOMPARE(opts.value().m_wait, true);
+            QCOMPARE(opts.value().m_log_stdout, true);
+            QVERIFY(opts.value().m_server_target != nullptr);
+            QCOMPARE(opts.value().m_server_target->address, u"::1"_s);
+            QCOMPARE(opts.value().m_server_target->port, quint16{25565});
+        }
+
+        // Valid demo launch
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"start"_s, u"inst2"_s, u"--demo"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            const auto opts = Cli::parseLaunchStartOptions(res.m_command_args);
+            QVERIFY(opts);
+            QCOMPARE(opts.value().m_mode, u"demo"_s);
+            QCOMPARE(opts.value().m_online, false);
+            QCOMPARE(opts.value().m_demo, true);
+        }
+
+        // Valid kill / pause / resume
+        {
+            const auto kill_res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"kill"_s, u"inst1"_s, u"--yes"_s},
+                registry);
+            QCOMPARE(kill_res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(kill_res.m_command->fullName(), u"launch kill"_s);
+            QVERIFY(kill_res.m_command_args.hasOption(u"yes"_s));
+
+            const auto pause_res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"pause"_s, u"inst1"_s}, registry);
+            QCOMPARE(pause_res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(pause_res.m_command->fullName(), u"launch pause"_s);
+
+            const auto resume_res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"resume"_s, u"inst1"_s}, registry);
+            QCOMPARE(resume_res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(resume_res.m_command->fullName(), u"launch resume"_s);
+        }
+
+        // Missing instance positional fails with UsageError
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"launch"_s, u"start"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+
+        // Legacy -l -s -a keeps working with valid server addresses
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-l"_s, u"my-inst"_s, u"-s"_s,
+                 u"play.example.com:25565"_s, u"-a"_s, u"Player1"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Gui);
+            QCOMPARE(res.m_launch_instance, u"my-inst"_s);
+            QCOMPARE(res.m_server, u"play.example.com:25565"_s);
+            QCOMPARE(res.m_profile, u"Player1"_s);
+        }
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-l"_s, u"my-inst"_s, u"-s"_s, u"[::1]:19132"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Gui);
+            QCOMPARE(res.m_server, u"[::1]:19132"_s);
+        }
+
+        // Legacy --server rejects invalid addresses with UsageError
+        {
+            const auto bad_port = Cli::Parser::parse(
+                {u"polymc"_s, u"-l"_s, u"my-inst"_s, u"-s"_s,
+                 u"example.com:70000"_s},
+                registry);
+            QCOMPARE(bad_port.m_mode, Cli::ParseMode::UsageError);
+            QVERIFY(bad_port.m_message.contains("server"_L1));
+
+            const auto unbracketed_v6 = Cli::Parser::parse(
+                {u"polymc"_s, u"-l"_s, u"my-inst"_s, u"-s"_s, u"::1"_s},
+                registry);
+            QCOMPARE(unbracketed_v6.m_mode, Cli::ParseMode::UsageError);
+
+            const auto empty_server = Cli::Parser::parse(
+                {u"polymc"_s, u"-l"_s, u"my-inst"_s, u"-s"_s, u""_s}, registry);
+            QCOMPARE(empty_server.m_mode, Cli::ParseMode::UsageError);
+        }
+    }
+
+    void test_parseLaunchStartOptionsValidation()
+    {
+        // Reject --offline + --demo
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"offline"_s, {u"true"_s});
+            args.m_options.insert(u"demo"_s, {u"true"_s});
+            const auto res = Cli::parseLaunchStartOptions(args);
+            QVERIFY(!res);
+            QVERIFY(res.error().contains("--offline"_L1));
+        }
+
+        // Reject --offline-name in online mode
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"offline-name"_s, {u"Steve"_s});
+            const auto res = Cli::parseLaunchStartOptions(args);
+            QVERIFY(!res);
+            QVERIFY(res.error().contains("--offline-name"_L1));
+        }
+
+        // Reject blank / control-char --offline-name
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"offline"_s, {u"true"_s});
+            args.m_options.insert(u"offline-name"_s, {u"   "_s});
+            QVERIFY(!Cli::parseLaunchStartOptions(args));
+        }
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"offline"_s, {u"true"_s});
+            args.m_options.insert(u"offline-name"_s, {u"Bad\nName"_s});
+            QVERIFY(!Cli::parseLaunchStartOptions(args));
+        }
+
+        // Reject empty --profile
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"profile"_s, {u""_s});
+            QVERIFY(!Cli::parseLaunchStartOptions(args));
+        }
+
+        // Reject invalid --server
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u"inst1"_s;
+            args.m_options.insert(u"server"_s, {u"bad host:0"_s});
+            const auto res = Cli::parseLaunchStartOptions(args);
+            QVERIFY(!res);
+            QVERIFY(res.error().contains("--server"_L1));
+        }
+
+        // Reject empty instance ID
+        {
+            Cli::ParsedCommandArgs args;
+            args.m_positional << u""_s;
+            QVERIFY(!Cli::parseLaunchStartOptions(args));
+        }
+    }
+
+    void test_launchCommandErrorAndJsonShapes()
+    {
+        // launch kill without --yes -> UserActionNeeded (8) + JSON error shape
+        {
+            Cli::Registry registry;
+            Cli::registerBuiltinCommands(registry);
+            Cli::Command* cmd = registry.find(u"launch"_s, u"kill"_s);
+            QVERIFY(cmd != nullptr);
+
+            QBuffer out;
+            QBuffer err;
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            QVERIFY(err.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out, &err);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_args.m_positional << u"inst1"_s;
+
+            QSignalSpy spy(cmd, &Cli::Command::finished);
+            cmd->start(ctx);
+
+            QCOMPARE(spy.count(), 1);
+            QCOMPARE(spy.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UserActionNeeded);
+            const QJsonObject err_obj =
+                QJsonDocument::fromJson(out.data())
+                    .object()
+                    .value("error"_L1)
+                    .toObject();
+            QCOMPARE(err_obj.value("code"_L1).toString(),
+                     u"user-action-needed"_s);
+            QCOMPARE(err_obj.value("exitCode"_L1).toInt(), 8);
+            QVERIFY(err_obj.value("message"_L1).toString().contains("--yes"_L1));
+            QVERIFY(!err.data().isEmpty());
+        }
+
+        // launch pause with empty ID -> UsageError (2) + JSON error shape
+        {
+            Cli::Registry registry;
+            Cli::registerBuiltinCommands(registry);
+            Cli::Command* cmd = registry.find(u"launch"_s, u"pause"_s);
+            QVERIFY(cmd != nullptr);
+
+            QBuffer out;
+            QBuffer err;
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            QVERIFY(err.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out, &err);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_args.m_positional << u""_s;
+
+            QSignalSpy spy(cmd, &Cli::Command::finished);
+            cmd->start(ctx);
+
+            QCOMPARE(spy.count(), 1);
+            QCOMPARE(spy.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UsageError);
+            const QJsonObject err_obj =
+                QJsonDocument::fromJson(out.data())
+                    .object()
+                    .value("error"_L1)
+                    .toObject();
+            QCOMPARE(err_obj.value("code"_L1).toString(), u"usage-error"_s);
+            QCOMPARE(err_obj.value("exitCode"_L1).toInt(), 2);
+        }
+
+        // launch start with invalid flag combo -> UsageError (2)
+        {
+            Cli::Registry registry;
+            Cli::registerBuiltinCommands(registry);
+            Cli::Command* cmd = registry.find(u"launch"_s, u"start"_s);
+            QVERIFY(cmd != nullptr);
+
+            QBuffer out;
+            QBuffer err;
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            QVERIFY(err.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out, &err);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_args.m_positional << u"inst1"_s;
+            ctx.m_args.m_options.insert(u"offline"_s, {u"true"_s});
+            ctx.m_args.m_options.insert(u"demo"_s, {u"true"_s});
+
+            QSignalSpy spy(cmd, &Cli::Command::finished);
+            cmd->start(ctx);
+
+            QCOMPARE(spy.count(), 1);
+            QCOMPARE(spy.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UsageError);
+            const QJsonObject err_obj =
+                QJsonDocument::fromJson(out.data())
+                    .object()
+                    .value("error"_L1)
+                    .toObject();
+            QCOMPARE(err_obj.value("code"_L1).toString(), u"usage-error"_s);
+            QCOMPARE(err_obj.value("exitCode"_L1).toInt(), 2);
+        }
+
+        // launch start handleAlreadyRunning refuses --wait / --log-stdout
+        // with AlreadyRunning (7)
+        {
+            Cli::Registry registry;
+            Cli::registerBuiltinCommands(registry);
+            Cli::Command* cmd = registry.find(u"launch"_s, u"start"_s);
+            QVERIFY(cmd != nullptr);
+
+            QBuffer out;
+            QBuffer err;
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            QVERIFY(err.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out, &err);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_other_instance_running = true;
+            ctx.m_args.m_positional << u"inst1"_s;
+            ctx.m_args.m_options.insert(u"wait"_s, {u"true"_s});
+
+            Cli::ExitCode code = Cli::ExitCode::Success;
+            QVERIFY(cmd->handleAlreadyRunning(ctx, code));
+            QCOMPARE(code, Cli::ExitCode::AlreadyRunning);
+            const QJsonObject err_obj =
+                QJsonDocument::fromJson(out.data())
+                    .object()
+                    .value("error"_L1)
+                    .toObject();
+            QCOMPARE(err_obj.value("code"_L1).toString(), u"already-running"_s);
+            QCOMPARE(err_obj.value("exitCode"_L1).toInt(), 7);
+        }
+
+        // Verify changesData() classification
+        {
+            Cli::Registry registry;
+            Cli::registerBuiltinCommands(registry);
+            Cli::Command* start_cmd = registry.find(u"launch"_s, u"start"_s);
+            Cli::Command* kill_cmd = registry.find(u"launch"_s, u"kill"_s);
+            Cli::Command* pause_cmd = registry.find(u"launch"_s, u"pause"_s);
+            Cli::Command* resume_cmd = registry.find(u"launch"_s, u"resume"_s);
+            QVERIFY(start_cmd != nullptr);
+            QVERIFY(kill_cmd != nullptr);
+            QVERIFY(pause_cmd != nullptr);
+            QVERIFY(resume_cmd != nullptr);
+
+            QCOMPARE(start_cmd->changesData(), true);
+            QCOMPARE(kill_cmd->changesData(), false);
+            QCOMPARE(pause_cmd->changesData(), false);
+            QCOMPARE(resume_cmd->changesData(), false);
         }
     }
 
