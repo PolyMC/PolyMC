@@ -143,7 +143,12 @@ void EnsureFlameKeyTask::executeTask()
 
 void EnsureFlameKeyTask::onFetchFinished()
 {
-    auto task = std::move(m_fetch_task);
+    auto* task = m_fetch_task.release();
+    if (task)
+    {
+        task->disconnect(this);
+        task->deleteLater();
+    }
     if (!isRunning())
     {
         return;

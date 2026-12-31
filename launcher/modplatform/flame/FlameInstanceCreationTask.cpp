@@ -155,6 +155,8 @@ void FlameCreationTask::stopSubtasks()
             task->abort();
         }
     }
+    m_flame_key_for_update = false;
+    m_pending_old_pack = {};
     if (m_mod_id_resolver)
     {
         auto resolver = std::move(m_mod_id_resolver);
@@ -307,18 +309,13 @@ void FlameCreationTask::startUpdate()
             m_old_minecraft_dir = old_minecraft_dir;
             m_instance = instance;
             setTargetInstanceId(instance->id());
-            m_mod_id_resolver.reset(new Flame::FileResolvingTask(
-                APPLICATION->network(), old_pack, false));
-            setStatus(tr("Checking old pack files"));
-            setProgressFormat(QString());
-            setProgress(0, 0);
-            connect(m_mod_id_resolver.get(), &Task::finished, this,
-                    &FlameCreationTask::onOldFilesResolved);
-            connect(m_mod_id_resolver.get(), &Task::progress, this,
-                    &FlameCreationTask::setProgress);
-            connect(m_mod_id_resolver.get(), &Task::details, this,
-                    &Task::details);
-            m_mod_id_resolver->start();
+            if (m_install_policy.isHeadless())
+            {
+                m_pending_old_pack = std::move(old_pack);
+                startFlameKeyCheck(true);
+                return;
+            }
+            startOldFilesResolution(old_pack);
             return;
         }
     }
@@ -343,6 +340,21 @@ void FlameCreationTask::startUpdate()
     // We let it go through the creation stage, just with a couple
     // modifications for updating
     finishUpdate(UpdateOutcome::NeedsCreation);
+}
+
+void FlameCreationTask::startOldFilesResolution(const Flame::Manifest& old_pack)
+{
+    m_mod_id_resolver.reset(
+        new Flame::FileResolvingTask(APPLICATION->network(), old_pack, false));
+    setStatus(tr("Checking old pack files"));
+    setProgressFormat(QString());
+    setProgress(0, 0);
+    connect(m_mod_id_resolver.get(), &Task::finished, this,
+            &FlameCreationTask::onOldFilesResolved);
+    connect(m_mod_id_resolver.get(), &Task::progress, this,
+            &FlameCreationTask::setProgress);
+    connect(m_mod_id_resolver.get(), &Task::details, this, &Task::details);
+    m_mod_id_resolver->start();
 }
 
 void FlameCreationTask::onOldFilesResolved()
@@ -675,21 +687,29 @@ void FlameCreationTask::startCreation()
 
     if (m_install_policy.isHeadless() && !m_pack.files.isEmpty())
     {
-        m_flame_key_task.reset(new ModPlatform::EnsureFlameKeyTask(
-            APPLICATION, m_install_policy.fetch_curseforge_key));
-        connect(m_flame_key_task.get(), &Task::status, this,
-                &FlameCreationTask::setStatus);
-        connect(m_flame_key_task.get(), &Task::finished, this,
-                &FlameCreationTask::onFlameKeyFinished);
-        m_flame_key_task->start();
+        startFlameKeyCheck(false);
         return;
     }
 
     startModIdResolution();
 }
 
+void FlameCreationTask::startFlameKeyCheck(bool for_update)
+{
+    m_flame_key_for_update = for_update;
+    m_flame_key_task.reset(new ModPlatform::EnsureFlameKeyTask(
+        APPLICATION, m_install_policy.fetch_curseforge_key));
+    connect(m_flame_key_task.get(), &Task::status, this,
+            &FlameCreationTask::setStatus);
+    connect(m_flame_key_task.get(), &Task::finished, this,
+            &FlameCreationTask::onFlameKeyFinished);
+    m_flame_key_task->start();
+}
+
 void FlameCreationTask::onFlameKeyFinished()
 {
+    const bool for_update = m_flame_key_for_update;
+    m_flame_key_for_update = false;
     auto* task = m_flame_key_task.release();
     if (task)
     {
@@ -698,17 +718,20 @@ void FlameCreationTask::onFlameKeyFinished()
     }
     if (!isRunning())
     {
+        m_pending_old_pack = {};
         return;
     }
     if (m_abort || isAbortRequested() ||
         (task && task->getState() == Task::State::AbortedByUser))
     {
+        m_pending_old_pack = {};
         m_abort = true;
         emitAborted();
         return;
     }
     if (!task || !task->wasSuccessful())
     {
+        m_pending_old_pack = {};
         if (task && task->actionRequired().active())
         {
             setActionRequired(task->actionRequired());
@@ -718,9 +741,24 @@ void FlameCreationTask::onFlameKeyFinished()
             setAuthError(task->wasAuthError());
             setNetworkError(task->wasNetworkError());
         }
-        finishCreation(
-            Unexpected(task ? task->failReason()
-                            : tr("No CurseForge API key is available.")));
+        const QString reason = task ? task->failReason()
+                                    : tr("No CurseForge API key is available.");
+        if (for_update)
+        {
+            finishUpdate(Unexpected(reason));
+        }
+        else
+        {
+            finishCreation(Unexpected(reason));
+        }
+        return;
+    }
+
+    if (for_update)
+    {
+        Flame::Manifest old_pack = std::move(m_pending_old_pack);
+        m_pending_old_pack = {};
+        startOldFilesResolution(old_pack);
         return;
     }
 
