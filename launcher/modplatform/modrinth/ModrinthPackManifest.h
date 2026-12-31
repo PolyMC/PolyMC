@@ -47,6 +47,7 @@
 #include <QVector>
 
 #include "Result.h"
+#include "modplatform/ModTypes.h"
 
 class MinecraftInstance;
 
@@ -97,6 +98,7 @@ struct ModpackVersion
     QString date;
 
     QString download_url;
+    ModPlatform::ReleaseType release_type = ModPlatform::ReleaseType::Unknown;
 };
 
 struct Author

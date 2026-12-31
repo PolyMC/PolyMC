@@ -7,6 +7,7 @@
 #include <QVector>
 
 #include "Result.h"
+#include "modplatform/ModTypes.h"
 
 namespace Flame
 {
@@ -24,6 +25,7 @@ struct IndexedVersion
     QString version;
     QString mcVersion;
     QString downloadUrl;
+    ModPlatform::ReleaseType releaseType = ModPlatform::ReleaseType::Unknown;
 };
 
 struct ModpackExtra

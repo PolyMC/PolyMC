@@ -2442,6 +2442,7 @@ bool test_modpackCurseForgeKeyConsent()
         return false;
     }
 
+    const QString key_host = QUrl(BuildConfig.FLAME_API_KEY_API_URL).host();
     const QString proxy_cfg =
         u"ProxyType=HTTP\nProxyAddr=127.0.0.1\nProxyPort=%1\n"_s.arg(
             proxy.port());
@@ -2492,7 +2493,90 @@ bool test_modpackCurseForgeKeyConsent()
         }
     }
 
-    // 2) With --fetch-curseforge-key, a failed key fetch reports the fetch
+    // 2) GUI choice not yet made (FlameKeyShouldBeFetchedOnStartup=true), no
+    // flag -> exit 8, zero requests, GUI choice NOT turned off.
+    {
+        const QString d2 = FS::pathCombine(tmp.path(), u"d2"_s);
+        const QString cfg_path = FS::pathCombine(d2, u"polymc.cfg"_s);
+        if (!writeFileWithPastMtime(
+                cfg_path,
+                (u"[General]\nFlameKeyShouldBeFetchedOnStartup=true\n"_s +
+                 proxy_cfg)
+                    .toUtf8()))
+        {
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, d2, u"--json"_s, u"modpack"_s, u"install"_s,
+             u"curseforge:1"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QStringList hits = proxy.takeRequests();
+        const QByteArray cfg_after =
+            FS::read(cfg_path).valueOr(QByteArray());
+        if (rc != Cli::toInt(Cli::ExitCode::UserActionNeeded) ||
+            !hits.isEmpty() ||
+            !cfg_after.contains("FlameKeyShouldBeFetchedOnStartup=true"))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackCurseForgeKeyConsent/install-no-flag]: "
+                         "rc=%d hits=%zu out=%s\n",
+                         rc, static_cast<size_t>(hits.size()),
+                         out.constData());
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+    }
+
+    // 3) FTB install without flag must NOT contact the CF key server before
+    // fetching the FTB pack manifest.
+    {
+        const QString d3 = FS::pathCombine(tmp.path(), u"d3"_s);
+        const QString cfg_path = FS::pathCombine(d3, u"polymc.cfg"_s);
+        if (!writeFileWithPastMtime(
+                cfg_path,
+                (u"[General]\nFlameKeyShouldBeFetchedOnStartup=false\n"_s +
+                 proxy_cfg)
+                    .toUtf8()))
+        {
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, d3, u"--json"_s, u"modpack"_s, u"install"_s,
+             u"ftb:18"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QStringList hits = proxy.takeRequests();
+        bool hit_key_server = false;
+        for (const QString& req : hits)
+        {
+            if (req.contains(key_host, Qt::CaseInsensitive))
+            {
+                hit_key_server = true;
+            }
+        }
+        if (rc != Cli::toInt(Cli::ExitCode::NetworkFailure) ||
+            hits.isEmpty() || hit_key_server)
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackCurseForgeKeyConsent/ftb-no-early-fetch]: "
+                         "rc=%d hits=%zu key_hit=%d out=%s\n",
+                         rc, static_cast<size_t>(hits.size()),
+                         hit_key_server ? 1 : 0, out.constData());
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+    }
+
+    // 4) With --fetch-curseforge-key, a failed key fetch reports the fetch
     // error (not "Unable to resolve mod IDs") and leaves saved choice intact.
     {
         const QString d4 = FS::pathCombine(tmp.path(), u"d4"_s);

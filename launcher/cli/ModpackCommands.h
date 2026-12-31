@@ -31,9 +31,11 @@ class Registry;
 [[nodiscard]] QString actionRequiredKindName(
     ModPlatform::ActionRequiredKind kind);
 [[nodiscard]] QJsonObject actionRequiredToJson(
-    const ModPlatform::ModpackActionRequired& action);
+    const ModPlatform::ModpackActionRequired& action,
+    const QString& website_url = {});
 [[nodiscard]] QString formatActionRequiredMessage(
     const ModPlatform::ModpackActionRequired& action,
+    const QString& website_url = {},
     const QString& legacy_import_source = {});
 
 void registerModpackCommands(Registry& registry);

@@ -27,12 +27,16 @@
 #include "cli/InterruptWatcher.h"
 #include "cli/Output.h"
 #include "cli/Registry.h"
+#include "modplatform/atlauncher/ATLOptionalModSelection.h"
+#include "modplatform/atlauncher/ATLPackInstallTask.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
 #include <QUrl>
 
 #include <memory>
@@ -89,6 +93,28 @@ ExitCode exitCodeForStagingFailure(const InstanceStaging& staging) noexcept
     if (staging.wasNetworkError())
     {
         return ExitCode::NetworkFailure;
+    }
+    return ExitCode::GeneralFailure;
+}
+
+ExitCode exitCodeForResolveFailure(ModPlatform::ResolveFailureKind kind) noexcept
+{
+    switch (kind)
+    {
+        case ModPlatform::ResolveFailureKind::None:
+            return ExitCode::Success;
+        case ModPlatform::ResolveFailureKind::UsageError:
+            return ExitCode::UsageError;
+        case ModPlatform::ResolveFailureKind::NotFound:
+            return ExitCode::NotFound;
+        case ModPlatform::ResolveFailureKind::NetworkFailure:
+            return ExitCode::NetworkFailure;
+        case ModPlatform::ResolveFailureKind::AuthFailure:
+            return ExitCode::AuthFailure;
+        case ModPlatform::ResolveFailureKind::ActionRequired:
+            return ExitCode::UserActionNeeded;
+        case ModPlatform::ResolveFailureKind::GeneralFailure:
+            return ExitCode::GeneralFailure;
     }
     return ExitCode::GeneralFailure;
 }
@@ -344,6 +370,10 @@ protected:
     }
 
     virtual QString defaultFailureMessage() const = 0;
+    virtual QString failureWebsiteUrl() const
+    {
+        return {};
+    }
     virtual void emitStagingSuccess(const InstanceStaging& staging,
                                     const QString& id, const QString& name,
                                     const QStringList& warnings) = 0;
@@ -398,14 +428,15 @@ private Q_SLOTS:
             if (staging->actionRequired().active())
             {
                 const auto& action = staging->actionRequired();
+                const QString site = failureWebsiteUrl();
                 const QString legacy_source =
                     m_context.m_args.m_from_legacy_flag
                         ? m_context.m_args.m_positional.value(0)
                         : QString();
                 failError(
                     ExitCode::UserActionNeeded,
-                    formatActionRequiredMessage(action, legacy_source),
-                    actionRequiredToJson(action));
+                    formatActionRequiredMessage(action, site, legacy_source),
+                    actionRequiredToJson(action, site));
                 return;
             }
             const ExitCode code = exitCodeForStagingFailure(*staging);
@@ -593,6 +624,605 @@ private:
     QString m_group_name;
 };
 
+class ModpackInstallCommand : public ModpackStagingCommand
+{
+    Q_OBJECT
+
+public:
+    explicit ModpackInstallCommand(QObject* parent = nullptr)
+        : ModpackStagingCommand(parent)
+    {
+    }
+    ~ModpackInstallCommand() override
+    {
+        if (m_resolve && m_resolve->isRunning())
+        {
+            m_resolve->disconnect(this);
+            m_resolve->abort();
+        }
+    }
+
+    QString action() const override
+    {
+        return u"install"_s;
+    }
+    QString summary() const override
+    {
+        return u"Install a modpack by platform and pack identifier"_s;
+    }
+    QString description() const override
+    {
+        return u"Resolve and install a modpack using "
+               "<platform>:<pack>[@version] for CurseForge, Modrinth, FTB, "
+               "ATLauncher, Technic, or GTNH without opening the GUI."_s;
+    }
+
+    QList<ArgSpec> arguments() const override
+    {
+        return {
+            {u"spec"_s,
+             u"Pack specifier <platform>:<pack>[@version] "
+             "(curseforge, modrinth, ftb, atlauncher, technic, gtnh)"_s,
+             true, false},
+        };
+    }
+
+    QList<OptionSpec> options() const override
+    {
+        return {
+            {u"name"_s, u'n', u"name"_s, u"Override the new instance name"_s,
+             false},
+            {u"group"_s, u'g', u"group"_s,
+             u"Assign the new instance to a group"_s, false},
+            {u"allow-blocked"_s, QChar(), QString(),
+             u"Continue even if mods are blocked from third-party downloads"_s,
+             false},
+            {u"allow-untrusted"_s, QChar(), QString(),
+             u"Continue even if the pack contains bundled or external mods"_s,
+             false},
+            {u"fetch-curseforge-key"_s, QChar(), QString(),
+             u"Fetch and save the Official CurseForge Launcher API key if none "
+             "is configured"_s,
+             false},
+            {u"share-code"_s, QChar(), u"code"_s,
+             u"ATLauncher share code for optional mods (ATLauncher only)"_s,
+             false},
+            {u"optional-mod"_s, QChar(), u"name"_s,
+             u"Select an ATLauncher optional mod by name (repeatable)"_s, true},
+            {u"optional-mods"_s, QChar(), u"preset"_s,
+             u"ATLauncher optional mod preset: default, recommended, or none"_s,
+             false},
+            {u"loader-version"_s, QChar(), u"version"_s,
+             u"Loader version or 'recommended' when an ATLauncher pack prompts"_s,
+             false},
+            {u"java"_s, QChar(), u"major"_s,
+             u"Preferred Java major version for GTNH (e.g. 8, 17, 21)"_s,
+             false},
+        };
+    }
+
+    void start(const Context& context) override
+    {
+        m_context = context;
+        if (!m_context.m_output)
+        {
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+
+        const auto spec_res =
+            ModPlatform::parseModpackSpec(m_context.m_args.m_positional.value(0));
+        if (!spec_res)
+        {
+            failError(ExitCode::UsageError, spec_res.error());
+            return;
+        }
+        const ModPlatform::ModpackSpec spec = spec_res.value();
+
+        const QString explicit_name =
+            m_context.m_args.optionValue(u"name"_s).trimmed();
+        if (m_context.m_args.hasOption(u"name"_s) && explicit_name.isEmpty())
+        {
+            failError(ExitCode::UsageError,
+                      u"Option '--name' must not be empty."_s);
+            return;
+        }
+
+        if (!parseAtlOptions(spec.platform))
+        {
+            return;
+        }
+
+        int preferred_java = 0;
+        if (m_context.m_args.hasOption(u"java"_s))
+        {
+            if (spec.platform != ModPlatform::PackPlatform::GTNH)
+            {
+                failError(ExitCode::UsageError,
+                          u"Option '--java' is only valid for GTNH modpacks."_s);
+                return;
+            }
+            bool ok = false;
+            preferred_java =
+                m_context.m_args.optionValue(u"java"_s).trimmed().toInt(&ok);
+            if (!ok || preferred_java <= 0)
+            {
+                failError(
+                    ExitCode::UsageError,
+                    u"Option '--java' must be a positive integer major version."_s);
+                return;
+            }
+        }
+
+        if (!m_context.m_app || !m_context.m_app->instances())
+        {
+            failError(ExitCode::GeneralFailure,
+                      u"Launcher instance manager is unavailable."_s);
+            return;
+        }
+
+        m_explicit_name = explicit_name;
+        m_group_name = m_context.m_args.optionValue(u"group"_s);
+
+        m_interrupt.install();
+        m_resolve.reset(new ModPlatform::ModpackResolveTask(
+            m_context.m_app, spec, preferred_java, false,
+            m_context.m_args.hasOption(u"fetch-curseforge-key"_s)));
+        connect(m_resolve.get(), &Task::status, this,
+                &ModpackInstallCommand::onStatus);
+        connect(m_resolve.get(), &Task::finished, this,
+                &ModpackInstallCommand::onResolveFinished);
+        m_resolve->start();
+    }
+
+protected:
+    void abortActiveWork() override
+    {
+        if (m_resolve && m_resolve->isRunning())
+        {
+            m_resolve->abort();
+            return;
+        }
+        ModpackStagingCommand::abortActiveWork();
+    }
+
+    QString defaultFailureMessage() const override
+    {
+        return u"Failed to install modpack."_s;
+    }
+    QString failureWebsiteUrl() const override
+    {
+        return m_resolved.website_url;
+    }
+
+    void emitStagingSuccess(const InstanceStaging& staging, const QString& id,
+                            const QString& final_name,
+                            const QStringList& warnings) override
+    {
+        const QString final_group =
+            !id.isEmpty() ? m_context.m_app->instances()->getInstanceGroup(id)
+                          : m_group_name;
+        const QVector<QString> selected_optional =
+            m_atl_task ? m_atl_task->selectedOptionalMods()
+                       : QVector<QString>{};
+
+        if (m_context.m_output->isJson())
+        {
+            QJsonObject obj;
+            obj.insert(u"id"_s, id);
+            obj.insert(u"name"_s, final_name);
+            obj.insert(u"group"_s, final_group);
+            obj.insert(u"platform"_s,
+                       ModPlatform::packPlatformKey(m_resolved.platform));
+            obj.insert(u"packId"_s, m_resolved.pack_id);
+            obj.insert(u"packName"_s, m_resolved.pack_name);
+            obj.insert(u"versionId"_s, m_resolved.version_id);
+            obj.insert(u"versionName"_s, m_resolved.version_name);
+            if (m_resolved.platform == ModPlatform::PackPlatform::ATLauncher)
+            {
+                obj.insert(u"selectedOptionalMods"_s,
+                           QJsonArray::fromStringList(selected_optional));
+            }
+            appendStagingResultFields(obj, staging, warnings);
+            m_context.m_output->writeJson(obj);
+        }
+        else
+        {
+            m_context.m_output->writeLine(
+                u"Installed '%1' (%2 %3) as '%4' (id: %5)."_s.arg(
+                    m_resolved.pack_name,
+                    ModPlatform::packPlatformKey(m_resolved.platform),
+                    m_resolved.version_name, final_name, id));
+            writeStagingNotices(*m_context.m_output, staging, warnings);
+        }
+    }
+
+private Q_SLOTS:
+    void onResolveFinished()
+    {
+        auto resolve = std::move(m_resolve);
+        if (m_interrupted ||
+            (resolve && resolve->getState() == Task::State::AbortedByUser))
+        {
+            failError(ExitCode::GeneralFailure, u"Interrupted."_s);
+            return;
+        }
+        if (!resolve || !m_context.m_output)
+        {
+            failError(ExitCode::GeneralFailure,
+                      u"Failed to resolve modpack."_s);
+            return;
+        }
+
+        if (!resolve->wasSuccessful())
+        {
+            if (resolve->actionRequired().active())
+            {
+                const QString site = resolve->resolved().website_url;
+                failError(
+                    ExitCode::UserActionNeeded,
+                    formatActionRequiredMessage(resolve->actionRequired(), site),
+                    actionRequiredToJson(resolve->actionRequired(), site));
+                return;
+            }
+            const ExitCode code =
+                exitCodeForResolveFailure(resolve->failureKind());
+            const QString reason = !resolve->failReason().isEmpty()
+                                       ? resolve->failReason()
+                                       : u"Failed to resolve modpack."_s;
+            failError(code, reason);
+            return;
+        }
+
+        m_resolved = resolve->resolved();
+        InstanceTask* install_task = resolve->createInstallTask(m_atl_options);
+        if (!install_task)
+        {
+            failError(ExitCode::GeneralFailure,
+                      u"Failed to create modpack install task."_s);
+            return;
+        }
+
+        m_atl_task = qobject_cast<ATLauncher::PackInstallTask*>(install_task);
+        if (!m_explicit_name.isEmpty())
+        {
+            install_task->setName(m_explicit_name);
+        }
+        install_task->setIcon(u"default"_s);
+        install_task->setGroup(m_group_name);
+        startStaging(install_task);
+    }
+
+private:
+    bool parseAtlOptions(ModPlatform::PackPlatform platform)
+    {
+        const bool has_share_code = m_context.m_args.hasOption(u"share-code"_s);
+        const bool has_opt_mod = m_context.m_args.hasOption(u"optional-mod"_s);
+        const bool has_opt_preset =
+            m_context.m_args.hasOption(u"optional-mods"_s);
+        const bool has_loader_ver =
+            m_context.m_args.hasOption(u"loader-version"_s);
+
+        if ((has_share_code || has_opt_mod || has_opt_preset ||
+             has_loader_ver) &&
+            platform != ModPlatform::PackPlatform::ATLauncher)
+        {
+            failError(
+                ExitCode::UsageError,
+                u"Options --share-code, --optional-mod, --optional-mods, and "
+                "--loader-version are only valid for ATLauncher modpacks."_s);
+            return false;
+        }
+
+        const int opt_modes = (has_share_code ? 1 : 0) + (has_opt_mod ? 1 : 0) +
+                              (has_opt_preset ? 1 : 0);
+        if (opt_modes > 1)
+        {
+            failError(ExitCode::UsageError,
+                      u"Cannot combine --share-code, --optional-mod, and "
+                      "--optional-mods."_s);
+            return false;
+        }
+
+        m_atl_options = {};
+        m_atl_options.optional_mode = ATLauncher::OptionalModMode::Defaults;
+        if (has_share_code)
+        {
+            const QString code =
+                m_context.m_args.optionValue(u"share-code"_s).trimmed();
+            if (code.isEmpty())
+            {
+                failError(ExitCode::UsageError,
+                          u"Option '--share-code' must not be empty."_s);
+                return false;
+            }
+            m_atl_options.optional_mode =
+                ATLauncher::OptionalModMode::ShareCode;
+            m_atl_options.share_code = code;
+        }
+        else if (has_opt_mod)
+        {
+            m_atl_options.optional_mode = ATLauncher::OptionalModMode::Explicit;
+            m_atl_options.optional_mods =
+                m_context.m_args.optionValues(u"optional-mod"_s);
+        }
+        else if (has_opt_preset)
+        {
+            const QString preset =
+                m_context.m_args.optionValue(u"optional-mods"_s)
+                    .trimmed()
+                    .toLower();
+            if (preset == "default"_L1 || preset == "defaults"_L1)
+            {
+                m_atl_options.optional_mode =
+                    ATLauncher::OptionalModMode::Defaults;
+            }
+            else if (preset == "recommended"_L1)
+            {
+                m_atl_options.optional_mode =
+                    ATLauncher::OptionalModMode::Recommended;
+            }
+            else if (preset == "none"_L1)
+            {
+                m_atl_options.optional_mode = ATLauncher::OptionalModMode::None;
+            }
+            else
+            {
+                failError(
+                    ExitCode::UsageError,
+                    u"Invalid --optional-mods value '%1'. Expected 'default', "
+                    "'recommended', or 'none'."_s.arg(preset));
+                return false;
+            }
+        }
+        if (has_loader_ver)
+        {
+            m_atl_options.loader_version =
+                m_context.m_args.optionValue(u"loader-version"_s).trimmed();
+            if (m_atl_options.loader_version.isEmpty())
+            {
+                failError(ExitCode::UsageError,
+                          u"Option '--loader-version' must not be empty."_s);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    QString m_explicit_name;
+    QString m_group_name;
+    ATLauncher::HeadlessOptions m_atl_options;
+    ModPlatform::ResolvedModpack m_resolved;
+    unique_qobject_ptr<ModPlatform::ModpackResolveTask> m_resolve;
+    QPointer<ATLauncher::PackInstallTask> m_atl_task;
+};
+
+class ModpackOptionalModsCommand : public Command
+{
+    Q_OBJECT
+
+public:
+    explicit ModpackOptionalModsCommand(QObject* parent = nullptr)
+        : Command(parent)
+    {
+    }
+    ~ModpackOptionalModsCommand() override
+    {
+        if (m_resolve && m_resolve->isRunning())
+        {
+            m_resolve->disconnect(this);
+            m_resolve->abort();
+        }
+    }
+
+    QString group() const override
+    {
+        return u"modpack"_s;
+    }
+    QString action() const override
+    {
+        return u"optional-mods"_s;
+    }
+    QString summary() const override
+    {
+        return u"List optional mods for an ATLauncher modpack"_s;
+    }
+    QString description() const override
+    {
+        return u"Fetch an ATLauncher modpack version manifest and list its "
+               "optional mods, defaults, groups, dependencies, and warnings."_s;
+    }
+
+    QList<ArgSpec> arguments() const override
+    {
+        return {
+            {u"spec"_s, u"ATLauncher specifier atlauncher:<pack>[@version]"_s,
+             true, false},
+        };
+    }
+
+    bool changesData() const noexcept override
+    {
+        return false;
+    }
+
+    void start(const Context& context) override
+    {
+        m_context = context;
+        if (!m_context.m_output)
+        {
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+
+        const auto spec_res =
+            ModPlatform::parseModpackSpec(m_context.m_args.m_positional.value(0));
+        if (!spec_res)
+        {
+            m_context.m_output->writeError(ExitCode::UsageError,
+                                           spec_res.error());
+            finish(ExitCode::UsageError);
+            return;
+        }
+        if (spec_res.value().platform != ModPlatform::PackPlatform::ATLauncher)
+        {
+            m_context.m_output->writeError(
+                ExitCode::UsageError,
+                u"Optional mod listing is only supported for ATLauncher "
+                "modpacks (atlauncher:<pack>[@version])."_s);
+            finish(ExitCode::UsageError);
+            return;
+        }
+
+        if (!m_context.m_app)
+        {
+            m_context.m_output->writeError(
+                ExitCode::GeneralFailure,
+                u"Launcher application is unavailable."_s);
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+
+        m_resolve.reset(new ModPlatform::ModpackResolveTask(
+            m_context.m_app, spec_res.value(), 0, true));
+        connect(m_resolve.get(), &Task::status, this,
+                &ModpackOptionalModsCommand::onStatus);
+        connect(m_resolve.get(), &Task::finished, this,
+                &ModpackOptionalModsCommand::onFinished);
+        m_resolve->start();
+    }
+
+private Q_SLOTS:
+    void onStatus(QString status)
+    {
+        if (m_context.m_output && !status.isEmpty() && status != m_last_status)
+        {
+            m_last_status = status;
+            m_context.m_output->writeStatus(status);
+        }
+    }
+
+    void onFinished()
+    {
+        auto resolve = std::move(m_resolve);
+        if (!resolve || !m_context.m_output)
+        {
+            if (m_context.m_output)
+            {
+                m_context.m_output->writeError(
+                    ExitCode::GeneralFailure,
+                    u"Failed to fetch ATLauncher optional mods."_s);
+            }
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+
+        if (!resolve->wasSuccessful())
+        {
+            const ExitCode code =
+                exitCodeForResolveFailure(resolve->failureKind());
+            const QString reason =
+                !resolve->failReason().isEmpty()
+                    ? resolve->failReason()
+                    : u"Failed to fetch ATLauncher optional mods."_s;
+            m_context.m_output->writeError(code, reason);
+            finish(code);
+            return;
+        }
+
+        const auto& resolved = resolve->resolved();
+        const QVector<ATLauncher::VersionMod> optional_mods =
+            ATLauncher::collectOptionalMods(resolved.atl_manifest);
+
+        if (m_context.m_output->isJson())
+        {
+            QJsonArray mods_json;
+            for (const auto& mod : optional_mods)
+            {
+                QJsonObject item;
+                item.insert(u"name"_s, mod.name);
+                item.insert(u"version"_s, mod.version);
+                item.insert(u"description"_s, mod.description);
+                item.insert(u"defaultSelected"_s, mod.selected);
+                item.insert(u"recommended"_s, mod.recommended);
+                item.insert(u"hidden"_s, mod.effectively_hidden);
+                if (!mod.group.isEmpty())
+                {
+                    item.insert(u"group"_s, mod.group);
+                }
+                if (!mod.depends.isEmpty())
+                {
+                    item.insert(u"depends"_s,
+                                QJsonArray::fromStringList(mod.depends));
+                }
+                if (!mod.warning.isEmpty() &&
+                    resolved.atl_manifest.warnings.contains(mod.warning))
+                {
+                    item.insert(
+                        u"warning"_s,
+                        resolved.atl_manifest.warnings.value(mod.warning));
+                }
+                mods_json.append(item);
+            }
+
+            QJsonObject obj;
+            obj.insert(u"platform"_s, u"atlauncher"_s);
+            obj.insert(u"packId"_s, resolved.pack_id);
+            obj.insert(u"packName"_s, resolved.pack_name);
+            obj.insert(u"safeName"_s, resolved.pack_safe_name);
+            obj.insert(u"version"_s, resolved.version_name);
+            obj.insert(u"optionalMods"_s, mods_json);
+            m_context.m_output->writeJson(obj);
+        }
+        else if (optional_mods.isEmpty())
+        {
+            m_context.m_output->writeLine(
+                u"No optional mods for '%1' %2."_s.arg(resolved.pack_name,
+                                                       resolved.version_name));
+        }
+        else
+        {
+            for (const auto& mod : optional_mods)
+            {
+                QStringList tags;
+                if (mod.selected)
+                {
+                    tags.append(u"default"_s);
+                }
+                if (mod.recommended)
+                {
+                    tags.append(u"recommended"_s);
+                }
+                if (mod.effectively_hidden)
+                {
+                    tags.append(u"hidden"_s);
+                }
+                if (!mod.group.isEmpty())
+                {
+                    tags.append(u"group="_s + mod.group);
+                }
+                QString line = mod.name;
+                if (!tags.isEmpty())
+                {
+                    line += u" ["_s + tags.join(u", "_s) + u"]"_s;
+                }
+                if (!mod.description.isEmpty())
+                {
+                    line += u" - "_s + mod.description;
+                }
+                m_context.m_output->writeLine(line);
+            }
+        }
+
+        finish(ExitCode::Success);
+    }
+
+private:
+    Context m_context;
+    QString m_last_status;
+    unique_qobject_ptr<ModPlatform::ModpackResolveTask> m_resolve;
+};
+
 class ModpackUpdateCommand : public ModpackStagingCommand
 {
     Q_OBJECT
@@ -774,6 +1404,8 @@ QString actionRequiredKindName(ModPlatform::ActionRequiredKind kind)
             return u"dangerous-override"_s;
         case ModPlatform::ActionRequiredKind::LoaderVersionRequired:
             return u"loader-version-required"_s;
+        case ModPlatform::ActionRequiredKind::ThirdPartyDownloadsDisabled:
+            return u"third-party-downloads-disabled"_s;
         case ModPlatform::ActionRequiredKind::CurseForgeKeyRequired:
             return u"curseforge-key-required"_s;
     }
@@ -781,7 +1413,8 @@ QString actionRequiredKindName(ModPlatform::ActionRequiredKind kind)
 }
 
 QJsonObject actionRequiredToJson(
-    const ModPlatform::ModpackActionRequired& action)
+    const ModPlatform::ModpackActionRequired& action,
+    const QString& website_url)
 {
     QJsonObject obj;
     obj.insert(u"kind"_s, actionRequiredKindName(action.kind));
@@ -801,12 +1434,16 @@ QJsonObject actionRequiredToJson(
             u"availableLoaderVersions"_s,
             QJsonArray::fromStringList(action.available_loader_versions));
     }
+    if (!website_url.isEmpty())
+    {
+        obj.insert(u"websiteUrl"_s, website_url);
+    }
     return obj;
 }
 
 QString formatActionRequiredMessage(
     const ModPlatform::ModpackActionRequired& action,
-    const QString& legacy_import_source)
+    const QString& website_url, const QString& legacy_import_source)
 {
     QStringList lines;
     if (!action.message.isEmpty())
@@ -896,6 +1533,12 @@ QString formatActionRequiredMessage(
                              action.available_loader_versions.join(u", "_s));
             }
             break;
+        case ModPlatform::ActionRequiredKind::ThirdPartyDownloadsDisabled:
+            if (!website_url.isEmpty())
+            {
+                lines.append(u"Website: "_s + website_url);
+            }
+            break;
         case ModPlatform::ActionRequiredKind::CurseForgeKeyRequired:
             if (!quoted_source.isEmpty())
             {
@@ -921,8 +1564,11 @@ QString formatActionRequiredMessage(
 
 void registerModpackCommands(Registry& registry)
 {
-    registry.addGroup(u"modpack"_s, u"Import and update modpacks"_s);
+    registry.addGroup(u"modpack"_s,
+                      u"Import, install, inspect, and update modpacks"_s);
     registry.add(std::make_unique<ModpackDetail::ModpackImportCommand>());
+    registry.add(std::make_unique<ModpackDetail::ModpackInstallCommand>());
+    registry.add(std::make_unique<ModpackDetail::ModpackOptionalModsCommand>());
     registry.add(std::make_unique<ModpackDetail::ModpackUpdateCommand>());
 }
 
