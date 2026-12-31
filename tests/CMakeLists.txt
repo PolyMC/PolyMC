@@ -33,7 +33,9 @@ set(TEST_SOURCES
     Accessibility_test.cpp
     NBT_test.cpp
     ServersFile_test.cpp
+    ContentUtils_test.cpp
     CliContent_test.cpp
+    CliContentApp_test.cpp
 )
 
 set(TEST_NAMES "")

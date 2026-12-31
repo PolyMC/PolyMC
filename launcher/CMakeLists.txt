@@ -35,6 +35,7 @@ set(LAUNCHER_SOURCES
     Version.cpp
     VersionProxyModel.cpp
     cli/Command.cpp
+    cli/ContentCommands.cpp
     cli/InfoCommand.cpp
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
