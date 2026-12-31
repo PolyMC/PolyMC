@@ -48,6 +48,7 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
+#include <QUuid>
 
 #include <array>
 #include <optional>
@@ -238,16 +239,20 @@ bool metadataEqual(const Metadata::ModStruct* first,
 }  // namespace
 
 ResourceFolderModel::ResourceFolderModel(QDir dir, Kind kind, bool indexed,
-                                         QObject* parent)
+                                         QObject* parent, bool read_only)
     : QAbstractListModel(parent),
       m_kind(kind),
       m_is_indexed(indexed),
+      m_read_only(read_only),
       m_dir(std::move(dir)),
       m_watcher(new QFileSystemWatcher(this)),
       m_watcher_update_timer(new QTimer(this)),
       m_thread_pool(new QThreadPool(this))
 {
-    FS::ensureFolderPathExists(m_dir.absolutePath());
+    if (!m_read_only)
+    {
+        FS::ensureFolderPathExists(m_dir.absolutePath());
+    }
 
     m_dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
                     QDir::Dirs);
@@ -310,6 +315,10 @@ int ResourceFolderModel::columnIndex(Column column) const noexcept
 
 bool ResourceFolderModel::startWatching()
 {
+    if (m_read_only)
+    {
+        return false;
+    }
     FS::ensureFolderPathExists(m_dir.absolutePath());
     QStringList paths = {m_dir.absolutePath()};
     if (m_is_indexed)
@@ -444,7 +453,11 @@ Result<> ResourceFolderModel::installResource(QString path)
 
     const QString new_path =
         FS::normalizePath(m_dir.filePath(file_info.fileName()));
-    if (source_path == new_path)
+    const QString canonical_source = file_info.canonicalFilePath();
+    const QString canonical_new = QFileInfo(new_path).canonicalFilePath();
+    if (source_path == new_path ||
+        (!canonical_source.isEmpty() && !canonical_new.isEmpty() &&
+         canonical_source == canonical_new))
     {
         qCWarning(lcMinecraft) << "Overwriting the mod (" << source_path
                                << ") with itself makes no sense...";
@@ -457,43 +470,81 @@ Result<> ResourceFolderModel::installResource(QString path)
         case ResourceType::ZIPFILE:
         case ResourceType::LITEMOD:
         {
-            for (const QString& old_path :
-                 {new_path, Resource::toggleDisabledSuffix(new_path)})
+            const QString twin_path = Resource::toggleDisabledSuffix(new_path);
+            if (!m_can_interact &&
+                (QFile::exists(new_path) || QFile::exists(twin_path)))
             {
-                if (!QFile::exists(old_path))
-                {
-                    continue;
-                }
-                if (!m_can_interact)
-                {
-                    qCWarning(lcMinecraft)
-                        << "Refusing to overwrite existing resource while "
-                           "locked:"
-                        << old_path;
-                    return Unexpected(
-                        tr("Cannot overwrite an existing file while the "
-                           "instance is running."));
-                }
-                QFile old_file(old_path);
-                if (!old_file.remove())
-                {
-                    qCCritical(lcMinecraft) << "Cleaning up new location ("
-                                            << old_path << ") was unsuccessful!"
-                                            << old_file.errorString();
-                    return Unexpected(tr("Failed to remove existing file: %1")
-                                          .arg(old_file.errorString()));
-                }
-                qCDebug(lcMinecraft) << old_path << "has been deleted.";
+                qCWarning(lcMinecraft)
+                    << "Refusing to overwrite existing resource while "
+                       "locked:"
+                    << new_path;
+                return Unexpected(
+                    tr("Cannot overwrite an existing file while the "
+                       "instance is running."));
             }
 
-            QFile source_file(source_path);
-            if (!source_file.copy(new_path))
+            if (!FS::ensureFolderPathExists(m_dir.absolutePath()))
             {
-                qCCritical(lcMinecraft) << "Copy from" << source_path << "to"
-                                        << new_path << "has failed:"
-                                        << source_file.errorString();
-                return Unexpected(tr("Failed to copy file: %1")
-                                      .arg(source_file.errorString()));
+                qCCritical(lcMinecraft)
+                    << "Failed to create resource directory:"
+                    << m_dir.absolutePath();
+                return Unexpected(tr("Failed to create resource directory."));
+            }
+
+            QString temp_path;
+            for (int attempt = 0; attempt < 16; ++attempt)
+            {
+                const QString candidate = m_dir.filePath(
+                    u".tmp-install-"_s +
+                    QUuid::createUuid().toString(QUuid::Id128));
+                const QFileInfo candidate_info(candidate);
+                if (!candidate_info.exists() && !candidate_info.isSymLink())
+                {
+                    temp_path = candidate;
+                    break;
+                }
+            }
+            if (temp_path.isEmpty())
+            {
+                qCCritical(lcMinecraft)
+                    << "Failed to pick temporary file name in"
+                    << m_dir.absolutePath();
+                return Unexpected(tr("Failed to create temporary file."));
+            }
+
+            {
+                QFile src_file(source_path);
+                if (!src_file.copy(temp_path))
+                {
+                    FS::deletePath(temp_path);
+                    qCCritical(lcMinecraft)
+                        << "Copy from" << source_path << "to" << new_path
+                        << "has failed:" << src_file.errorString();
+                    return Unexpected(tr("Failed to copy file: %1")
+                                          .arg(src_file.errorString()));
+                }
+            }
+
+            if (!FS::replaceFile(temp_path, new_path))
+            {
+                FS::deletePath(temp_path);
+                qCCritical(lcMinecraft) << "Failed to replace" << new_path
+                                        << "with" << temp_path;
+                return Unexpected(tr("Failed to replace existing file."));
+            }
+
+            if (twin_path != new_path && QFile::exists(twin_path))
+            {
+                QFile twin_file(twin_path);
+                if (!twin_file.remove())
+                {
+                    qCCritical(lcMinecraft)
+                        << "Cleaning up alternate location (" << twin_path
+                        << ") was unsuccessful!" << twin_file.errorString();
+                    return Unexpected(tr("Failed to remove existing file: %1")
+                                          .arg(twin_file.errorString()));
+                }
+                qCDebug(lcMinecraft) << twin_path << "has been deleted.";
             }
 
             FS::updateTimestamp(new_path);
@@ -538,6 +589,10 @@ Result<> ResourceFolderModel::installResource(QString path)
 
 bool ResourceFolderModel::uninstallResource(QString filename, bool preserve)
 {
+    if (m_read_only)
+    {
+        return false;
+    }
     Resource* target = nullptr;
     const QString alternate = Resource::toggleDisabledSuffix(filename);
     for (auto& resource : m_resources)
@@ -574,7 +629,7 @@ bool ResourceFolderModel::uninstallResource(QString filename, bool preserve)
 
 bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
 {
-    if (!m_can_interact)
+    if (!canInteract())
     {
         return false;
     }
@@ -584,6 +639,7 @@ bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
         return true;
     }
 
+    bool succeeded = true;
     for (const auto& model_index : indexes)
     {
         if (!validateIndex(model_index) || model_index.column() != 0)
@@ -592,19 +648,24 @@ bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
         }
 
         auto& resource = m_resources.at(static_cast<size_t>(model_index.row()));
+        bool destroyed = false;
         if (m_is_indexed)
         {
             QDir index_dir = indexDir();
-            resource->destroy(index_dir);
+            destroyed = resource->destroy(index_dir);
         }
         else
         {
-            resource->destroy();
+            destroyed = resource->destroy();
+        }
+        if (!destroyed)
+        {
+            succeeded = false;
         }
     }
 
     update();
-    return true;
+    return succeeded;
 }
 
 QList<Resource*> ResourceFolderModel::selectedResources(
@@ -757,7 +818,7 @@ QString ResourceFolderModel::packFormatToolTip() const
 bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
                                              EnableAction action)
 {
-    if (!m_can_interact)
+    if (!canInteract())
     {
         return false;
     }
@@ -910,7 +971,7 @@ void ResourceFolderModel::parseTaskFinished()
         }
     }
 
-    if (resource->resolutionTicket() == ticket)
+    if (entry.m_resource && entry.m_resource->resolutionTicket() == ticket)
     {
         resource->finishResolving(succeeded || resource->isResolved());
     }
@@ -1017,7 +1078,7 @@ Task* ResourceFolderModel::createUpdateTask()
 {
     auto* task = new BasicFolderLoadTask(
         m_dir, m_is_indexed ? indexDir() : QDir(), m_is_indexed,
-        m_first_folder_load, resourceCreatorForKind(m_kind));
+        m_first_folder_load && !m_read_only, resourceCreatorForKind(m_kind));
     m_first_folder_load = false;
     return task;
 }

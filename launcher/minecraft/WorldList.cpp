@@ -50,30 +50,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QList<World> loadWorlds(const QString& path)
-{
-    QDir dir(path);
-    dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
-                  QDir::Dirs);
-    dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
-
-    QList<World> worlds;
-    const auto folder_contents = dir.entryInfoList();
-    for (const QFileInfo& entry : folder_contents)
-    {
-        if (!entry.isDir())
-        {
-            continue;
-        }
-
-        if (auto world = World::fromPath(entry); world)
-        {
-            worlds.append(std::move(world).value());
-        }
-    }
-    return worlds;
-}
-
 void installWorlds(const QList<QFileInfo>& files, const QString& destination)
 {
     for (const QFileInfo& file : files)
@@ -97,9 +73,41 @@ void installWorlds(const QList<QFileInfo>& files, const QString& destination)
 }
 }  // namespace
 
-WorldList::WorldList(const QString& dir) : QAbstractListModel(), m_dir(dir)
+QList<World> WorldList::scanDirectory(const QString& path)
 {
-    FS::ensureFolderPathExists(m_dir.absolutePath());
+    QDir dir(path);
+    if (!dir.exists() || !dir.isReadable())
+    {
+        return {};
+    }
+    dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
+                  QDir::Dirs);
+    dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
+
+    QList<World> worlds;
+    const auto folder_contents = dir.entryInfoList();
+    for (const QFileInfo& entry : folder_contents)
+    {
+        if (!entry.isDir())
+        {
+            continue;
+        }
+
+        if (auto world = World::fromPath(entry); world)
+        {
+            worlds.append(std::move(world).value());
+        }
+    }
+    return worlds;
+}
+
+WorldList::WorldList(const QString& dir, bool read_only)
+    : QAbstractListModel(), m_read_only(read_only), m_dir(dir)
+{
+    if (!m_read_only)
+    {
+        FS::ensureFolderPathExists(m_dir.absolutePath());
+    }
     m_dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
                     QDir::Dirs);
     m_dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
@@ -141,7 +149,7 @@ void WorldList::updateFinished()
 
 void WorldList::startWatching()
 {
-    if (is_watching)
+    if (is_watching || m_read_only)
     {
         return;
     }
@@ -188,7 +196,7 @@ bool WorldList::update()
         return true;
     }
     m_update_watcher.setFuture(
-        QtConcurrent::run(loadWorlds, m_dir.absolutePath()));
+        QtConcurrent::run(&WorldList::scanDirectory, m_dir.absolutePath()));
     return true;
 }
 

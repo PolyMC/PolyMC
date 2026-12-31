@@ -92,8 +92,14 @@ public:
 
     explicit ResourceFolderModel(QDir dir, Kind kind = Kind::Generic,
                                  bool indexed = false,
-                                 QObject* parent = nullptr);
+                                 QObject* parent = nullptr,
+                                 bool read_only = false);
     ~ResourceFolderModel() override;
+
+    [[nodiscard]] bool isReadOnly() const noexcept
+    {
+        return m_read_only;
+    }
 
     [[nodiscard]] Kind kind() const noexcept
     {
@@ -194,11 +200,11 @@ public:
     [[nodiscard]] SortType columnToSortKey(size_t column) const;
     [[nodiscard]] bool canInteract() const noexcept
     {
-        return m_can_interact;
+        return !m_read_only && m_can_interact;
     }
     [[nodiscard]] bool canAdd() const noexcept
     {
-        return m_can_interact || m_can_add;
+        return !m_read_only && (m_can_interact || m_can_add);
     }
 
 public Q_SLOTS:
@@ -242,6 +248,7 @@ private:
     bool m_can_interact = true;
     bool m_can_add = false;
     bool m_is_indexed = false;
+    bool m_read_only = false;
     bool m_first_folder_load = true;
     QDir m_dir;
     std::vector<Resource::Ptr> m_resources;

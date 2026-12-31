@@ -52,7 +52,9 @@ public:
         IconFileRole
     };
 
-    WorldList(const QString& dir);
+    [[nodiscard]] static QList<World> scanDirectory(const QString& path);
+
+    WorldList(const QString& dir, bool read_only = false);
     ~WorldList() override;
 
     QVariant data(const QModelIndex& index,
@@ -142,6 +144,7 @@ private:
 protected:
     QFileSystemWatcher* m_watcher;
     bool is_watching;
+    bool m_read_only = false;
     QDir m_dir;
     QList<World> worlds;
     QFutureWatcher<QList<World>> m_update_watcher;
