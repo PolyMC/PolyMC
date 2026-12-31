@@ -100,13 +100,6 @@ QString toWindowsJavaPath(const QString& path)
 LaunchGameStep::LaunchGameStep(LaunchTask* parent, Mode mode)
     : LaunchStep(parent), m_mode(mode)
 {
-    const auto instance = parent->instance();
-    if (instance->settings()->get(u"CloseAfterLaunch"_s).toBool())
-    {
-        connect(&m_process, &LoggedProcess::log, this,
-                &LaunchGameStep::closeWindowsOnLogin);
-    }
-
     connect(&m_process, &LoggedProcess::log, this, &LaunchGameStep::logLines);
     connect(&m_process, &LoggedProcess::stateChanged, this,
             &LaunchGameStep::onStateChanged);
@@ -129,6 +122,12 @@ void LaunchGameStep::closeWindowsOnLogin(QStringList lines)
 void LaunchGameStep::executeTask()
 {
     const auto instance = m_parent->instance();
+    if (!m_parent->isHeadless() &&
+        instance->settings()->get(u"CloseAfterLaunch"_s).toBool())
+    {
+        connect(&m_process, &LoggedProcess::log, this,
+                &LaunchGameStep::closeWindowsOnLogin, Qt::UniqueConnection);
+    }
     QStringList args = instance->javaArguments();
     auto class_path = instance->getClassPath();
 
@@ -183,6 +182,13 @@ void LaunchGameStep::executeTask()
     const auto java_path = FS::resolveExecutable(instance->javaPath());
     m_process.setProcessEnvironment(instance->createLaunchEnvironment());
     m_process.setDetachable(true);
+#if defined(Q_OS_UNIX) && QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    if (m_parent->isHeadless())
+    {
+        m_process.setUnixProcessParameters(
+            QProcess::UnixProcessFlag::CreateNewSession);
+    }
+#endif
 
     const QString wrapper_command_line = instance->getWrapperCommand().trimmed();
     if (!wrapper_command_line.isEmpty())
@@ -237,7 +243,8 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         case LoggedProcess::Crashed:
         {
-            if (m_parent->instance()
+            if (!m_parent->isHeadless() &&
+                m_parent->instance()
                     ->settings()
                     ->get(u"CloseAfterLaunch"_s)
                     .toBool())
@@ -245,14 +252,18 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
                 APPLICATION->showMainWindow();
             }
             m_parent->setPid(-1);
+            m_parent->setProcessCrashed(state == LoggedProcess::Crashed);
+            m_parent->setGameAborted(state == LoggedProcess::Aborted);
             m_parent->setExitCode(
                 state == LoggedProcess::Aborted ? -1 : m_process.exitCode());
+            m_parent->markGameFinished();
             emitFailed(u"Game crashed."_s);
             return;
         }
         case LoggedProcess::Finished:
         {
-            if (m_parent->instance()
+            if (!m_parent->isHeadless() &&
+                m_parent->instance()
                     ->settings()
                     ->get(u"CloseAfterLaunch"_s)
                     .toBool())
@@ -260,8 +271,11 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
                 APPLICATION->showMainWindow();
             }
             m_parent->setPid(-1);
+            m_parent->setProcessCrashed(false);
+            m_parent->setGameAborted(false);
             const auto exit_code = m_process.exitCode();
             m_parent->setExitCode(exit_code);
+            m_parent->markGameFinished();
             if (exit_code != 0)
             {
                 emitFailed(u"Game crashed."_s);
@@ -301,6 +315,24 @@ void LaunchGameStep::proceed()
         m_process.write("launch\n");
         m_may_proceed = false;
     }
+}
+
+bool LaunchGameStep::requestGracefulStop()
+{
+    if (m_mode == Mode::LauncherPart && m_may_proceed)
+    {
+        m_may_proceed = false;
+        m_process.write("abort\n");
+        return true;
+    }
+
+    const auto state = m_process.state();
+    if (state == LoggedProcess::Running || state == LoggedProcess::Starting)
+    {
+        m_process.terminate();
+        return true;
+    }
+    return false;
 }
 
 bool LaunchGameStep::abort()
