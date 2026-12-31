@@ -76,6 +76,15 @@ private: /* data */
     QString m_id;
 };
 
+enum class LocalPeerRequestStatus
+{
+    Ok,
+    NotConnected,
+    TimedOut,
+    PeerClosed,
+    Failed,
+};
+
 class LocalPeer : public QObject
 {
     Q_OBJECT
@@ -95,10 +104,15 @@ public:
     bool isOtherInstanceRunning();
     bool tryAcquireLock();
     SendStatus sendMessageWithStatus(const QByteArray &message, int timeout);
+    LocalPeerRequestStatus sendRequestToExisting(const QByteArray &message,
+                                                 QByteArray &reply,
+                                                 int timeout);
     ApplicationId applicationId() const;
 
+    void dispatchRequest(const QByteArray &message, QByteArray &reply);
+
 Q_SIGNALS:
-    void messageReceived(const QByteArray &message);
+    void requestReceived(const QByteArray &message, QByteArray *reply);
 
 protected Q_SLOTS:
     void receiveConnection();

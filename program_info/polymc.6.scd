@@ -81,6 +81,57 @@ only when a name is ambiguous.
 	Show launcher version, build platform, resolved data folder, and whether
 	another PolyMC process is currently running on that data folder.
 
+# PEER PROTOCOL
+
+A running GUI PolyMC instance listens on a per-data-directory local socket
+(LocalPeer) for single-instance coordination and remote control commands.
+
+Each request is framed as a 32-bit big-endian unsigned byte length followed by
+a UTF-8 JSON object with strict schema validation:
+
+```
+{"command": "<name>", "args": {"<key>": "<value>"}}
+```
+
+Unknown top-level fields, non-string argument values, unknown commands, and
+unexpected argument keys are rejected. The peer acknowledges every received
+message with the 3-byte ASCII string _ack_, followed by a 32-bit big-endian
+unsigned byte length and a UTF-8 JSON reply object:
+
+```
+{"ok": true, "exitCode": 0, "message": "..."}
+```
+
+Supported peer commands:
+
+*activate*
+	Bring the running PolyMC main window to the foreground. Takes no
+	arguments.
+
+*import*
+	Trigger modpack/instance import in the running GUI. Arguments: *path*
+	(required non-empty file path or URL).
+
+*launch*
+	Launch an instance in the running PolyMC process. Arguments: *id*
+	(required instance ID), *server* (optional validated server address),
+	*profile* (optional account identifier), *mode* (optional: _online_,
+	_offline_, or _demo_; defaults to _online_), *offlineName* (optional
+	player name for offline/demo mode; requires *noninteractive* set to
+	_true_), *noninteractive* (optional: _true_ or _false_; when _true_,
+	performs all checks headlessly without opening dialogs and reports
+	errors in the reply).
+
+*kill*
+	Force-terminate a running instance without showing a confirmation dialog.
+	Arguments: *id* (required instance ID).
+
+*pause*
+	Suspend a running instance. Arguments: *id* (required instance ID).
+
+*resume*
+	Resume a paused instance. Arguments: *id* (required instance ID).
+
 # EXIT STATUS
 
 *0*

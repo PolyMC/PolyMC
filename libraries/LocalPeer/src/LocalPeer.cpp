@@ -48,6 +48,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QMetaObject>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QTimer>
 
@@ -71,13 +73,80 @@ constexpr int k_receive_timeout_ms = 2000;
 constexpr int k_ack_timeout_ms = 1000;
 constexpr quint32 k_max_message_bytes = 16 * 1024 * 1024;
 
+int remainingTimeoutMs(const QElapsedTimer& timer, int timeout)
+{
+    if (timeout < 0)
+    {
+        return -1;
+    }
+    const qint64 remaining = static_cast<qint64>(timeout) - timer.elapsed();
+    return remaining > 0 ? static_cast<int>(remaining) : 0;
+}
+
+bool connectToPeerSocket(QLocalSocket& socket, const QString& socket_name,
+                         int timeout)
+{
+    const int tries = 2;
+    const int connect_timeout = timeout < 0 ? -1 : timeout / 2;
+    for (int i = 0; i < tries; ++i)
+    {
+        // Try twice, in case the other instance is just starting up
+        socket.connectToServer(socket_name);
+        if (socket.waitForConnected(connect_timeout))
+        {
+            return true;
+        }
+        if (i < (tries - 1))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+    }
+    return false;
+}
+
+bool readExactBytes(QLocalSocket& socket, qsizetype count,
+                    const QElapsedTimer& timer, int timeout, QByteArray& out)
+{
+    out.clear();
+    out.reserve(count);
+    while (out.size() < count)
+    {
+        if (socket.bytesAvailable() > 0)
+        {
+            const QByteArray chunk = socket.read(count - out.size());
+            if (!chunk.isEmpty())
+            {
+                out.append(chunk);
+                continue;
+            }
+        }
+        if (socket.state() == QLocalSocket::UnconnectedState)
+        {
+            return false;
+        }
+        const int wait_ms = remainingTimeoutMs(timer, timeout);
+        if (timeout >= 0 && wait_ms <= 0)
+        {
+            return false;
+        }
+        if (!socket.waitForReadyRead(wait_ms))
+        {
+            if (socket.bytesAvailable() == 0)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 class LocalPeerConnection : public QObject
 {
     Q_OBJECT
 
 public:
-    LocalPeerConnection(QLocalSocket* socket, QObject* parent)
-        : QObject(parent), m_socket(socket)
+    LocalPeerConnection(QLocalSocket* socket, LocalPeer* parent)
+        : QObject(parent), m_peer(parent), m_socket(socket)
     {
         m_socket->setParent(this);
         m_timeout.setSingleShot(true);
@@ -103,9 +172,6 @@ public:
             onDisconnected();
         }
     }
-
-Q_SIGNALS:
-    void messageReady(const QByteArray& message);
 
 private Q_SLOTS:
     void onReadyRead()
@@ -160,19 +226,52 @@ private Q_SLOTS:
 
             if (m_buffer.size() == expected)
             {
-                m_state = State::SendingAck;
-                m_socket->write(ack, qstrlen(ack));
-                m_socket->flush();
-                Q_EMIT messageReady(m_buffer);
-                m_buffer.clear();
-                if (m_socket->state() == QLocalSocket::UnconnectedState)
-                {
-                    finish();
-                    return;
-                }
-                m_timeout.start(k_ack_timeout_ms);
+                m_state = State::AwaitingReply;
+                m_timeout.stop();
+                QMetaObject::invokeMethod(
+                    this, &LocalPeerConnection::dispatchReceived,
+                    Qt::QueuedConnection);
             }
         }
+    }
+
+    void dispatchReceived()
+    {
+        if (m_finished)
+        {
+            return;
+        }
+
+        const QByteArray payload = std::move(m_buffer);
+        m_buffer.clear();
+
+        QPointer<LocalPeerConnection> self(this);
+        QPointer<LocalPeer> peer(m_peer);
+        QByteArray reply;
+        if (peer)
+        {
+            peer->dispatchRequest(payload, reply);
+        }
+        if (!self || m_finished)
+        {
+            return;
+        }
+        m_state = State::SendingAck;
+        m_socket->write(ack, qstrlen(ack));
+        if (!reply.isEmpty() &&
+            reply.size() <= static_cast<qsizetype>(k_max_message_bytes))
+        {
+            QDataStream ds(m_socket);
+            ds.writeBytes(reply.constData(), static_cast<uint>(reply.size()));
+        }
+        m_socket->flush();
+
+        if (m_socket->state() == QLocalSocket::UnconnectedState)
+        {
+            finish();
+            return;
+        }
+        m_timeout.start(k_ack_timeout_ms);
     }
 
     void onDisconnected()
@@ -181,7 +280,9 @@ private Q_SLOTS:
         {
             return;
         }
-        if (m_state != State::SendingAck && m_socket->bytesAvailable() > 0)
+        if ((m_state == State::ReadingHeader ||
+             m_state == State::ReadingBody) &&
+            m_socket->bytesAvailable() > 0)
         {
             onReadyRead();
             if (m_finished)
@@ -249,6 +350,7 @@ private:
     {
         ReadingHeader,
         ReadingBody,
+        AwaitingReply,
         SendingAck
     };
 
@@ -268,6 +370,7 @@ private:
         deleteLater();
     }
 
+    QPointer<LocalPeer> m_peer;
     QLocalSocket* m_socket = nullptr;
     QTimer m_timeout;
     QByteArray m_buffer;
@@ -342,6 +445,7 @@ LocalPeer::LocalPeer(QObject * parent, const ApplicationId &appId)
     lockFile.reset(new QLockFile(lockName));
     lockFile->setStaleLockTime(0);
     server.reset(new QLocalServer());
+    server->setSocketOptions(QLocalServer::UserAccessOption);
 }
 
 LocalPeer::~LocalPeer()
@@ -484,31 +588,14 @@ LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
     const QByteArray &message, int timeout)
 {
     QLocalSocket socket;
-    bool connOk = false;
-    int tries = 2;
-    for(int i = 0; i < tries; i++) {
-        // Try twice, in case the other instance is just starting up
-        socket.connectToServer(socketName);
-        connOk = socket.waitForConnected(timeout/2);
-        if (connOk)
-        {
-            break;
-        }
-        if (i < (tries - 1))
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        }
-    }
-    if (!connOk)
+    if (!connectToPeerSocket(socket, socketName, timeout))
     {
         return SendStatus::NoListener;
     }
 
-    QByteArray uMsg(message);
     QDataStream ds(&socket);
-
-    ds.writeBytes(uMsg.constData(), uMsg.size());
-    if(!socket.waitForBytesWritten(timeout))
+    ds.writeBytes(message.constData(), static_cast<uint>(message.size()));
+    if (!socket.waitForBytesWritten(timeout))
     {
         if (socket.error() == QLocalSocket::PeerClosedError ||
             socket.state() == QLocalSocket::UnconnectedState)
@@ -553,14 +640,105 @@ LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
     return SendStatus::Delivered;
 }
 
+LocalPeerRequestStatus LocalPeer::sendRequestToExisting(
+    const QByteArray &message, QByteArray &reply, int timeout)
+{
+    reply.clear();
+    if (message.size() > static_cast<qsizetype>(k_max_message_bytes))
+    {
+        return LocalPeerRequestStatus::Failed;
+    }
+
+    QLocalSocket socket;
+    if (!connectToPeerSocket(socket, socketName, timeout))
+    {
+        return LocalPeerRequestStatus::NotConnected;
+    }
+
+    QElapsedTimer timer;
+    timer.start();
+
+    QDataStream ds(&socket);
+    ds.writeBytes(message.constData(), static_cast<uint>(message.size()));
+    if (!socket.waitForBytesWritten(remainingTimeoutMs(timer, timeout)))
+    {
+        if (socket.error() == QLocalSocket::PeerClosedError ||
+            socket.state() == QLocalSocket::UnconnectedState)
+        {
+            return LocalPeerRequestStatus::PeerClosed;
+        }
+        return socket.error() == QLocalSocket::SocketTimeoutError
+                   ? LocalPeerRequestStatus::TimedOut
+                   : LocalPeerRequestStatus::Failed;
+    }
+
+    const qsizetype ack_len = static_cast<qsizetype>(qstrlen(ack));
+    QByteArray ack_bytes;
+    if (!readExactBytes(socket, ack_len, timer, timeout, ack_bytes))
+    {
+        if (ack_bytes.isEmpty() &&
+            (socket.error() == QLocalSocket::PeerClosedError ||
+             socket.state() == QLocalSocket::UnconnectedState))
+        {
+            return LocalPeerRequestStatus::PeerClosed;
+        }
+        const bool timed_out =
+            socket.error() == QLocalSocket::SocketTimeoutError ||
+            (timeout >= 0 && timer.elapsed() >= timeout &&
+             socket.state() == QLocalSocket::ConnectedState);
+        return timed_out ? LocalPeerRequestStatus::TimedOut
+                         : LocalPeerRequestStatus::Failed;
+    }
+    if (ack_bytes != ack)
+    {
+        return LocalPeerRequestStatus::Failed;
+    }
+
+    QByteArray header;
+    if (!readExactBytes(socket, static_cast<qsizetype>(sizeof(quint32)), timer,
+                        timeout, header))
+    {
+        const bool timed_out =
+            socket.error() == QLocalSocket::SocketTimeoutError ||
+            (timeout >= 0 && timer.elapsed() >= timeout &&
+             socket.state() == QLocalSocket::ConnectedState);
+        return timed_out ? LocalPeerRequestStatus::TimedOut
+                         : LocalPeerRequestStatus::Failed;
+    }
+
+    quint32 reply_size = 0;
+    QDataStream header_stream(header);
+    header_stream >> reply_size;
+    if (header_stream.status() != QDataStream::Ok ||
+        reply_size > k_max_message_bytes)
+    {
+        return LocalPeerRequestStatus::Failed;
+    }
+
+    if (!readExactBytes(socket, static_cast<qsizetype>(reply_size), timer,
+                        timeout, reply))
+    {
+        reply.clear();
+        const bool timed_out =
+            socket.error() == QLocalSocket::SocketTimeoutError ||
+            (timeout >= 0 && timer.elapsed() >= timeout &&
+             socket.state() == QLocalSocket::ConnectedState);
+        return timed_out ? LocalPeerRequestStatus::TimedOut
+                         : LocalPeerRequestStatus::Failed;
+    }
+    return LocalPeerRequestStatus::Ok;
+}
+
+void LocalPeer::dispatchRequest(const QByteArray &message, QByteArray &reply)
+{
+    Q_EMIT requestReceived(message, &reply);
+}
 
 void LocalPeer::receiveConnection()
 {
     while (QLocalSocket* socket = server->nextPendingConnection())
     {
         auto* connection = new LocalPeerConnection(socket, this);
-        connect(connection, &LocalPeerConnection::messageReady, this,
-                &LocalPeer::messageReceived, Qt::QueuedConnection);
         connection->start();
     }
 }
