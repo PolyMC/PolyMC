@@ -332,6 +332,30 @@ bool createFakeInstance(const QString& instances_dir, const QString& id,
 
 }  // namespace
 
+class PeerRequestCollector : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit PeerRequestCollector(QObject* parent = nullptr) : QObject(parent)
+    {
+    }
+
+    const QList<QByteArray>& messages() const noexcept
+    {
+        return m_messages;
+    }
+
+public Q_SLOTS:
+    void onRequest(const QByteArray& message, QByteArray* /*reply*/)
+    {
+        m_messages.append(message);
+    }
+
+private:
+    QList<QByteArray> m_messages;
+};
+
 class CliTest : public QObject
 {
     Q_OBJECT
@@ -1061,7 +1085,9 @@ private Q_SLOTS:
             LocalPeer server_peer(nullptr, app_id);
             QVERIFY(!server_peer.isClient());
 
-            QSignalSpy msg_spy(&server_peer, &LocalPeer::messageReceived);
+            PeerRequestCollector collector;
+            connect(&server_peer, &LocalPeer::requestReceived, &collector,
+                    &PeerRequestCollector::onRequest);
 
             LocalPeer cli_peer(nullptr, app_id);
             QVERIFY(cli_peer.isOtherInstanceRunning());
@@ -1073,8 +1099,8 @@ private Q_SLOTS:
             QTRY_VERIFY_WITH_TIMEOUT(sender.isFinished(), 3000);
             QVERIFY(sender.wait());
             QVERIFY(sender.sent());
-            QTRY_COMPARE_WITH_TIMEOUT(msg_spy.count(), 1, 1000);
-            QCOMPARE(msg_spy.at(0).at(0).toByteArray(), payload);
+            QTRY_COMPARE_WITH_TIMEOUT(collector.messages().size(), 1, 1000);
+            QCOMPARE(collector.messages().at(0), payload);
         }
 
         // Lock-only peer (mutating headless CLI): probe reports running,

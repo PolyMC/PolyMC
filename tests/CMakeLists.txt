@@ -29,6 +29,7 @@ set(TEST_SOURCES
     Commandline_test.cpp
     Cli_test.cpp
     CliApp_test.cpp
+    LaunchCli_test.cpp
     ModPlatform_test.cpp
     Theme_test.cpp
     AssetColorSampler_test.cpp
