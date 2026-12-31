@@ -17,6 +17,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/Mod.h"
+#include "modplatform/ContentUtils.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
@@ -81,6 +82,14 @@ ResolveDependenciesTask::~ResolveDependenciesTask()
         disconnect(m_current_job.get(), nullptr, this, nullptr);
         m_current_job->abort();
     }
+}
+
+void ResolveDependenciesTask::setTarget(QString mc_version,
+                                        ModPlatform::ModLoaderTypes loaders)
+{
+    m_target_mc_version = std::move(mc_version);
+    m_target_loaders = loaders;
+    m_has_target_override = true;
 }
 
 QString ResolveDependenciesTask::unresolvedText() const
@@ -150,14 +159,28 @@ void ResolveDependenciesTask::executeTask()
     setProgress(0, 0);
 
     auto* instance = m_instance.data();
-    if (!instance)
+    if (!m_has_target_override && !instance)
     {
         emitSucceeded();
         return;
     }
-    const auto profile = instance->getPackProfile();
-    m_minecraft_version = profile->getComponentVersion(u"net.minecraft"_s);
-    m_loaders = profile->getModLoaders();
+    if (m_has_target_override)
+    {
+        m_minecraft_version =
+            !m_target_mc_version.isEmpty()
+                ? m_target_mc_version
+                : (instance ? ModPlatform::instanceMcVersion(instance)
+                            : QString());
+        m_loaders = m_target_loaders != ModPlatform::Unspecified
+                        ? m_target_loaders
+                        : (instance ? ModPlatform::instanceModLoaders(instance)
+                                    : ModPlatform::ModLoaderTypes());
+    }
+    else
+    {
+        m_minecraft_version = ModPlatform::instanceMcVersion(instance);
+        m_loaders = ModPlatform::instanceModLoaders(instance);
+    }
 
     for (auto* mod : std::as_const(m_installed))
     {
@@ -359,10 +382,13 @@ void ResolveDependenciesTask::fetchProject()
 
 void ResolveDependenciesTask::fetchVersions()
 {
-    ModAPI::VersionSearchArgs args{m_active_target.project,
-                                   {Version(m_minecraft_version)},
-                                   m_loaders,
-                                   ModAPI::Mod};
+    std::list<Version> versions;
+    if (!m_minecraft_version.isEmpty())
+    {
+        versions.emplace_back(m_minecraft_version);
+    }
+    ModAPI::VersionSearchArgs args{m_active_target.project, std::move(versions),
+                                   m_loaders, ModAPI::Mod};
     if (m_active_target.provider == ModPlatform::Provider::FLAME)
     {
         const FlameAPI api;

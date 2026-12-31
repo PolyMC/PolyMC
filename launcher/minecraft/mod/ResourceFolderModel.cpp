@@ -953,6 +953,10 @@ void ResourceFolderModel::parseTaskFinished()
     Resource* resource = entry.m_resource.get();
     if (!resource)
     {
+        if (m_active_parse_tasks.empty())
+        {
+            Q_EMIT parseFinished();
+        }
         return;
     }
 
@@ -974,6 +978,10 @@ void ResourceFolderModel::parseTaskFinished()
     if (entry.m_resource && entry.m_resource->resolutionTicket() == ticket)
     {
         resource->finishResolving(succeeded || resource->isResolved());
+    }
+    if (m_active_parse_tasks.empty())
+    {
+        Q_EMIT parseFinished();
     }
 }
 

@@ -206,6 +206,10 @@ public:
     {
         return !m_read_only && (m_can_interact || m_can_add);
     }
+    [[nodiscard]] bool hasActiveTasks() const noexcept
+    {
+        return m_current_update_task != nullptr || !m_active_parse_tasks.empty();
+    }
 
 public Q_SLOTS:
     void enableInteraction(bool enabled);
@@ -217,6 +221,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void updateFinished();
+    void parseFinished();
 
 private Q_SLOTS:
     void directoryChanged(const QString& path);
