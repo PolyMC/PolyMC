@@ -19,6 +19,7 @@
 
 #include "BuildConfig.h"
 #include "cli/Registry.h"
+#include "minecraft/launch/MinecraftServerTarget.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -416,6 +417,19 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
             u"--server and --profile can only be used in combination with "
             "--launch."_s;
         return result;
+    }
+
+    if (has_server)
+    {
+        const auto server_res =
+            MinecraftServerTarget::parseStrict(result.m_server);
+        if (!server_res)
+        {
+            result.m_mode = ParseMode::UsageError;
+            result.m_message =
+                u"Invalid --server address: %1"_s.arg(server_res.error());
+            return result;
+        }
     }
 
     result.m_mode = ParseMode::Gui;

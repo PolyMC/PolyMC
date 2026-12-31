@@ -37,6 +37,11 @@ Here are the current features of PolyMC.
 *-a, --profile*=PROFILE
 	Use the account specified by PROFILE (only valid in combination with --launch).
 
+*-s, --server*=ADDRESS
+	Join the Minecraft server specified by ADDRESS on launch (only valid in
+	combination with --launch). Accepted forms are _host_, _host:port_,
+	_[ipv6]_, and _[ipv6]:port_, with port in 1..65535.
+
 *--json*
 	Emit machine-readable JSON on standard output. For CLI commands and errors,
 	standard output contains exactly one JSON document. Errors use the shape
