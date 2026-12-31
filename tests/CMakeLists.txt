@@ -22,6 +22,7 @@ set(TEST_SOURCES
     INIFile_test.cpp
     JavaVersion_test.cpp
     Packwiz_test.cpp
+    ModDownloadTask_test.cpp
     Index_test.cpp
     Version_test.cpp
     Commandline_test.cpp
