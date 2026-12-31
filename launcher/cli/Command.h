@@ -57,6 +57,7 @@ struct ParsedCommandArgs
 {
     QStringList m_positional;
     QMap<QString, QStringList> m_options;
+    bool m_from_legacy_flag = false;
 
     [[nodiscard]] bool hasOption(const QString& name) const;
     [[nodiscard]] QString optionValue(const QString& name,

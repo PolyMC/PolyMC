@@ -66,7 +66,9 @@ const QList<OptionSpec>& guiOptions()
          "--launch)"_s,
          false},
         {u"import"_s, u'I', u"file"_s,
-         u"Import instance from specified zip (local path or URL)"_s, false},
+         u"Import a modpack from a local path or URL headlessly "
+         "(alias for 'modpack import')"_s,
+         false},
     };
     return opts;
 }
@@ -403,6 +405,7 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
     const bool has_launch = probe.isSet("launch"_L1);
     const bool has_server = probe.isSet("server"_L1);
     const bool has_profile = probe.isSet("profile"_L1);
+    const bool has_import = probe.isSet("import"_L1);
     result.m_launch_instance = probe.value("launch"_L1);
     result.m_server = probe.value("server"_L1);
     result.m_profile = probe.value("profile"_L1);
@@ -415,6 +418,13 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
         result.m_message =
             u"--server and --profile can only be used in combination with "
             "--launch."_s;
+        return result;
+    }
+
+    if (has_import && has_launch)
+    {
+        result.m_mode = ParseMode::UsageError;
+        result.m_message = u"Cannot combine --import with --launch."_s;
         return result;
     }
 
@@ -855,7 +865,7 @@ bool wantsOffscreenPlatform(int argc, char* argv[], const Registry& registry)
 {
     const QStringList filtered = ParserDetail::stripQtArguments(argc, argv);
     const ParseResult parsed = Parser::parse(filtered, registry);
-    return parsed.m_mode != ParseMode::Gui;
+    return parsed.m_mode != ParseMode::Gui || !parsed.m_import_path.isEmpty();
 }
 
 }  // namespace Cli

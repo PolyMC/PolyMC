@@ -76,6 +76,29 @@ only when a name is ambiguous.
 	Show launcher version, build platform, resolved data folder, and whether
 	another PolyMC process is currently running on that data folder.
 
+*modpack import* <source> [options]
+	Import a MultiMC, Modrinth (.mrpack), CurseForge, or Technic modpack from a
+	local archive path or HTTP(S) URL without opening the GUI. The legacy
+	*-I*/*--import* option forwards the import to an already running PolyMC
+	window if one is open on the same data folder (exiting with status *0* once
+	delivered), and otherwise runs this command headlessly (cannot be combined
+	with *-l*/*--launch*). Options: *-n, --name* <name>, *-g, --group* <group>,
+	*--allow-blocked*, *--allow-untrusted*, *--fetch-curseforge-key*. Fails with
+	exit status *8* and the list of affected mods and URLs when blocked or
+	untrusted mods are detected unless the corresponding flag is given; the
+	untrusted mods check only covers CurseForge and Modrinth packs. When no
+	CurseForge API key is configured, CurseForge packs fail with exit status *8*
+	unless *--fetch-curseforge-key* is passed to fetch and save the official
+	launcher key.
+
+*modpack update* <instance> <source> [options]
+	Update an existing instance (by ID or unique name) in place from a local
+	modpack archive or HTTP(S) URL. Requires *-y*/*--yes* because updating in
+	place can delete or replace worlds and settings that were shipped with the
+	old pack; copy or back up the instance first. Options: *-y, --yes*,
+	*--allow-blocked*, *--allow-untrusted*, *--allow-missing-index*,
+	*--fetch-curseforge-key*.
+
 # EXIT STATUS
 
 *0*
