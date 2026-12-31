@@ -46,6 +46,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QTimer>
@@ -302,24 +303,21 @@ ApplicationId ApplicationId::fromTraditionalApp()
 
 ApplicationId ApplicationId::fromPath(const QString& dataPath)
 {
-    QString canonical = QDir(dataPath).canonicalPath();
-    if (canonical.isEmpty())
+    QString normalizedPath;
+    if (!dataPath.isEmpty())
     {
-        canonical = QDir::cleanPath(dataPath);
-    }
+        const QFileInfo info(dataPath);
+        normalizedPath = info.canonicalFilePath();
+        if (normalizedPath.isEmpty())
+        {
+            normalizedPath = QDir::cleanPath(info.absoluteFilePath());
+        }
 #if defined(Q_OS_WIN)
-    canonical = canonical.toLower();
+        normalizedPath = normalizedPath.toLower();
 #endif
+    }
     QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
-    shasum.addData(canonical.toUtf8());
-    return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
-}
-
-ApplicationId ApplicationId::fromPathAndVersion(const QString& dataPath, const QString& version)
-{
-    QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
-    QString result = dataPath + QLatin1Char('-') + version;
-    shasum.addData(result.toUtf8());
+    shasum.addData(normalizedPath.toUtf8());
     return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
 }
 

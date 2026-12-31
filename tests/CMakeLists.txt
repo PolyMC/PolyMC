@@ -29,6 +29,7 @@ set(TEST_SOURCES
     Theme_test.cpp
     AssetColorSampler_test.cpp
     Accessibility_test.cpp
+    LocalPeer_test.cpp
 )
 
 set(TEST_NAMES "")
