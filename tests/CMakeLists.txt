@@ -28,6 +28,7 @@ set(TEST_SOURCES
     Cli_test.cpp
     CliApp_test.cpp
     ModPlatform_test.cpp
+    ModpackInstall_test.cpp
     Theme_test.cpp
     AssetColorSampler_test.cpp
     Accessibility_test.cpp

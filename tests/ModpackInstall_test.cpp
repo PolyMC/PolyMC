@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QBuffer>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#else
+#include <chrono>
+#include <filesystem>
+#endif
+
+#include "FileSystem.h"
+#include "InstanceStaging.h"
+#include "cli/Command.h"
+#include "cli/ExitCode.h"
+#include "cli/ModpackCommands.h"
+#include "cli/Output.h"
+#include "cli/Parser.h"
+#include "cli/Registry.h"
+#include "modplatform/helpers/ModpackInstallPolicy.h"
+#include "modplatform/technic/SolderPackInstallTask.h"
+
+#include <memory>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+
+bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
+{
+#ifndef Q_OS_WIN
+    const qint64 target = QDateTime::currentSecsSinceEpoch() -
+                          static_cast<qint64>(hours_ago) * 3600;
+    struct timespec times[2]{};
+    times[0].tv_sec = target;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = target;
+    times[1].tv_nsec = 0;
+    const QByteArray encoded = QFile::encodeName(path);
+    return ::utimensat(AT_FDCWD, encoded.constData(), times,
+                       AT_SYMLINK_NOFOLLOW) == 0;
+#else
+    std::error_code ec;
+    const auto p = std::filesystem::path(path.toStdWString());
+    const auto now = std::filesystem::file_time_type::clock::now();
+    std::filesystem::last_write_time(p, now - std::chrono::hours(hours_ago),
+                                     ec);
+    return !ec;
+#endif
+}
+
+}  // namespace
+
+class ModpackInstallTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void testCollectBundledMods()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+
+        QVERIFY(ModPlatform::collectBundledMods(temp.path()).isEmpty());
+
+        const QString mod_a =
+            FS::pathCombine(temp.path(), u"mods"_s, u"b-mod.jar"_s);
+        const QString mod_b =
+            FS::pathCombine(temp.path(), u"mods"_s, u"sub"_s, u"a-mod.jar"_s);
+        const QString config_file =
+            FS::pathCombine(temp.path(), u"config"_s, u"test.toml"_s);
+        QVERIFY(FS::write(mod_a, QByteArrayLiteral("a")));
+        QVERIFY(FS::write(mod_b, QByteArrayLiteral("b")));
+        QVERIFY(FS::write(config_file, QByteArrayLiteral("c")));
+
+        const QStringList mods = ModPlatform::collectBundledMods(temp.path());
+        QCOMPARE(mods,
+                 QStringList({u"mods/b-mod.jar"_s, u"mods/sub/a-mod.jar"_s}));
+    }
+
+    void testCliModpackParsingAndValidation()
+    {
+        Cli::Registry registry;
+        Cli::registerBuiltinCommands(registry);
+
+        // Legacy --import + --launch is rejected as usage error.
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-I"_s, u"pack.zip"_s, u"-l"_s, u"inst1"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+
+        // Legacy -I / --import selects offscreen platform before QApplication.
+        {
+            char arg0[] = "polymc";
+            char arg1[] = "-I";
+            char arg2[] = "/tmp/pack.zip";
+            char* argv[] = {arg0, arg1, arg2, nullptr};
+            QVERIFY(Cli::wantsOffscreenPlatform(3, argv, registry));
+        }
+
+        // Missing local file on modpack import fails with ExitCode::NotFound
+        // and emits valid JSON error envelope.
+        {
+            QTemporaryDir temp;
+            QVERIFY(temp.isValid());
+            const auto parsed = Cli::Parser::parse(
+                {u"polymc"_s, u"--json"_s, u"modpack"_s, u"import"_s,
+                 u"does-not-exist.mrpack"_s},
+                registry);
+            QCOMPARE(parsed.m_mode, Cli::ParseMode::Command);
+
+            QBuffer out_buf;
+            QBuffer err_buf;
+            QVERIFY(out_buf.open(QIODevice::WriteOnly));
+            QVERIFY(err_buf.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out_buf, &err_buf);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_original_cwd = temp.path();
+            ctx.m_args = parsed.m_command_args;
+
+            QSignalSpy done(parsed.m_command, &Cli::Command::finished);
+            parsed.m_command->start(ctx);
+            QCOMPARE(done.count(), 1);
+            QCOMPARE(done.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::NotFound);
+
+            const QJsonDocument doc = QJsonDocument::fromJson(out_buf.data());
+            QVERIFY(doc.isObject());
+            const QJsonObject err = doc.object().value("error"_L1).toObject();
+            QCOMPARE(err.value("code"_L1).toString(), u"not-found"_s);
+            QCOMPARE(err.value("exitCode"_L1).toInt(), 3);
+        }
+
+        // modpack update requires --yes (exits 8 UserActionNeeded).
+        {
+            QTemporaryDir temp;
+            QVERIFY(temp.isValid());
+            const QString dummy_zip =
+                FS::pathCombine(temp.path(), u"pack.zip"_s);
+            QVERIFY(FS::write(dummy_zip, QByteArrayLiteral("zip")));
+
+            const auto parsed = Cli::Parser::parse(
+                {u"polymc"_s, u"--json"_s, u"modpack"_s, u"update"_s,
+                 u"myinst"_s, u"pack.zip"_s},
+                registry);
+            QCOMPARE(parsed.m_mode, Cli::ParseMode::Command);
+
+            QBuffer out_buf;
+            QBuffer err_buf;
+            QVERIFY(out_buf.open(QIODevice::WriteOnly));
+            QVERIFY(err_buf.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out_buf, &err_buf);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_original_cwd = temp.path();
+            ctx.m_args = parsed.m_command_args;
+
+            QSignalSpy done(parsed.m_command, &Cli::Command::finished);
+            parsed.m_command->start(ctx);
+            QCOMPARE(done.count(), 1);
+            QCOMPARE(done.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UserActionNeeded);
+
+            const QJsonDocument doc = QJsonDocument::fromJson(out_buf.data());
+            const QJsonObject err = doc.object().value("error"_L1).toObject();
+            QCOMPARE(err.value("code"_L1).toString(), u"user-action-needed"_s);
+            QCOMPARE(err.value("exitCode"_L1).toInt(), 8);
+            QCOMPARE(err.value("details"_L1)
+                         .toObject()
+                         .value("kind"_L1)
+                         .toString(),
+                     u"confirmation-required"_s);
+        }
+
+        // ActionRequired JSON and human message include blocked names & URLs.
+        {
+            ModPlatform::ModpackActionRequired action;
+            action.kind = ModPlatform::ActionRequiredKind::BlockedMods;
+            action.message = u"Blocked mods detected."_s;
+            action.blocked_mods.append(
+                {u"mod-a.jar"_s, u"https://example.invalid/mod-a"_s, u"mods"_s});
+
+            const QJsonObject details = Cli::actionRequiredToJson(action);
+            QCOMPARE(details.value("kind"_L1).toString(), u"blocked-mods"_s);
+            const QJsonArray blocked = details.value("blockedMods"_L1).toArray();
+            QCOMPARE(blocked.size(), 1);
+            QCOMPARE(blocked.at(0).toObject().value("name"_L1).toString(),
+                     u"mod-a.jar"_s);
+            QCOMPARE(blocked.at(0).toObject().value("url"_L1).toString(),
+                     u"https://example.invalid/mod-a"_s);
+
+            const QString msg = Cli::formatActionRequiredMessage(action);
+            QVERIFY(msg.contains(u"mod-a.jar"_s));
+            QVERIFY(msg.contains(u"https://example.invalid/mod-a"_s));
+            QVERIFY(msg.contains(u"--allow-blocked"_s));
+        }
+
+        // ActionRequired JSON and human message for UntrustedMods.
+        {
+            ModPlatform::ModpackActionRequired untrusted;
+            untrusted.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
+            untrusted.message = u"Untrusted mods detected."_s;
+            untrusted.untrusted_mods.append(
+                {u"mods/ext.jar"_s, {u"https://github.com/org/repo/ext.jar"_s}});
+            untrusted.untrusted_mods.append({u"mods/bundled.jar"_s, {}});
+
+            const QJsonObject details = Cli::actionRequiredToJson(untrusted);
+            QCOMPARE(details.value("kind"_L1).toString(), u"untrusted-mods"_s);
+            const QJsonArray mods = details.value("untrustedMods"_L1).toArray();
+            QCOMPARE(mods.size(), 2);
+            QCOMPARE(mods.at(0).toObject().value("path"_L1).toString(),
+                     u"mods/ext.jar"_s);
+
+            const QString msg = Cli::formatActionRequiredMessage(untrusted);
+            QVERIFY(msg.contains(u"mods/ext.jar"_s));
+            QVERIFY(msg.contains(u"https://github.com/org/repo/ext.jar"_s));
+            QVERIFY(msg.contains(u"mods/bundled.jar (bundled)"_s));
+            QVERIFY(msg.contains(u"--allow-untrusted"_s));
+        }
+
+        // Unsupported import URL scheme rejected with UsageError (exit 2).
+        {
+            const QList<QStringList> bad_invocations = {
+                {u"polymc"_s, u"modpack"_s, u"import"_s,
+                 u"ftp://example.invalid/pack.zip"_s},
+            };
+
+            for (const QStringList& argv : bad_invocations)
+            {
+                Cli::Registry fresh_registry;
+                Cli::registerBuiltinCommands(fresh_registry);
+                const auto parsed = Cli::Parser::parse(argv, fresh_registry);
+                QCOMPARE(parsed.m_mode, Cli::ParseMode::Command);
+                QBuffer out_buf;
+                QBuffer err_buf;
+                QVERIFY(out_buf.open(QIODevice::WriteOnly));
+                QVERIFY(err_buf.open(QIODevice::WriteOnly));
+                Cli::Output output(false, false, &out_buf, &err_buf);
+                Cli::Context ctx;
+                ctx.m_output = &output;
+                ctx.m_args = parsed.m_command_args;
+
+                QSignalSpy done(parsed.m_command, &Cli::Command::finished);
+                parsed.m_command->start(ctx);
+                QCOMPARE(done.count(), 1);
+                QCOMPARE(done.at(0).at(0).value<Cli::ExitCode>(),
+                         Cli::ExitCode::UsageError);
+            }
+        }
+    }
+
+    void testCurseForgeKeyConsentAndLocalStandIn()
+    {
+        // Consent matrix
+        QCOMPARE(ModPlatform::checkHeadlessFlameKey(
+                     u"saved-key"_s, u"https://example.invalid/api"_s, false),
+                 ModPlatform::FlameKeyStatus::Available);
+        QCOMPARE(ModPlatform::checkHeadlessFlameKey(
+                     {}, u"https://example.invalid/api"_s, false),
+                 ModPlatform::FlameKeyStatus::ConsentRequired);
+        QCOMPARE(ModPlatform::checkHeadlessFlameKey(
+                     {}, u"https://example.invalid/api"_s, true),
+                 ModPlatform::FlameKeyStatus::ShouldFetch);
+        QCOMPARE(ModPlatform::checkHeadlessFlameKey({}, {}, true),
+                 ModPlatform::FlameKeyStatus::Unavailable);
+
+        // Notice matches GUI Terms of Service text and formats CLI action.
+        const auto key_action = ModPlatform::makeCurseForgeKeyRequiredAction();
+        QCOMPARE(key_action.kind,
+                 ModPlatform::ActionRequiredKind::CurseForgeKeyRequired);
+        QVERIFY(key_action.message.contains(u"Terms of Service"_s));
+        const QJsonObject details = Cli::actionRequiredToJson(key_action);
+        QCOMPARE(details.value("kind"_L1).toString(),
+                 u"curseforge-key-required"_s);
+        const QString formatted = Cli::formatActionRequiredMessage(key_action);
+        QVERIFY(formatted.contains(u"--fetch-curseforge-key"_s));
+
+        // Legacy -I hints suggest `polymc modpack import <source> <flag>`.
+        {
+            ModPlatform::ModpackActionRequired blocked;
+            blocked.kind = ModPlatform::ActionRequiredKind::BlockedMods;
+            blocked.message = u"Blocked"_s;
+            const QString blocked_hint = Cli::formatActionRequiredMessage(
+                blocked, u"my pack.zip"_s);
+            QVERIFY(blocked_hint.contains(
+                u"polymc modpack import \"my pack.zip\" --allow-blocked"_s));
+
+            ModPlatform::ModpackActionRequired untrusted;
+            untrusted.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
+            untrusted.message = u"Untrusted"_s;
+            const QString untrusted_hint = Cli::formatActionRequiredMessage(
+                untrusted, u"pack.mrpack"_s);
+            QVERIFY(untrusted_hint.contains(
+                u"polymc modpack import pack.mrpack --allow-untrusted"_s));
+
+            const QString key_hint =
+                Cli::formatActionRequiredMessage(key_action, u"cf.zip"_s);
+            QVERIFY(key_hint.contains(
+                u"polymc modpack import cf.zip --fetch-curseforge-key"_s));
+        }
+    }
+
+    void testStagingCleanupSafety()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const QString outside_dir = FS::pathCombine(temp.path(), u"outside"_s);
+        const QString outside_file =
+            FS::pathCombine(outside_dir, u"precious.txt"_s);
+        const QString sibling_cfg =
+            FS::pathCombine(inst_dir, u"real_instance/instance.cfg"_s);
+        const QString temp_root =
+            FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s);
+        const QString stale_dir = FS::pathCombine(temp_root, u"stale_dir"_s);
+        const QString stale_sub = FS::pathCombine(stale_dir, u"sub"_s);
+        const QString stale_file = FS::pathCombine(stale_sub, u"leftover.txt"_s);
+        const QString stale_top_file =
+            FS::pathCombine(temp_root, u"junk.tmp"_s);
+        const QString fresh_dir = FS::pathCombine(temp_root, u"fresh_dir"_s);
+        const QString fresh_file =
+            FS::pathCombine(fresh_dir, u"sub/active.txt"_s);
+        const QString old_top_fresh_dir =
+            FS::pathCombine(temp_root, u"old_top_fresh_child"_s);
+        const QString old_top_fresh_sub =
+            FS::pathCombine(old_top_fresh_dir, u"sub"_s);
+        const QString old_top_fresh_file =
+            FS::pathCombine(old_top_fresh_sub, u"recent.txt"_s);
+
+        QVERIFY(FS::write(outside_file, "keep"));
+        QVERIFY(FS::write(sibling_cfg, "name=Real\n"));
+        QVERIFY(FS::write(stale_file, "junk"));
+        QVERIFY(FS::write(stale_top_file, "junk"));
+        QVERIFY(FS::write(fresh_file, "busy"));
+        QVERIFY(FS::write(old_top_fresh_file, "busy"));
+
+#ifndef Q_OS_WIN
+        const QString direct_link = FS::pathCombine(temp_root, u"link_out"_s);
+        const QString nested_link =
+            FS::pathCombine(stale_dir, u"nested_out"_s);
+        const QString broken_link = FS::pathCombine(temp_root, u"broken_link"_s);
+        const QString fresh_link = FS::pathCombine(temp_root, u"fresh_link"_s);
+        QVERIFY(QFile::link(outside_dir, direct_link));
+        QVERIFY(QFile::link(outside_dir, nested_link));
+        QVERIFY(QFile::link(FS::pathCombine(temp.path(), u"missing_target"_s),
+                            broken_link));
+        QVERIFY(QFile::link(outside_dir, fresh_link));
+        // Backdate old symlinks (without following them; outside_dir stays fresh).
+        QVERIFY(setPathMtimeHoursAgo(direct_link, 25));
+        QVERIFY(setPathMtimeHoursAgo(nested_link, 25));
+        QVERIFY(setPathMtimeHoursAgo(broken_link, 25));
+#endif
+
+        // Backdate children before parents so directory mtimes stay >24h old.
+        QVERIFY(setPathMtimeHoursAgo(stale_file, 25));
+        QVERIFY(setPathMtimeHoursAgo(stale_sub, 25));
+        QVERIFY(setPathMtimeHoursAgo(stale_dir, 25));
+        QVERIFY(setPathMtimeHoursAgo(stale_top_file, 25));
+        // Backdate top folders of old_top_fresh_dir while leaving recent.txt fresh.
+        QVERIFY(setPathMtimeHoursAgo(old_top_fresh_sub, 25));
+        QVERIFY(setPathMtimeHoursAgo(old_top_fresh_dir, 25));
+
+        QVERIFY(InstanceStaging::cleanupStagingRoot(inst_dir));
+        QVERIFY(!QFileInfo::exists(stale_dir));
+        QVERIFY(!QFileInfo::exists(stale_top_file));
+        QVERIFY(QFileInfo::exists(fresh_file));
+        QVERIFY(QFileInfo::exists(old_top_fresh_file));
+#ifndef Q_OS_WIN
+        QVERIFY(!QFileInfo(direct_link).isSymLink());
+        QVERIFY(!QFileInfo(broken_link).isSymLink());
+        QVERIFY(QFileInfo(fresh_link).isSymLink());
+#endif
+        QVERIFY(QFileInfo::exists(outside_file));
+        QVERIFY(QFileInfo::exists(sibling_cfg));
+
+#ifndef Q_OS_WIN
+        // If .LAUNCHER_TEMP itself is a symlink to an outside directory, refuse
+        // to traverse or touch the outside target.
+        const QString inst_dir2 = FS::pathCombine(temp.path(), u"instances2"_s);
+        const QString outside2 = FS::pathCombine(temp.path(), u"outside2"_s);
+        const QString outside2_file =
+            FS::pathCombine(outside2, u"do_not_delete.txt"_s);
+        QVERIFY(QDir().mkpath(inst_dir2));
+        QVERIFY(FS::write(outside2_file, "safe"));
+        QVERIFY(QFile::link(outside2,
+                            FS::pathCombine(inst_dir2, u".LAUNCHER_TEMP"_s)));
+
+        QVERIFY(!InstanceStaging::cleanupStagingRoot(inst_dir2));
+        QVERIFY(QFileInfo::exists(outside2_file));
+#endif
+    }
+
+    void testHeadlessPromptExistingInstanceNeverUpdates()
+    {
+        class ProbeInstanceTask : public InstanceTask
+        {
+        public:
+            ExistingInstanceAction probe() const
+            {
+                return promptExistingInstanceUpdate(nullptr, u"1.0.0"_s);
+            }
+
+            void executeTask() override
+            {
+            }
+
+            static bool isCreateNew(ExistingInstanceAction action) noexcept
+            {
+                return action == ExistingInstanceAction::CreateNew;
+            }
+        };
+
+        ProbeInstanceTask task;
+        ModPlatform::ModpackInstallPolicy headless;
+        headless.prompt_mode = ModPlatform::PromptMode::Headless;
+        task.setInstallPolicy(headless);
+        QVERIFY(ProbeInstanceTask::isCreateNew(task.probe()));
+    }
+
+    void testTaskCancelRemembered()
+    {
+        // removeScheduledFiles must abort without deleting any file when cancel
+        // was already requested.
+        {
+            QTemporaryDir temp;
+            QVERIFY(temp.isValid());
+            const QString target_file =
+                FS::pathCombine(temp.path(), u"keep.txt"_s);
+            QVERIFY(FS::write(target_file, "precious"));
+
+            class RemoveProbeTask : public InstanceTask
+            {
+            public:
+                explicit RemoveProbeTask(QString path) : m_path(std::move(path))
+                {
+                }
+                bool m_remove_result = true;
+
+            protected:
+                void executeTask() override
+                {
+                    requestAbort();
+                    m_remove_result = removeScheduledFiles({m_path});
+                }
+
+            private:
+                QString m_path;
+            };
+
+            RemoveProbeTask task(target_file);
+            QSignalSpy aborted(&task, &Task::aborted);
+            task.start();
+            QCOMPARE(aborted.count(), 1);
+            QVERIFY(!task.m_remove_result);
+            QCOMPARE(task.getState(), Task::State::AbortedByUser);
+            QVERIFY(QFileInfo::exists(target_file));
+        }
+
+        // Technic Solder remembers cancel even while unabortable
+        // (e.g. during unpacking).
+        {
+            Technic::SolderPackInstallTask solder(nullptr, QUrl(), u"pack"_s,
+                                                  u"1.0"_s, u"1.20.1"_s);
+            QVERIFY(!solder.isAbortRequested());
+            QVERIFY(!solder.abort());
+            QVERIFY(solder.isAbortRequested());
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(ModpackInstallTest)
+
+#include "ModpackInstall_test.moc"
