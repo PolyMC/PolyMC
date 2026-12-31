@@ -110,6 +110,253 @@ bool matchesManagedPackScope(const InstancePtr& instance, QStringView type,
 
     return true;
 }
+
+bool isPlainDirectoryInfo(const QFileInfo& info)
+{
+    return info.isDir() && !info.isSymLink() && !info.isJunction();
+}
+
+QStringView normalizeSegmentForMatch(QStringView name) noexcept
+{
+#ifdef Q_OS_WIN
+    while (name.endsWith(u' ') || name.endsWith(u'.'))
+    {
+        name.chop(1);
+    }
+#endif
+    return name;
+}
+
+QStringView normalizeSegmentForMatch(const QString&&) = delete;
+
+bool isInstanceGameDirName(QStringView name) noexcept
+{
+    const QStringView normalized = normalizeSegmentForMatch(name);
+    return normalized.compare(".minecraft"_L1, Qt::CaseInsensitive) == 0 ||
+           normalized.compare("minecraft"_L1, Qt::CaseInsensitive) == 0;
+}
+
+bool isInstanceSavesDirName(QStringView name) noexcept
+{
+    return normalizeSegmentForMatch(name).compare("saves"_L1,
+                                                  Qt::CaseInsensitive) == 0;
+}
+
+bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
+                                      const QString& src_game_path)
+{
+    constexpr QDir::Filters k_all_entries =
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+
+    const QFileInfo dst_game_info(dst_game_path);
+    if (!dst_game_info.exists() && !dst_game_info.isSymLink() &&
+        !dst_game_info.isJunction())
+    {
+        return true;
+    }
+
+    if (dst_game_info.isSymLink() || dst_game_info.isJunction())
+    {
+        // FS::mergeFolders uses symlink_status and would unlink a symlinked or
+        // junctioned game directory and replace it with an empty directory.
+        qCWarning(lcLauncher)
+            << "Refusing to overwrite symlinked or junctioned game directory"
+            << dst_game_path;
+        return false;
+    }
+
+    const QFileInfo src_game_info(src_game_path);
+    if (!isPlainDirectoryInfo(src_game_info))
+    {
+        // Refuse to let a non-directory (file, symlink, or junction) in staging
+        // replace an existing game directory that may hold user worlds.
+        qCWarning(lcLauncher)
+            << "Refusing to replace existing game directory" << dst_game_path
+            << "with non-directory staged entry" << src_game_path;
+        return false;
+    }
+
+    if (!dst_game_info.isDir())
+    {
+        return true;
+    }
+
+    const QFileInfoList src_entries =
+        QDir(src_game_path).entryInfoList(k_all_entries);
+    QFileInfoList src_saves_entries;
+    for (const QFileInfo& entry : src_entries)
+    {
+        if (isInstanceSavesDirName(entry.fileName()))
+        {
+            src_saves_entries.append(entry);
+        }
+    }
+    if (src_saves_entries.isEmpty())
+    {
+        return true;
+    }
+
+    const QFileInfoList dst_entries =
+        QDir(dst_game_path).entryInfoList(k_all_entries);
+    QFileInfoList dst_saves_entries;
+    for (const QFileInfo& entry : dst_entries)
+    {
+        if (isInstanceSavesDirName(entry.fileName()))
+        {
+            dst_saves_entries.append(entry);
+        }
+    }
+    if (dst_saves_entries.isEmpty())
+    {
+        return true;
+    }
+
+    // If destination saves is a symlink, junction, or non-directory, drop the
+    // staged saves entry so mergeFolders cannot unlink or overwrite it.
+    bool dst_saves_all_plain_dirs = true;
+    QSet<QString> existing_world_names;
+    for (const QFileInfo& dst_saves : dst_saves_entries)
+    {
+        if (!isPlainDirectoryInfo(dst_saves))
+        {
+            dst_saves_all_plain_dirs = false;
+            break;
+        }
+        const QFileInfoList worlds =
+            QDir(dst_saves.filePath()).entryInfoList(k_all_entries);
+        for (const QFileInfo& world : worlds)
+        {
+            existing_world_names.insert(world.fileName().toCaseFolded());
+        }
+    }
+
+    for (const QFileInfo& src_saves : src_saves_entries)
+    {
+        const QString src_saves_path = src_saves.filePath();
+        if (!dst_saves_all_plain_dirs || !isPlainDirectoryInfo(src_saves))
+        {
+            qCDebug(lcLauncher)
+                << "Preserving existing saves entry by dropping staged"
+                << src_saves_path;
+            if (!FS::deletePath(src_saves_path))
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to drop staged saves entry" << src_saves_path;
+                return false;
+            }
+            continue;
+        }
+
+        const QFileInfoList staged_worlds =
+            QDir(src_saves_path).entryInfoList(k_all_entries);
+        for (const QFileInfo& staged_world : staged_worlds)
+        {
+            if (existing_world_names.contains(
+                    staged_world.fileName().toCaseFolded()))
+            {
+                qCDebug(lcLauncher)
+                    << "Preserving existing world" << staged_world.fileName()
+                    << "during modpack update";
+                if (!FS::deletePath(staged_world.filePath()))
+                {
+                    qCWarning(lcLauncher) << "Failed to drop staged world"
+                                          << staged_world.filePath();
+                    return false;
+                }
+            }
+        }
+
+        if (QDir(src_saves_path).entryList(k_all_entries).isEmpty())
+        {
+            QDir().rmdir(src_saves_path);
+        }
+    }
+
+    return true;
+}
+
+bool preserveExistingWorlds(const QString& destination, const QString& staging)
+{
+    constexpr QDir::Filters k_all_entries =
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+
+    const QFileInfo dst_info(destination);
+    const QFileInfo src_info(staging);
+    if (!dst_info.isDir() || !src_info.isDir())
+    {
+        return true;
+    }
+
+    const QFileInfoList src_entries =
+        QDir(staging).entryInfoList(k_all_entries);
+    const QFileInfoList dst_entries =
+        QDir(destination).entryInfoList(k_all_entries);
+
+    QFileInfoList src_game_entries;
+    for (const QFileInfo& entry : src_entries)
+    {
+        if (isInstanceGameDirName(entry.fileName()))
+        {
+            src_game_entries.append(entry);
+        }
+    }
+    if (src_game_entries.isEmpty())
+    {
+        return true;
+    }
+
+    QFileInfoList dst_game_entries;
+    for (const QFileInfo& entry : dst_entries)
+    {
+        if (isInstanceGameDirName(entry.fileName()))
+        {
+            dst_game_entries.append(entry);
+        }
+    }
+    if (dst_game_entries.isEmpty())
+    {
+        return true;
+    }
+
+    // Refuse any staged game-folder entry that does not match an existing
+    // destination game-folder entry so FS::mergeFolders cannot create a new
+    // .minecraft/ (hijacking gameRoot() away from minecraft/saves/) or a
+    // second/case-variant game folder that splits worlds.
+    for (const QFileInfo& src_entry : src_game_entries)
+    {
+        const QFileInfo merged_dst_info(
+            FS::pathCombine(destination, src_entry.fileName()));
+        if (!merged_dst_info.exists() && !merged_dst_info.isSymLink() &&
+            !merged_dst_info.isJunction())
+        {
+            qCWarning(lcLauncher)
+                << "Refusing to merge mismatched staged game directory"
+                << src_entry.filePath() << "into" << destination;
+            return false;
+        }
+    }
+
+    for (const QFileInfo& src_entry : src_game_entries)
+    {
+        const QString src_name = src_entry.fileName();
+        const QStringView src_norm = normalizeSegmentForMatch(src_name);
+        for (const QFileInfo& dst_entry : dst_game_entries)
+        {
+            const QString dst_name = dst_entry.fileName();
+            if (normalizeSegmentForMatch(dst_name).compare(
+                    src_norm, Qt::CaseInsensitive) == 0)
+            {
+                if (!preserveExistingWorldsForGameDir(dst_entry.filePath(),
+                                                      src_entry.filePath()))
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
 }  // namespace
 
 InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
@@ -1021,6 +1268,13 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         if (overwrite)
         {
+            if (!preserveExistingWorlds(destination, path))
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to preserve existing worlds while overriding"
+                    << path << "to" << destination;
+                return false;
+            }
             if (!FS::mergeFolders(destination, path))
             {
                 qCWarning(lcLauncher)
