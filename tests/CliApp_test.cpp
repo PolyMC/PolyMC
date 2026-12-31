@@ -27,6 +27,7 @@
 
 #include <LocalPeer.h>
 
+#include <QAbstractSocket>
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QDateTime>
@@ -36,6 +37,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -859,24 +861,139 @@ bool test_guiQueuesMessagesDuringSetupWizard()
     return true;
 }
 
-class MessageCollector : public QObject
+class SilentAckPeerHandler : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit MessageCollector(QList<QByteArray>& target, QObject* parent = nullptr)
-        : QObject(parent), m_target(target)
+    SilentAckPeerHandler(QLocalServer* server, QMutex& mutex,
+                         QList<QByteArray>& received,
+                         QObject* parent = nullptr)
+        : QObject(parent),
+          m_server(server),
+          m_mutex(mutex),
+          m_received(received)
     {
+        connect(m_server, &QLocalServer::newConnection, this,
+                &SilentAckPeerHandler::onNewConnection);
     }
 
-public Q_SLOTS:
-    void onMessage(const QByteArray& msg)
+    void drainPending()
     {
-        m_target.append(msg);
+        onNewConnection();
+        for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it)
+        {
+            if (it.key()->bytesAvailable() > 0)
+            {
+                consumeSocket(it.key());
+            }
+        }
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QLocalSocket* sock = m_server->nextPendingConnection())
+        {
+            m_buffers.insert(sock, QByteArray());
+            connect(sock, &QLocalSocket::readyRead, this,
+                    &SilentAckPeerHandler::onReadyRead);
+            connect(sock, &QLocalSocket::disconnected, this,
+                    &SilentAckPeerHandler::onDisconnected);
+            if (sock->bytesAvailable() > 0)
+            {
+                consumeSocket(sock);
+            }
+            if (sock->state() == QLocalSocket::UnconnectedState)
+            {
+                cleanupSocket(sock);
+            }
+        }
+    }
+
+    void onReadyRead()
+    {
+        auto* sock = qobject_cast<QLocalSocket*>(sender());
+        if (sock)
+        {
+            consumeSocket(sock);
+        }
+    }
+
+    void onDisconnected()
+    {
+        auto* sock = qobject_cast<QLocalSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        if (sock->bytesAvailable() > 0)
+        {
+            consumeSocket(sock);
+        }
+        cleanupSocket(sock);
     }
 
 private:
-    QList<QByteArray>& m_target;
+    void consumeSocket(QLocalSocket* sock)
+    {
+        const QByteArray chunk = sock->readAll();
+        auto it = m_buffers.find(sock);
+        if (it == m_buffers.end())
+        {
+            return;
+        }
+        QByteArray& buf = it.value();
+        buf.append(chunk);
+
+        constexpr quint32 k_max_message_bytes = 16 * 1024 * 1024;
+        constexpr qsizetype k_header_len =
+            static_cast<qsizetype>(sizeof(quint32));
+        while (buf.size() >= k_header_len)
+        {
+            quint32 payload_len = 0;
+            {
+                QDataStream ds(buf);
+                ds >> payload_len;
+                if (ds.status() != QDataStream::Ok ||
+                    payload_len > k_max_message_bytes)
+                {
+                    buf.clear();
+                    break;
+                }
+            }
+            const qsizetype body_len = static_cast<qsizetype>(payload_len);
+            const qsizetype total_len = k_header_len + body_len;
+            if (buf.size() < total_len)
+            {
+                break;
+            }
+            const QByteArray payload = buf.mid(k_header_len, body_len);
+            buf.remove(0, total_len);
+            // Intentionally never write "ack" and leave the socket open so the
+            // client's write completes (even on zero-buffer Windows named
+            // pipes) while its ACK wait times out.
+            {
+                QMutexLocker locker(&m_mutex);
+                m_received.append(payload);
+            }
+        }
+    }
+
+    void cleanupSocket(QLocalSocket* sock)
+    {
+        if (!m_buffers.remove(sock))
+        {
+            return;
+        }
+        sock->disconnect(this);
+        sock->deleteLater();
+    }
+
+    QLocalServer* m_server = nullptr;
+    QMutex& m_mutex;
+    QList<QByteArray>& m_received;
+    QHash<QLocalSocket*, QByteArray> m_buffers;
 };
 
 class PausedPeerServerThread : public QThread
@@ -902,30 +1019,13 @@ public:
 
     void stop()
     {
-        {
-            QMutexLocker locker(&m_mutex);
-            m_stop = true;
-            m_cond.wakeAll();
-        }
+        quit();
         wait();
     }
 
     QList<QByteArray> drainMessagesAndStop()
     {
-        int fake_argc = 1;
-        char fake_arg0[] = "drain";
-        char* fake_argv[] = {fake_arg0, nullptr};
-        std::unique_ptr<QCoreApplication> temp_app;
-        if (!QCoreApplication::instance())
-        {
-            temp_app = std::make_unique<QCoreApplication>(fake_argc, fake_argv);
-        }
-        {
-            QMutexLocker locker(&m_mutex);
-            m_drain = true;
-            m_stop = true;
-            m_cond.wakeAll();
-        }
+        quit();
         wait();
         QMutexLocker locker(&m_mutex);
         return m_received;
@@ -934,33 +1034,35 @@ public:
 protected:
     void run() override
     {
+        // Declare peer before server so server closes before peer unlocks.
         LocalPeer peer(nullptr, m_app_id);
-        QList<QByteArray> local_received;
-        MessageCollector collector(local_received);
-        QObject::connect(&peer, &LocalPeer::messageReceived, &collector,
-                         &MessageCollector::onMessage);
-        const bool listening = !peer.isClient();
-        bool should_drain = false;
+        QLocalServer server;
+        SilentAckPeerHandler handler(&server, m_mutex, m_received);
+
+        bool listening = false;
+        if (peer.tryAcquireLock())
+        {
+            const QString sock_name = m_app_id.toString();
+            listening = server.listen(sock_name);
+            if (!listening &&
+                server.serverError() == QAbstractSocket::AddressInUseError)
+            {
+                QLocalServer::removeServer(sock_name);
+                listening = server.listen(sock_name);
+            }
+        }
+
         {
             QMutexLocker locker(&m_mutex);
             m_listening = listening;
             m_ready = true;
             m_cond.wakeAll();
-            // Hold the listening socket open without running an event loop, so
-            // incoming connections are accepted by the OS but never ACKed.
-            while (!m_stop)
-            {
-                m_cond.wait(&m_mutex, 100);
-            }
-            should_drain = m_drain;
         }
-        if (should_drain)
+
+        if (listening)
         {
-            QEventLoop loop;
-            QTimer::singleShot(250, &loop, &QEventLoop::quit);
-            loop.exec();
-            QMutexLocker locker(&m_mutex);
-            m_received = local_received;
+            exec();
+            handler.drainPending();
         }
     }
 
@@ -970,8 +1072,6 @@ private:
     QWaitCondition m_cond;
     bool m_ready = false;
     bool m_listening = false;
-    bool m_stop = false;
-    bool m_drain = false;
     QList<QByteArray> m_received;
 };
 
@@ -1500,11 +1600,19 @@ bool test_infoCanonicalPathMatchesRunningPeer()
     {
         return false;
     }
-    const QString link_dir = QDir(tmp.path()).filePath(u"link-data"_s);
-    if (!QFile::link(real_dir, link_dir))
+#ifdef Q_OS_WIN
+    if (!QDir().mkpath(QDir(tmp.path()).filePath(u"sub"_s)))
     {
         return false;
     }
+    const QString alias_dir = QDir(tmp.path()).filePath(u"sub/../real-data"_s);
+#else
+    const QString alias_dir = QDir(tmp.path()).filePath(u"link-data"_s);
+    if (!QFile::link(real_dir, alias_dir))
+    {
+        return false;
+    }
+#endif
 
     const QString canonical = QFileInfo(real_dir).canonicalFilePath();
     const ApplicationId app_id = ApplicationId::fromPath(canonical);
@@ -1518,7 +1626,7 @@ bool test_infoCanonicalPathMatchesRunningPeer()
 
     StdoutCapture capture;
     const int rc = runApp(
-        {u"polymc"_s, u"-d"_s, link_dir, u"--json"_s, u"info"_s}, nullptr);
+        {u"polymc"_s, u"-d"_s, alias_dir, u"--json"_s, u"info"_s}, nullptr);
     const QByteArray out = capture.readAll();
     peer_holder.stop();
 
