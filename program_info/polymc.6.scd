@@ -76,6 +76,20 @@ only when a name is ambiguous.
 	Show launcher version, build platform, resolved data folder, and whether
 	another PolyMC process is currently running on that data folder.
 
+*world* <action> ...
+	Inspect worlds in an instance.
+
+	- *list* <instance>
+
+*server* <action> ...
+	Manage multiplayer servers stored in an instance's *servers.dat* while
+	preserving unknown NBT tags. Modifying commands refuse to run while the
+	instance or another PolyMC process is running (exit status *7*).
+
+	- *list* <instance>
+	- *add* <instance> <name> <address> [--resource-packs ask|enabled|disabled]
+	- *remove* <instance> [target] [--index n] --yes
+
 # EXIT STATUS
 
 *0*
