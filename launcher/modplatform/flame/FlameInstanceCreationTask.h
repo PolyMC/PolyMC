@@ -55,6 +55,8 @@ private:
     [[nodiscard]] QString effectiveManagedPackID() const;
     bool promptForUntrustedMods();
     void onOldFilesResolved();
+    void startModIdResolution();
+    void onFlameKeyFinished();
     void onModIdsResolved();
     void setupDownloadJob();
     void reclassifyUnclassifiedDownloads();
@@ -69,6 +71,7 @@ private:
     QString m_managed_version_id;
 
     Task::Ptr m_current_task;
+    unique_qobject_ptr<ModPlatform::EnsureFlameKeyTask> m_flame_key_task;
     unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
     Flame::Manifest m_pack;
     QDir m_old_minecraft_dir;

@@ -158,6 +158,11 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
 InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
     QWidget* parent, const QString& versionname) const
 {
+    if (m_install_policy.isHeadless())
+    {
+        return ExistingInstanceAction::CreateNew;
+    }
+
     const QString message =
         versionname.isEmpty()
             ? tr("One or more of your instances are from this same modpack. Do "
@@ -197,6 +202,11 @@ InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
 
 bool InstanceTask::removeScheduledFiles(const QStringList& files)
 {
+    if (m_abort_requested)
+    {
+        emitAborted();
+        return false;
+    }
     setAbortable(false);
     setStatus(tr("Removing old conflicting files"));
     setProgressFormat(QString());

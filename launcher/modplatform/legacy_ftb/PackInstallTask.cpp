@@ -148,6 +148,11 @@ void PackInstallTask::downloadPack()
 void PackInstallTask::onDownloadSucceeded()
 {
     abortable = false;
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     unzip();
 }
 
@@ -202,6 +207,11 @@ void PackInstallTask::onUnzipFinished()
     m_progress_reporter.stop();
     const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     // Don't go on installing a pack that didn't extract
     if (!extracted)
     {
@@ -325,6 +335,7 @@ void PackInstallTask::install()
 
 bool PackInstallTask::abort()
 {
+    requestAbort();
     if (abortable && netJobContainer)
     {
         return netJobContainer->abort();

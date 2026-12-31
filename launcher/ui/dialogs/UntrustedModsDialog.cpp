@@ -20,14 +20,8 @@
 
 #include <QAbstractButton>
 #include <QDialogButtonBox>
-#include <QDir>
-#include <QDirIterator>
 #include <QPushButton>
 #include <QTimer>
-
-#include "FileSystem.h"
-
-using namespace Qt::StringLiterals;
 
 UntrustedModsDialog::UntrustedModsDialog(const QStringList& paths,
                                          QWidget* parent)
@@ -51,27 +45,6 @@ UntrustedModsDialog::~UntrustedModsDialog() = default;
 void UntrustedModsDialog::enableConfirmation()
 {
     m_ui->confirmCheckbox->setEnabled(true);
-}
-
-QStringList UntrustedModsDialog::collectBundledMods(const QString& gameroot)
-{
-    QStringList untrusted;
-    const QDir mc_dir(gameroot);
-    const QString mods_path = FS::pathCombine(gameroot, u"mods"_s);
-    if (!QDir(mods_path).exists())
-    {
-        return untrusted;
-    }
-
-    QDirIterator it(mods_path, QDir::Files | QDir::NoDotAndDotDot,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext())
-    {
-        const QString file_path = it.next();
-        untrusted.append(mc_dir.relativeFilePath(file_path));
-    }
-    untrusted.sort();
-    return untrusted;
 }
 
 #include "moc_UntrustedModsDialog.cpp"

@@ -48,7 +48,7 @@ protected:
 
     void finishUpdate(Result<UpdateOutcome> outcome);
     void finishCreation(Result<> result = {});
-    bool promptMissingIndexFile(QWidget* parent) const;
+    bool promptMissingIndexFile(QWidget* parent);
 
 protected:
     bool m_abort = false;

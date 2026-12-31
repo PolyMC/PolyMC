@@ -81,6 +81,7 @@ protected:
 private Q_SLOTS:
     void onManifestDownloadSucceeded();
     void onOldManifestDownloadFinished();
+    void onFlameKeyFinished();
     void onResolveModsSucceeded();
     void onModDownloadSucceeded();
 
@@ -93,6 +94,7 @@ private:
     void prepareUpdateDiff();
     void diffAgainstOldVersion(const Version& old_version);
     void resolveMods();
+    void startFlameModResolution(const Flame::Manifest& manifest);
     void downloadPack();
     void install();
     void finishInstall();
@@ -101,6 +103,9 @@ private:
     bool m_abortable = true;
 
     NetJob::Ptr m_net_job = nullptr;
+    unique_qobject_ptr<ModPlatform::EnsureFlameKeyTask> m_flame_key_task =
+        nullptr;
+    Flame::Manifest m_pending_flame_manifest;
     unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver_task =
         nullptr;
 

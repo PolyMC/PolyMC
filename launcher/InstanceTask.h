@@ -5,6 +5,7 @@
 #include <QStringView>
 #include <utility>
 
+#include "modplatform/helpers/ModpackInstallPolicy.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 
@@ -93,6 +94,60 @@ public:
         return m_target_instance_id;
     }
 
+    void setInstallPolicy(ModPlatform::ModpackInstallPolicy policy)
+    {
+        m_install_policy = std::move(policy);
+    }
+
+    [[nodiscard]] const ModPlatform::ModpackInstallPolicy& installPolicy()
+        const noexcept
+    {
+        return m_install_policy;
+    }
+
+    [[nodiscard]] const ModPlatform::ModpackActionRequired& actionRequired()
+        const noexcept
+    {
+        return m_action_required;
+    }
+
+    [[nodiscard]] const QList<ModPlatform::BlockedModInfo>& blockedMods()
+        const noexcept
+    {
+        return m_blocked_mods;
+    }
+
+    [[nodiscard]] const QList<ModPlatform::UntrustedModInfo>& untrustedMods()
+        const noexcept
+    {
+        return m_untrusted_mods;
+    }
+
+    [[nodiscard]] bool wasNetworkError() const noexcept
+    {
+        return m_network_error;
+    }
+
+    [[nodiscard]] bool wasNotFoundError() const noexcept
+    {
+        return m_not_found_error;
+    }
+
+    [[nodiscard]] bool wasAuthError() const noexcept
+    {
+        return m_auth_error;
+    }
+
+    void requestAbort() noexcept
+    {
+        m_abort_requested = true;
+    }
+
+    [[nodiscard]] bool isAbortRequested() const noexcept
+    {
+        return m_abort_requested;
+    }
+
     [[nodiscard]] static QString gameDirName(
         const MinecraftInstance* instance,
         QStringView default_name = u"minecraft");
@@ -120,6 +175,26 @@ protected:
     [[nodiscard]] ExistingInstanceAction promptExistingInstanceUpdate(
         QWidget* parent, const QString& versionname) const;
 
+    void setActionRequired(ModPlatform::ModpackActionRequired action)
+    {
+        m_action_required = std::move(action);
+    }
+
+    void setNetworkError(bool is_network_error) noexcept
+    {
+        m_network_error = is_network_error;
+    }
+
+    void setNotFoundError(bool is_not_found_error) noexcept
+    {
+        m_not_found_error = is_not_found_error;
+    }
+
+    void setAuthError(bool is_auth_error) noexcept
+    {
+        m_auth_error = is_auth_error;
+    }
+
     bool removeScheduledFiles(const QStringList& files);
 
 protected: /* data */
@@ -130,4 +205,12 @@ protected: /* data */
     QString m_target_instance_id;
 
     bool m_override_existing = false;
+    bool m_abort_requested = false;
+    bool m_network_error = false;
+    bool m_not_found_error = false;
+    bool m_auth_error = false;
+    ModPlatform::ModpackInstallPolicy m_install_policy;
+    ModPlatform::ModpackActionRequired m_action_required;
+    QList<ModPlatform::BlockedModInfo> m_blocked_mods;
+    QList<ModPlatform::UntrustedModInfo> m_untrusted_mods;
 };

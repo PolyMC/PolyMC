@@ -1013,7 +1013,8 @@ QString InstanceList::getStagedInstancePath()
 bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& name,
                                         const QString& group, bool overwrite,
-                                        const QString& target)
+                                        const QString& target,
+                                        QString* committed_id)
 {
     QString instance_id;
     if (!target.isEmpty())
@@ -1094,12 +1095,25 @@ bool InstanceList::commitStagedInstance(const QString& path,
     }
 
     saveGroupList();
+    if (committed_id != nullptr)
+    {
+        *committed_id = instance_id;
+    }
     return true;
 }
 
 bool InstanceList::destroyStagingPath(const QString& path)
 {
     return InstanceStaging::destroyStagingPath(path);
+}
+
+bool InstanceList::cleanupStaleStaging()
+{
+    if (m_read_only || !m_pending_tasks.isEmpty())
+    {
+        return false;
+    }
+    return InstanceStaging::cleanupStagingRoot(m_inst_dir);
 }
 
 int64_t InstanceList::getTotalPlayTime()

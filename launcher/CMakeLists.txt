@@ -128,6 +128,7 @@ set(LAUNCHER_SOURCES
     modplatform/ftb/FTBPackManifest.cpp
     modplatform/gtnh/GtnhPack.cpp
     modplatform/helpers/HashUtils.cpp
+    modplatform/helpers/ModpackInstallPolicy.cpp
     modplatform/helpers/ModpackMetadata.cpp
     modplatform/helpers/NetworkModAPI.cpp
     modplatform/helpers/OverrideUtils.cpp

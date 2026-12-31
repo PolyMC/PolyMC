@@ -29,6 +29,7 @@ class FetchFlameAPIKey : public NetAction
 
 public:
     explicit FetchFlameAPIKey(QObject* parent = nullptr);
+    explicit FetchFlameAPIKey(const QUrl& url, QObject* parent = nullptr);
 
     QString m_result;
 
