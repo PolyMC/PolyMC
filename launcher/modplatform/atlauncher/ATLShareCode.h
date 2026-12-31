@@ -18,11 +18,15 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
 #include <QString>
 #include <QVector>
-#include <QJsonObject>
 
 #include "Result.h"
+#include "net/NetJob.h"
+#include "tasks/Task.h"
 
 namespace ATLauncher
 {
@@ -42,6 +46,54 @@ struct ShareCode
 
 [[nodiscard]] Result<ShareCode> loadShareCode(
     const QJsonObject& object) noexcept;
+
+[[nodiscard]] Result<ShareCode> parseShareCodeReply(
+    const QByteArray& data) noexcept;
+
+class ShareCodeFetchTask : public Task
+{
+    Q_OBJECT
+
+public:
+    ShareCodeFetchTask(QNetworkAccessManager* network, QString code,
+                       QObject* parent = nullptr);
+    ~ShareCodeFetchTask() override;
+
+    bool canAbort() const override
+    {
+        return true;
+    }
+    bool abort() override;
+
+    [[nodiscard]] const ShareCode& shareCode() const noexcept
+    {
+        return m_share_code;
+    }
+    [[nodiscard]] bool wasNetworkError() const noexcept
+    {
+        return m_network_error;
+    }
+    [[nodiscard]] bool wasNotFound() const noexcept
+    {
+        return m_not_found;
+    }
+
+protected:
+    void executeTask() override;
+
+private Q_SLOTS:
+    void onDownloadSucceeded();
+    void onDownloadFailed(QString reason);
+    void onDownloadAborted();
+
+private:
+    QNetworkAccessManager* m_network = nullptr;
+    QString m_code;
+    NetJob::Ptr m_job;
+    ShareCode m_share_code;
+    bool m_network_error = false;
+    bool m_not_found = false;
+};
 
 }  // namespace ATLauncher
 

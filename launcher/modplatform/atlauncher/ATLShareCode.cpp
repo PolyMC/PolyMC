@@ -18,7 +18,15 @@
 
 #include "ATLShareCode.h"
 
+#include "BuildConfig.h"
 #include "Json.h"
+#include "Logging.h"
+#include "net/Request.h"
+
+#include <QJsonDocument>
+#include <QUrl>
+
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -77,4 +85,132 @@ Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
     return parseShareCodeData(data_object);
 }
 
+Result<ShareCode> parseShareCodeReply(const QByteArray& data) noexcept
+{
+    auto doc_res = Json::requireDocument(data, u"ATLauncher share code"_s);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+
+    auto root_res =
+        Json::requireObject(doc_res.value(), u"ATLauncher share code"_s);
+    if (!root_res)
+    {
+        return Unexpected(std::move(root_res).error());
+    }
+
+    return loadShareCode(root_res.value());
+}
+
+ShareCodeFetchTask::ShareCodeFetchTask(QNetworkAccessManager* network,
+                                       QString code, QObject* parent)
+    : Task(parent), m_network(network), m_code(std::move(code))
+{
+}
+
+ShareCodeFetchTask::~ShareCodeFetchTask()
+{
+    if (m_job && m_job->isRunning())
+    {
+        m_job->disconnect(this);
+        m_job->abort();
+    }
+}
+
+bool ShareCodeFetchTask::abort()
+{
+    if (m_job && m_job->isRunning())
+    {
+        return m_job->abort();
+    }
+    return false;
+}
+
+void ShareCodeFetchTask::executeTask()
+{
+    m_network_error = false;
+    m_not_found = false;
+    m_share_code = {};
+
+    const QString trimmed = m_code.trimmed();
+    if (trimmed.isEmpty())
+    {
+        emitFailed(tr("Share code must not be empty."));
+        return;
+    }
+
+    setStatus(tr("Fetching ATLauncher share code"));
+    m_job.reset(new NetJob(u"ATLauncher::ShareCode"_s, m_network));
+    const QString url =
+        BuildConfig.ATL_API_BASE_URL + u"share-codes/"_s +
+        QString::fromUtf8(QUrl::toPercentEncoding(trimmed));
+    m_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
+
+    connect(m_job.get(), &NetJob::succeeded, this,
+            &ShareCodeFetchTask::onDownloadSucceeded);
+    connect(m_job.get(), &NetJob::failed, this,
+            &ShareCodeFetchTask::onDownloadFailed);
+    connect(m_job.get(), &NetJob::aborted, this,
+            &ShareCodeFetchTask::onDownloadAborted);
+
+    m_job->start();
+}
+
+void ShareCodeFetchTask::onDownloadSucceeded()
+{
+    auto job = std::move(m_job);
+    const QByteArray response = job ? job->takeResponse() : QByteArray();
+    job.reset();
+
+    auto parsed = parseShareCodeReply(response);
+    if (!parsed)
+    {
+        qCWarning(lcModPlatform)
+            << "Failed to load ATLauncher share code:" << parsed.error();
+        emitFailed(parsed.error());
+        return;
+    }
+
+    m_share_code = std::move(parsed).value();
+    emitSucceeded();
+}
+
+void ShareCodeFetchTask::onDownloadFailed(QString reason)
+{
+    bool not_found = false;
+    if (m_job)
+    {
+        for (const NetAction* action : m_job->getFailedActions())
+        {
+            if (action &&
+                (action->httpStatusCode() == 404 ||
+                 action->httpStatusCode() == 410 ||
+                 action->networkError() == QNetworkReply::ContentNotFoundError))
+            {
+                not_found = true;
+                break;
+            }
+        }
+    }
+    m_job.reset();
+    if (not_found)
+    {
+        m_not_found = true;
+        emitFailed(
+            tr("ATLauncher share code '%1' not found.").arg(m_code.trimmed()));
+        return;
+    }
+    m_network_error = true;
+    emitFailed(reason);
+}
+
+void ShareCodeFetchTask::onDownloadAborted()
+{
+    m_job.reset();
+    emitAborted();
+}
+
 }  // namespace ATLauncher
+
+#include "moc_ATLShareCode.cpp"

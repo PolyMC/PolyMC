@@ -34,6 +34,9 @@
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
+#include "modplatform/atlauncher/ATLOptionalModSelection.h"
+#include "modplatform/atlauncher/ATLPackInstallTask.h"
+#include "modplatform/atlauncher/ATLShareCode.h"
 #include "modplatform/helpers/ModpackInstallPolicy.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
 
@@ -118,6 +121,113 @@ private Q_SLOTS:
         const QStringList mods = ModPlatform::collectBundledMods(temp.path());
         QCOMPARE(mods,
                  QStringList({u"mods/b-mod.jar"_s, u"mods/sub/a-mod.jar"_s}));
+    }
+
+    void testAtlOptionalModSelectionAndShareCode()
+    {
+        ATLauncher::VersionMod lib;
+        lib.name = u"SharedLib"_s;
+        lib.optional = true;
+        lib.effectively_hidden = true;
+
+        ATLauncher::VersionMod map_a;
+        map_a.name = u"MapA"_s;
+        map_a.optional = true;
+        map_a.selected = true;
+        map_a.recommended = true;
+        map_a.group = u"maps"_s;
+        map_a.depends = {u"SharedLib"_s};
+
+        ATLauncher::VersionMod map_b;
+        map_b.name = u"MapB"_s;
+        map_b.optional = true;
+        map_b.group = u"maps"_s;
+        map_b.warning = u"beta"_s;
+
+        ATLauncher::VersionMod addon;
+        addon.name = u"MapAAddon"_s;
+        addon.optional = true;
+        addon.depends = {u"MapA"_s};
+
+        ATLauncher::PackVersion version;
+        version.warnings.insert(u"beta"_s, u"Experimental mod"_s);
+        version.mods = {lib, map_a, map_b, addon};
+
+        ATLauncher::OptionalModSelection sel(
+            ATLauncher::collectOptionalMods(version));
+        // Default selection enables MapA and its hidden dependency SharedLib.
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s}));
+
+        // Enabling MapAAddon succeeds and keeps MapA + SharedLib.
+        sel.setMod(sel.indexOf(u"MapAAddon"_s), true);
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s, u"MapAAddon"_s}));
+
+        // Enabling MapB (same group as MapA) disables MapA, cascades to
+        // MapAAddon, and disables effectively_hidden SharedLib.
+        sel.setMod(sel.indexOf(u"MapB"_s), true);
+        QCOMPARE(sel.selectedMods(), QVector<QString>({u"MapB"_s}));
+        QCOMPARE(sel.warningsForSelected(version),
+                 QStringList({u"MapB: Experimental mod"_s}));
+
+        // Explicit selection validates names and pulls dependencies.
+        QVERIFY(!sel.applyExplicitMods({u"NoSuchMod"_s}));
+        QVERIFY(sel.applyExplicitMods({u"mapaaddon"_s}));
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s, u"MapAAddon"_s}));
+
+        // Mutually exclusive group conflicts (direct and via dependency) fail
+        // with an error naming the dropped mod instead of silently dropping it.
+        const auto direct_conflict =
+            sel.applyExplicitMods({u"MapA"_s, u"MapB"_s});
+        QVERIFY(!direct_conflict);
+        QVERIFY(direct_conflict.error().contains(u"MapA"_s));
+
+        const auto dep_conflict =
+            sel.applyExplicitMods({u"MapB"_s, u"MapAAddon"_s});
+        QVERIFY(!dep_conflict);
+        QVERIFY(dep_conflict.error().contains(u"MapB"_s));
+
+        const auto reverse_dep_conflict =
+            sel.applyExplicitMods({u"MapAAddon"_s, u"MapB"_s});
+        QVERIFY(!reverse_dep_conflict);
+        QVERIFY(reverse_dep_conflict.error().contains(u"MapAAddon"_s));
+
+        // Share code JSON parsing and application.
+        const QByteArray good_reply =
+            "{"
+            "\"error\":false,"
+            "\"code\":200,"
+            "\"message\":null,"
+            "\"data\":{"
+            "\"pack\":\"Example Pack\","
+            "\"version\":\"1.2.3\","
+            "\"mods\":{\"optional\":["
+            "{\"name\":\"MapB\",\"selected\":true},"
+            "{\"name\":\"MapA\",\"selected\":false}"
+            "]}"
+            "}"
+            "}";
+        const auto parsed = ATLauncher::parseShareCodeReply(good_reply);
+        QVERIFY(static_cast<bool>(parsed));
+        QVERIFY(ATLauncher::shareCodeMatchesPack(
+            parsed.value(), u"Example Pack"_s, u"ExamplePack"_s));
+        QVERIFY(!ATLauncher::shareCodeMatchesPack(
+            parsed.value(), u"Other Pack"_s, u"OtherPack"_s));
+
+        sel.applyShareCode(parsed.value());
+        QCOMPARE(sel.selectedMods(), QVector<QString>({u"MapB"_s}));
+
+        const QByteArray error_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":404,"
+            "\"message\":\"Share code not found\""
+            "}";
+        const auto err = ATLauncher::parseShareCodeReply(error_reply);
+        QVERIFY(!err);
+        QCOMPARE(err.error(), u"Share code not found"_s);
     }
 
     void testCliModpackParsingAndValidation()
@@ -504,9 +614,14 @@ private Q_SLOTS:
             QVERIFY(QFileInfo::exists(target_file));
         }
 
-        // Technic Solder remembers cancel even while unabortable
+        // ATLauncher and Technic Solder remember cancel even while unabortable
         // (e.g. during unpacking).
         {
+            ATLauncher::PackInstallTask atl(nullptr, u"Pack"_s, u"1.0"_s);
+            QVERIFY(!atl.isAbortRequested());
+            QVERIFY(!atl.abort());
+            QVERIFY(atl.isAbortRequested());
+
             Technic::SolderPackInstallTask solder(nullptr, QUrl(), u"pack"_s,
                                                   u"1.0"_s, u"1.20.1"_s);
             QVERIFY(!solder.isAbortRequested());

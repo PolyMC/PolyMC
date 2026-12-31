@@ -772,6 +772,8 @@ QString actionRequiredKindName(ModPlatform::ActionRequiredKind kind)
             return u"missing-index-file"_s;
         case ModPlatform::ActionRequiredKind::DangerousOverride:
             return u"dangerous-override"_s;
+        case ModPlatform::ActionRequiredKind::LoaderVersionRequired:
+            return u"loader-version-required"_s;
         case ModPlatform::ActionRequiredKind::CurseForgeKeyRequired:
             return u"curseforge-key-required"_s;
     }
@@ -792,6 +794,12 @@ QJsonObject actionRequiredToJson(
     {
         obj.insert(u"untrustedMods"_s,
                    ModpackDetail::untrustedModsToJson(action.untrusted_mods));
+    }
+    if (!action.available_loader_versions.isEmpty())
+    {
+        obj.insert(
+            u"availableLoaderVersions"_s,
+            QJsonArray::fromStringList(action.available_loader_versions));
     }
     return obj;
 }
@@ -880,6 +888,13 @@ QString formatActionRequiredMessage(
         case ModPlatform::ActionRequiredKind::MissingIndexFile:
             lines.append(
                 u"Re-run with --allow-missing-index to update anyway."_s);
+            break;
+        case ModPlatform::ActionRequiredKind::LoaderVersionRequired:
+            if (!action.available_loader_versions.isEmpty())
+            {
+                lines.append(u"Available versions: "_s +
+                             action.available_loader_versions.join(u", "_s));
+            }
             break;
         case ModPlatform::ActionRequiredKind::CurseForgeKeyRequired:
             if (!quoted_source.isEmpty())

@@ -35,6 +35,7 @@
  */
 
 #include "ATLPackInstallTask.h"
+#include "ATLOptionalModSelection.h"
 #include "Logging.h"
 
 #include <QCryptographicHash>
@@ -399,6 +400,11 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 PackInstallTask::~PackInstallTask()
 {
     m_progress_reporter.stop();
+    if (m_share_code_task && m_share_code_task->isRunning())
+    {
+        m_share_code_task->disconnect(this);
+        m_share_code_task->abort();
+    }
     disconnectMetaTasks();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     disconnect(&m_modExtractFutureWatcher, nullptr, this, nullptr);
@@ -427,6 +433,11 @@ void PackInstallTask::disconnectMetaTasks()
 
 bool PackInstallTask::abort()
 {
+    requestAbort();
+    if (m_share_code_task && m_share_code_task->isRunning())
+    {
+        return m_share_code_task->abort();
+    }
     if (!m_meta_tasks.isEmpty())
     {
         disconnectMetaTasks();
@@ -511,6 +522,12 @@ void PackInstallTask::onDownloadSucceeded()
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadSucceeded: "
                            << QThread::currentThreadId();
     auto job = std::move(jobPtr);
+    if (isAbortRequested())
+    {
+        job.reset();
+        emitAborted();
+        return;
+    }
     const QByteArray response = job->takeResponse();
     job.reset();
 
@@ -559,11 +576,18 @@ void PackInstallTask::onDownloadSucceeded()
     // Display message if one exists
     if (!message.isEmpty())
     {
-        const QPointer<PackInstallTask> self(this);
-        m_support->displayMessage(message);
-        if (!self || !isRunning())
+        if (m_install_policy.isHeadless() || !m_support)
         {
-            return;
+            logWarning(message);
+        }
+        else
+        {
+            const QPointer<PackInstallTask> self(this);
+            m_support->displayMessage(message);
+            if (!self || !isRunning())
+            {
+                return;
+            }
         }
     }
 
@@ -690,6 +714,11 @@ void PackInstallTask::onMetaTaskFinished()
 
 void PackInstallTask::onMetaListsLoaded()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     QList<Task*> tasks;
     for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
     {
@@ -715,6 +744,11 @@ void PackInstallTask::onMetaListsLoaded()
 
 void PackInstallTask::onMetaVersionsLoaded()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     const auto version =
         getComponentVersion(u"net.minecraft"_s, m_version.minecraft);
     if (!version)
@@ -741,6 +775,7 @@ void PackInstallTask::onDownloadFailed(QString reason)
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadFailed: "
                            << QThread::currentThreadId();
     jobPtr.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 
@@ -1033,6 +1068,77 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
         }
         else if (m_version.loader.choose)
         {
+            if (m_install_policy.isHeadless() || !m_support)
+            {
+                QStringList available;
+                QString recommended;
+                const auto versions = vlist->versions();
+                for (const auto& entry : versions)
+                {
+                    if (m_version.loader.type != "fabric"_L1)
+                    {
+                        const auto& requirements = entry->required();
+                        const auto iter = std::find_if(
+                            requirements.begin(), requirements.end(),
+                            isMinecraftRequire);
+                        if (iter == requirements.end() ||
+                            iter->equalsVersion != m_version.minecraft)
+                        {
+                            continue;
+                        }
+                    }
+                    available.append(entry->descriptor());
+                    if (recommended.isEmpty() && entry->isRecommended())
+                    {
+                        recommended = entry->descriptor();
+                    }
+                }
+
+                const QString requested =
+                    m_headless_options.loader_version.trimmed();
+                if (!requested.isEmpty())
+                {
+                    if (requested.compare("recommended"_L1,
+                                          Qt::CaseInsensitive) == 0)
+                    {
+                        if (!recommended.isEmpty())
+                        {
+                            return recommended;
+                        }
+                        if (!available.isEmpty())
+                        {
+                            return available.first();
+                        }
+                        return Unexpected(
+                            tr("No loader versions are available for %1 "
+                               "(Minecraft %2).")
+                                .arg(m_version.loader.type,
+                                     m_version.minecraft));
+                    }
+                    if (available.contains(requested))
+                    {
+                        return requested;
+                    }
+                    return Unexpected(
+                        tr("Loader version '%1' is not available for %2 "
+                           "(Minecraft %3).")
+                            .arg(requested, m_version.loader.type,
+                                 m_version.minecraft));
+                }
+
+                ModPlatform::ModpackActionRequired action;
+                action.kind =
+                    ModPlatform::ActionRequiredKind::LoaderVersionRequired;
+                action.message =
+                    tr("Pack requires choosing a %1 loader version for "
+                       "Minecraft %2. Pass --loader-version "
+                       "<version|recommended>.")
+                        .arg(m_version.loader.type, m_version.minecraft);
+                action.available_loader_versions = std::move(available);
+                setActionRequired(std::move(action));
+                return Unexpected(m_action_required.message);
+            }
+
             // Fabric Loader doesn't depend on a given Minecraft version.
             QString version;
             if (m_version.loader.type == "fabric"_L1)
@@ -1421,6 +1527,11 @@ void PackInstallTask::onConfigsDownloaded()
 {
     abortable = false;
     jobPtr.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     extractConfigs();
 }
 
@@ -1428,6 +1539,7 @@ void PackInstallTask::onJobFailed(QString reason)
 {
     abortable = false;
     jobPtr.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 
@@ -1449,6 +1561,11 @@ void PackInstallTask::onConfigsExtracted()
     m_progress_reporter.stop();
     const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     // Don't go on with a pack that's missing its configs
     if (!extracted)
     {
@@ -1502,30 +1619,191 @@ void PackInstallTask::downloadMods()
     qCDebug(lcModPlatform) << "PackInstallTask::installMods: "
                            << QThread::currentThreadId();
 
-    QVector<ATLauncher::VersionMod> optional_mods;
-    for (const auto& mod : std::as_const(m_version.mods))
+    const QVector<ATLauncher::VersionMod> optional_mods =
+        ATLauncher::collectOptionalMods(m_version);
+
+    if (m_headless_options.optional_mode == OptionalModMode::ShareCode)
     {
-        if (mod.optional)
-        {
-            optional_mods.push_back(mod);
-        }
+        setStatus(tr("Fetching ATLauncher share code"));
+        m_share_code_task.reset(new ShareCodeFetchTask(
+            APPLICATION->network(), m_headless_options.share_code));
+        connect(m_share_code_task.get(), &Task::succeeded, this,
+                &PackInstallTask::onShareCodeSucceeded);
+        connect(m_share_code_task.get(), &Task::failed, this,
+                &PackInstallTask::onShareCodeFailed);
+        connect(m_share_code_task.get(), &Task::aborted, this,
+                &PackInstallTask::onShareCodeAborted);
+        m_share_code_task->start();
+        return;
     }
 
-    // Select optional mods, if pack contains any
     QVector<QString> selected_mods;
-    if (!optional_mods.isEmpty() && m_support)
+    if (!optional_mods.isEmpty())
     {
         setStatus(tr("Selecting optional mods"));
-        const QPointer<PackInstallTask> self(this);
-        selected_mods = m_support->chooseOptionalMods(
-            m_pack_name, m_pack_safe_name, m_version, optional_mods);
-        if (!self || !isRunning())
+        if (!m_install_policy.isHeadless() && m_support &&
+            m_headless_options.optional_mode == OptionalModMode::Interactive)
         {
+            const QPointer<PackInstallTask> self(this);
+            selected_mods = m_support->chooseOptionalMods(
+                m_pack_name, m_pack_safe_name, m_version, optional_mods);
+            if (!self || !isRunning())
+            {
+                return;
+            }
+        }
+        else
+        {
+            OptionalModSelection selection(optional_mods);
+            switch (m_headless_options.optional_mode)
+            {
+                case OptionalModMode::Interactive:
+                case OptionalModMode::Defaults:
+                    break;
+                case OptionalModMode::Recommended:
+                    selection.selectRecommended();
+                    break;
+                case OptionalModMode::None:
+                    selection.clearAll();
+                    break;
+                case OptionalModMode::Explicit:
+                {
+                    auto apply_res = selection.applyExplicitMods(
+                        m_headless_options.optional_mods);
+                    if (!apply_res)
+                    {
+                        emitFailed(apply_res.error());
+                        return;
+                    }
+                    break;
+                }
+                case OptionalModMode::ShareCode:
+                    break;
+            }
+
+            const QStringList warnings =
+                selection.warningsForSelected(m_version);
+            for (const QString& warning : warnings)
+            {
+                logWarning(warning);
+            }
+            selected_mods = selection.selectedMods();
+        }
+    }
+    else if (m_headless_options.optional_mode == OptionalModMode::Explicit &&
+             !m_headless_options.optional_mods.isEmpty())
+    {
+        emitFailed(
+            tr("This modpack version has no optional mods (unknown: %1).")
+                .arg(m_headless_options.optional_mods.join(u", "_s)));
+        return;
+    }
+
+    m_selected_optional_mods = selected_mods;
+    startModDownloads(selected_mods);
+}
+
+void PackInstallTask::onShareCodeSucceeded()
+{
+    if (!m_share_code_task)
+    {
+        return;
+    }
+    const ShareCode share_code = m_share_code_task->shareCode();
+    m_share_code_task.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
+
+    if (!shareCodeMatchesPack(share_code, m_pack_name, m_pack_safe_name))
+    {
+        emitFailed(tr("Share code is for pack '%1', not '%2'.")
+                       .arg(share_code.pack, m_pack_name));
+        return;
+    }
+    if (!share_code.version.isEmpty() && share_code.version != m_version_name)
+    {
+        logWarning(
+            tr("Share code was created for version '%1' (installing '%2').")
+                .arg(share_code.version, m_version_name));
+    }
+
+    const QVector<ATLauncher::VersionMod> optional_mods =
+        ATLauncher::collectOptionalMods(m_version);
+    OptionalModSelection selection(optional_mods);
+    selection.applyShareCode(share_code);
+
+    const QStringList warnings = selection.warningsForSelected(m_version);
+    for (const QString& warning : warnings)
+    {
+        logWarning(warning);
+    }
+
+    m_selected_optional_mods = selection.selectedMods();
+    startModDownloads(m_selected_optional_mods);
+}
+
+void PackInstallTask::onShareCodeFailed(QString reason)
+{
+    if (m_share_code_task)
+    {
+        if (m_share_code_task->wasNotFound())
+        {
+            setNotFoundError(true);
+        }
+        else if (m_share_code_task->wasNetworkError())
+        {
+            setNetworkError(true);
+        }
+    }
+    m_share_code_task.reset();
+    emitFailed(reason);
+}
+
+void PackInstallTask::onShareCodeAborted()
+{
+    m_share_code_task.reset();
+    emitAborted();
+}
+
+void PackInstallTask::startModDownloads(const QVector<QString>& selected_mods)
+{
+    setStatus(tr("Downloading mods"));
+
+    if (m_install_policy.isHeadless())
+    {
+        QList<ModPlatform::BlockedModInfo> blocked;
+        for (const auto& mod : std::as_const(m_version.mods))
+        {
+            if (!mod.client ||
+                (mod.optional && !selected_mods.contains(mod.name)))
+            {
+                continue;
+            }
+            if (mod.download == DownloadType::Browser)
+            {
+                const auto target_res = resolveDirForModType(
+                    mod.type, mod.type_raw, m_version.minecraft);
+                const QString target =
+                    target_res ? target_res.value() : QString();
+                blocked.append({mod.name, mod.url, target});
+            }
+        }
+        m_blocked_mods = blocked;
+        if (!blocked.isEmpty() && !m_install_policy.allow_blocked_mods)
+        {
+            ModPlatform::ModpackActionRequired action;
+            action.kind = ModPlatform::ActionRequiredKind::BlockedMods;
+            action.message = tr(
+                "Modpack contains mods that require manual browser download.");
+            action.blocked_mods = std::move(blocked);
+            setActionRequired(std::move(action));
+            emitFailed(m_action_required.message);
             return;
         }
     }
-
-    setStatus(tr("Downloading mods"));
 
     jarmods.clear();
     jobPtr.reset(
@@ -1552,6 +1830,11 @@ void PackInstallTask::downloadMods()
                 url = BuildConfig.ATL_DOWNLOAD_SERVER_URL + mod.url;
                 break;
             case DownloadType::Browser:
+                if (m_install_policy.isHeadless() &&
+                    m_install_policy.allow_blocked_mods)
+                {
+                    continue;
+                }
                 emitFailed(
                     tr("Unsupported download type: %1").arg(mod.download_raw));
                 return;
@@ -1740,6 +2023,11 @@ void PackInstallTask::onModsDownloaded()
     qCDebug(lcModPlatform) << "PackInstallTask::onModsDownloaded: "
                            << QThread::currentThreadId();
     jobPtr.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
 
     if (!modsToExtract.empty() || !modsToDecomp.empty() || !modsToCopy.empty())
     {
@@ -1773,6 +2061,11 @@ void PackInstallTask::onModsExtracted()
                            << QThread::currentThreadId();
     const Result<> res = m_modExtractFuture.result();
     m_modExtractFuture = {};
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     if (res)
     {
         install();
@@ -1785,6 +2078,11 @@ void PackInstallTask::onModsExtracted()
 
 void PackInstallTask::install()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     qCDebug(lcModPlatform) << "PackInstallTask::install: "
                            << QThread::currentThreadId();
     setStatus(tr("Installing modpack"));
@@ -1867,7 +2165,7 @@ void PackInstallTask::install()
         instance.setName(name());
         instance.setIconKey(m_instIcon);
     }
-    else if (!m_explicit_target)
+    else if (!m_install_policy.isHeadless() && !m_explicit_target)
     {
         const QString old_version =
             m_target_instance->getManagedPackVersionName();

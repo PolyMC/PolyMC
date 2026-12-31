@@ -38,8 +38,10 @@
 
 #include <meta/VersionList.h>
 #include "ATLPackManifest.h"
+#include "ATLShareCode.h"
 
 #include "InstanceTask.h"
+#include "QObjectPtr.h"
 #include "Result.h"
 #include "net/NetJob.h"
 #include "minecraft/MinecraftInstance.h"
@@ -70,6 +72,24 @@ enum class InstallMode
     Install,
     Reinstall,
     Update,
+};
+
+enum class OptionalModMode
+{
+    Interactive,
+    Defaults,
+    Recommended,
+    None,
+    Explicit,
+    ShareCode,
+};
+
+struct HeadlessOptions
+{
+    OptionalModMode optional_mode = OptionalModMode::Interactive;
+    QStringList optional_mods;
+    QString share_code;
+    QString loader_version;
 };
 
 class UserInteractionSupport
@@ -117,6 +137,16 @@ public:
     }
     bool abort() override;
 
+    void setHeadlessOptions(HeadlessOptions options)
+    {
+        m_headless_options = std::move(options);
+    }
+
+    [[nodiscard]] const QVector<QString>& selectedOptionalMods() const noexcept
+    {
+        return m_selected_optional_mods;
+    }
+
 protected:
     virtual void executeTask() override;
 
@@ -127,6 +157,9 @@ private Q_SLOTS:
 
     void onModsDownloaded();
     void onModsExtracted();
+    void onShareCodeSucceeded();
+    void onShareCodeFailed(QString reason);
+    void onShareCodeAborted();
 
 private:
     [[nodiscard]] Result<QString> getVersionForLoader(const QString& uid);
@@ -160,10 +193,14 @@ private:
     void installConfigs();
     void extractConfigs();
     void downloadMods();
+    void startModDownloads(const QVector<QString>& selected_mods);
     void install();
 
 private:
     UserInteractionSupport* m_support;
+    HeadlessOptions m_headless_options;
+    QVector<QString> m_selected_optional_mods;
+    unique_qobject_ptr<ShareCodeFetchTask> m_share_code_task;
 
     bool abortable = false;
 
