@@ -53,6 +53,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined Q_OS_WIN32
@@ -2981,11 +2982,44 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
-    std::vector<fs::directory_entry> entries;
-    for (fs::recursive_directory_iterator it(full_src_path, ec), end;
-         !ec && it != end; it.increment(ec))
+    struct MergeEntry
     {
-        entries.push_back(*it);
+        fs::directory_entry m_entry;
+        fs::path m_dst_path;
+    };
+
+    std::vector<MergeEntry> entries;
+    std::vector<std::pair<fs::path, fs::path>> pending_dirs;
+    pending_dirs.emplace_back(full_src_path, full_dst_path);
+
+    while (!pending_dirs.empty() && !ec)
+    {
+        auto [src_dir, dst_dir] = std::move(pending_dirs.back());
+        pending_dirs.pop_back();
+
+        for (fs::directory_iterator it(src_dir, ec), end; !ec && it != end;
+             it.increment(ec))
+        {
+            const fs::directory_entry& entry = *it;
+            const fs::path name = entry.path().filename();
+            if (name.empty() || name == "." || name == "..")
+            {
+                continue;
+            }
+            const fs::path child_dst = dst_dir / name;
+            entries.push_back(MergeEntry{entry, child_dst});
+
+            std::error_code type_ec;
+            const bool is_link = entry.is_symlink(type_ec);
+            if (!type_ec && !is_link)
+            {
+                const bool is_dir = entry.is_directory(type_ec);
+                if (!type_ec && is_dir)
+                {
+                    pending_dirs.emplace_back(entry.path(), child_dst);
+                }
+            }
+        }
     }
     if (ec)
     {
@@ -2994,11 +3028,11 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
-    for (const auto& entry : entries)
+    for (const auto& item : entries)
     {
+        const fs::directory_entry& entry = item.m_entry;
+        const fs::path& child_dst = item.m_dst_path;
         std::error_code entry_ec;
-        const fs::path child_dst =
-            full_dst_path / entry.path().lexically_relative(full_src_path);
         const auto dst_status = fs::symlink_status(child_dst, entry_ec);
         if (dst_status.type() == fs::file_type::not_found)
         {
