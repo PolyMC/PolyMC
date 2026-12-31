@@ -37,6 +37,7 @@ public:
 
     bool install();
     void uninstall();
+    void setOneShot(bool one_shot) noexcept;
 
 Q_SIGNALS:
     void interrupted();
@@ -50,6 +51,7 @@ private Q_SLOTS:
 
 private:
     bool m_installed = false;
+    bool m_one_shot = true;
 #ifndef Q_OS_WIN
     int m_read_fd = -1;
     int m_write_fd = -1;

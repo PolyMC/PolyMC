@@ -75,6 +75,13 @@ bool Command::needsLauncherSubsystems() const noexcept
     return true;
 }
 
+bool Command::handleAlreadyRunning(const Context& context, ExitCode& out_code)
+{
+    Q_UNUSED(context);
+    Q_UNUSED(out_code);
+    return false;
+}
+
 std::optional<ApplicationMessage> Command::buildForwardMessage(
     const Context& context) const
 {

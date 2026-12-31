@@ -246,13 +246,14 @@ void InterruptWatcher::uninstall()
 #endif
 }
 
+void InterruptWatcher::setOneShot(bool one_shot) noexcept
+{
+    m_one_shot = one_shot;
+}
+
 #ifndef Q_OS_WIN
 void InterruptWatcher::onPipeReadable()
 {
-    if (m_notifier)
-    {
-        m_notifier->setEnabled(false);
-    }
     unsigned char buffer[16];
     while (m_read_fd >= 0)
     {
@@ -267,7 +268,10 @@ void InterruptWatcher::onPipeReadable()
         }
         break;
     }
-    uninstall();
+    if (m_one_shot)
+    {
+        uninstall();
+    }
     Q_EMIT interrupted();
 }
 #else
@@ -277,7 +281,10 @@ void InterruptWatcher::onWinCtrlEvent()
     {
         return;
     }
-    uninstall();
+    if (m_one_shot)
+    {
+        uninstall();
+    }
     Q_EMIT interrupted();
 }
 #endif
