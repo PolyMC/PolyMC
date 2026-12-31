@@ -41,13 +41,20 @@
 #include "Application.h"
 #include "Result.h"
 #include "ui/themes/ThemeUtils.h"
+#include "ui/widgets/IconLabel.h"
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
 #include <minecraft/launch/MinecraftServerTarget.h>
 
+#include <QDir>
+#include <QEvent>
+#include <QFile>
 #include <QFileSystemWatcher>
 #include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QStyle>
 #include <QTcpSocket>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -78,15 +85,18 @@
 #include <QSize>
 #include <QVariant>
 
+#include <filesystem>
 #include <memory>
 #include <optional>
+#include <system_error>
 #include <utility>
 
 using namespace Qt::StringLiterals;
 
 QIcon ServersPage::icon() const
 {
-    return APPLICATION->getThemedIcon(u"unknown_server"_s);
+    return APPLICATION ? APPLICATION->getThemedIcon(u"unknown_server"_s)
+                       : QIcon();
 }
 
 namespace
@@ -204,17 +214,191 @@ Q_DECLARE_TYPEINFO(Server, Q_RELOCATABLE_TYPE);
 
 namespace
 {
-[[nodiscard]] Result<NBT::Compound> parseServersDat(
-    const QString& filename) noexcept
+std::filesystem::path serversToFsPath(const QString& path) noexcept
 {
-    PTRY_VAR(const auto input, FS::read(filename));
-    PTRY_VAR(auto parsed, NBT::parse(input));
-    if (!parsed.m_name.isEmpty())
+#ifdef Q_OS_WIN32
+    return std::filesystem::path(
+        QDir::toNativeSeparators(path).toStdWString());
+#else
+    return std::filesystem::path(QFile::encodeName(path).toStdString());
+#endif
+}
+
+QString nextServersBackupPath(const QString& path, int& next_index) noexcept
+{
+    constexpr int k_max_backup_attempts = 10000;
+    for (int i = next_index; i < k_max_backup_attempts; ++i)
+    {
+        const QString candidate = i == 0 ? QString(path + u".bak"_s)
+                                         : QString(path + u".bak.%1"_s.arg(i));
+        std::error_code ec;
+        const auto status =
+            std::filesystem::symlink_status(serversToFsPath(candidate), ec);
+        if (status.type() == std::filesystem::file_type::not_found)
+        {
+            next_index = i + 1;
+            return candidate;
+        }
+        if (ec)
+        {
+            next_index = k_max_backup_attempts;
+            return {};
+        }
+    }
+    next_index = k_max_backup_attempts;
+    return {};
+}
+
+struct ServersLoadError
+{
+    QString message;
+    bool can_backup_reset = false;
+};
+
+[[nodiscard]] Result<std::optional<QList<Server>>, ServersLoadError>
+loadServersDat(const QString& filename) noexcept
+{
+    const std::filesystem::path fs_path = serversToFsPath(filename);
+    std::error_code link_ec;
+    const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
+    if (link_status.type() == std::filesystem::file_type::not_found)
+    {
+        const QString parent_path = QFileInfo(filename).path();
+        const std::filesystem::path parent_fs_path =
+            serversToFsPath(parent_path);
+        std::error_code parent_link_ec;
+        const auto parent_link_status =
+            std::filesystem::symlink_status(parent_fs_path, parent_link_ec);
+        if (parent_link_status.type() == std::filesystem::file_type::not_found)
+        {
+            return std::optional<QList<Server>>(std::nullopt);
+        }
+        if (parent_link_ec)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr("Unable to inspect game folder: %1")
+                    .arg(QString::fromStdString(parent_link_ec.message())),
+                false});
+        }
+        std::error_code parent_ec;
+        const auto parent_status =
+            std::filesystem::status(parent_fs_path, parent_ec);
+        if (parent_status.type() == std::filesystem::file_type::not_found)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr("Game folder path is a broken symbolic link."),
+                false});
+        }
+        if (parent_ec)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr("Unable to access game folder: %1")
+                    .arg(QString::fromStdString(parent_ec.message())),
+                false});
+        }
+        if (parent_status.type() != std::filesystem::file_type::directory)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr("Game folder path is not a directory."), false});
+        }
+        return std::optional<QList<Server>>(std::nullopt);
+    }
+    if (link_ec)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("Unable to inspect servers.dat: %1")
+                .arg(QString::fromStdString(link_ec.message())),
+            false});
+    }
+
+    std::error_code target_ec;
+    const auto target_status = std::filesystem::status(fs_path, target_ec);
+    if (target_status.type() == std::filesystem::file_type::not_found)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("servers.dat is a broken symbolic link."), true});
+    }
+    if (target_ec)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("Unable to access servers.dat: %1")
+                .arg(QString::fromStdString(target_ec.message())),
+            true});
+    }
+    if (target_status.type() == std::filesystem::file_type::directory)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("servers.dat is a directory, not a file."), true});
+    }
+    if (target_status.type() != std::filesystem::file_type::regular)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("servers.dat is not a regular file."), true});
+    }
+
+    const auto input = FS::read(filename);
+    if (!input)
+    {
+        return Unexpected(ServersLoadError{input.error(), true});
+    }
+    auto parsed = NBT::parse(input.value());
+    if (!parsed)
     {
         return Unexpected(
-            u"Unexpected non-empty root compound name in servers.dat."_s);
+            ServersLoadError{std::move(parsed).error(), true});
     }
-    return std::move(parsed.m_compound);
+    if (!parsed.value().m_name.isEmpty())
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr(
+                "Unexpected non-empty root compound name in servers.dat."),
+            true});
+    }
+
+    const NBT::Tag* servers_tag = parsed.value().m_compound.find("servers");
+    if (!servers_tag)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("Missing 'servers' list in servers.dat."), true});
+    }
+    const NBT::List* list = servers_tag->asList();
+    if (servers_tag->type() != NBT::TagType::List || !list)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("Invalid 'servers' tag type in servers.dat."), true});
+    }
+    if (list->m_elements.empty())
+    {
+        if (list->m_element_type != NBT::TagType::End &&
+            list->m_element_type != NBT::TagType::Compound)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr(
+                    "Invalid 'servers' list element type in servers.dat."),
+                true});
+        }
+        return std::optional<QList<Server>>(QList<Server>{});
+    }
+    if (list->m_element_type != NBT::TagType::Compound)
+    {
+        return Unexpected(ServersLoadError{
+            QObject::tr("Invalid 'servers' list element type in servers.dat."),
+            true});
+    }
+
+    QList<Server> servers;
+    servers.reserve(static_cast<qsizetype>(list->m_elements.size()));
+    for (const auto& entry : list->m_elements)
+    {
+        const auto* server_tag = entry.asCompound();
+        if (!server_tag)
+        {
+            return Unexpected(ServersLoadError{
+                QObject::tr("Invalid server entry in servers.dat."), true});
+        }
+        servers.append(Server(*server_tag));
+    }
+    return std::optional<QList<Server>>(std::move(servers));
 }
 
 [[nodiscard]] Result<> serializeServerDat(
@@ -744,7 +928,9 @@ class ServersModel : public QAbstractListModel
     Q_OBJECT
 public:
     explicit ServersModel(const QString& path, QObject* parent = nullptr)
-        : QAbstractListModel(parent)
+        : QAbstractListModel(parent),
+          m_saveTimer(this),
+          m_pingStaggerTimer(this)
     {
         m_path = path;
         m_watcher = new QFileSystemWatcher(this);
@@ -811,9 +997,137 @@ public:
         updateFSObserver();
     }
 
-    int addEmptyRow(int position)
+    bool isLoaded() const
+    {
+        return m_loaded;
+    }
+
+    bool hasLoadError() const
+    {
+        return !m_loadError.isEmpty();
+    }
+
+    const QString& loadError() const
+    {
+        return m_loadError;
+    }
+
+    bool hasSaveError() const
+    {
+        return !m_saveError.isEmpty();
+    }
+
+    const QString& saveError() const
+    {
+        return m_saveError;
+    }
+
+    bool canEdit() const
+    {
+        return !m_locked && m_loaded && !hasLoadError();
+    }
+
+    bool canBackupAndReset() const
+    {
+        return hasLoadError() && m_canBackupAndReset;
+    }
+
+    void reload()
+    {
+        load();
+    }
+
+    void retrySave()
+    {
+        if (canEdit())
+        {
+            save_internal();
+        }
+    }
+
+    QString suggestedBackupFileName() const
+    {
+        if (!canBackupAndReset())
+        {
+            return {};
+        }
+        int next_index = 0;
+        const QString candidate =
+            nextServersBackupPath(serversPath(), next_index);
+        return candidate.isEmpty() ? QString() : QFileInfo(candidate).fileName();
+    }
+
+    Result<QString> backupAndReset()
     {
         if (m_locked)
+        {
+            return Unexpected(tr(
+                "Cannot back up and reset servers.dat while the instance is "
+                "running."));
+        }
+        if (!hasLoadError())
+        {
+            return Unexpected(tr("servers.dat is not in an error state."));
+        }
+        if (!m_canBackupAndReset)
+        {
+            return Unexpected(m_loadError);
+        }
+
+        const QString path = serversPath();
+        std::error_code link_ec;
+        const auto link_status =
+            std::filesystem::symlink_status(serversToFsPath(path), link_ec);
+        if (link_status.type() == std::filesystem::file_type::not_found)
+        {
+            load();
+            if (hasLoadError())
+            {
+                return Unexpected(m_loadError);
+            }
+            return QString();
+        }
+        if (link_ec)
+        {
+            return Unexpected(
+                tr("Unable to inspect servers.dat: %1")
+                    .arg(QString::fromStdString(link_ec.message())));
+        }
+
+        int next_index = 0;
+        while (true)
+        {
+            const QString candidate = nextServersBackupPath(path, next_index);
+            if (candidate.isEmpty())
+            {
+                break;
+            }
+            if (FS::move(path, candidate))
+            {
+                load();
+                if (hasLoadError())
+                {
+                    return Unexpected(m_loadError);
+                }
+                return candidate;
+            }
+            std::error_code post_ec;
+            const auto post_status = std::filesystem::symlink_status(
+                serversToFsPath(candidate), post_ec);
+            if (post_status.type() == std::filesystem::file_type::not_found ||
+                post_ec)
+            {
+                return Unexpected(
+                    tr("Failed to move servers.dat to %1.").arg(candidate));
+            }
+        }
+        return Unexpected(
+            tr("Could not find an unused backup filename for servers.dat."));
+    }
+
+    int addEmptyRow(int position)
+    {
+        if (!canEdit())
         {
             return -1;
         }
@@ -830,7 +1144,7 @@ public:
 
     bool removeRow(int row)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return false;
         }
@@ -848,7 +1162,7 @@ public:
 
     bool moveUp(int row)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return false;
         }
@@ -865,7 +1179,7 @@ public:
 
     bool moveDown(int row)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return false;
         }
@@ -939,7 +1253,12 @@ public:
                         {
                             return icon;
                         }
-                        return APPLICATION->getThemedIcon(u"unknown_server"_s);
+                        if (APPLICATION)
+                        {
+                            return APPLICATION->getThemedIcon(
+                                u"unknown_server"_s);
+                        }
+                        return QIcon();
                     }
                     case Qt::DisplayRole:
                         return m_servers[row].m_name;
@@ -1069,7 +1388,7 @@ public:
 
     void setName(int row, const QString& name)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return;
         }
@@ -1085,7 +1404,7 @@ public:
 
     void setAddress(int row, const QString& address)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return;
         }
@@ -1101,7 +1420,7 @@ public:
 
     void setAcceptsTextures(int row, Server::AcceptsTextures textures)
     {
-        if (m_locked)
+        if (!canEdit())
         {
             return;
         }
@@ -1118,38 +1437,37 @@ public:
     void load()
     {
         cancelSave();
+        m_pingQueue.clear();
+        m_pingStaggerTimer.stop();
         beginResetModel();
         QList<Server> servers;
+        QString load_error;
+        bool can_backup_reset = false;
+        bool loaded = false;
         const QString path = serversPath();
-        if (QFileInfo::exists(path))
+        if (auto result = loadServersDat(path); result)
         {
-            if (auto servers_dat = parseServersDat(path); servers_dat)
+            if (result.value().has_value())
             {
-                const NBT::Tag* list_tag =
-                    servers_dat.value().find("servers", NBT::TagType::List);
-                if (list_tag && list_tag->asList() &&
-                    list_tag->asList()->m_element_type ==
-                        NBT::TagType::Compound)
-                {
-                    for (const auto& entry : list_tag->asList()->m_elements)
-                    {
-                        if (const auto* server_tag = entry.asCompound())
-                        {
-                            servers.append(Server(*server_tag));
-                        }
-                    }
-                }
+                servers = std::move(result.value()).value();
             }
-            else
-            {
-                qCWarning(lcLauncher)
-                    << "Failed to load servers.dat:" << servers_dat.error();
-            }
+            loaded = true;
+        }
+        else
+        {
+            load_error = result.error().message;
+            can_backup_reset = result.error().can_backup_reset;
+            qCWarning(lcLauncher)
+                << "Failed to load servers.dat:" << load_error;
         }
         m_servers.swap(servers);
-        m_loaded = true;
+        m_loaded = loaded;
+        m_loadError = std::move(load_error);
+        m_canBackupAndReset = can_backup_reset;
+        m_saveError.clear();
         updateServersDatStamp();
         endResetModel();
+        Q_EMIT errorStateChanged();
     }
 
     void saveNow()
@@ -1204,16 +1522,20 @@ public:
         }
     }
 
+Q_SIGNALS:
+    void errorStateChanged();
+
 public Q_SLOTS:
     void dirChanged(const QString& path)
     {
         const QFileInfo info(serversPath());
-        const bool exists = info.exists();
+        const bool target_exists = info.exists();
+        const bool entry_exists = target_exists || info.isSymLink();
         const qint64 mtime =
-            exists ? info.lastModified().toMSecsSinceEpoch() : -1;
-        const qint64 size = exists ? info.size() : -1;
-        if (exists == m_servers_dat_exists && mtime == m_servers_dat_mtime &&
-            size == m_servers_dat_size)
+            target_exists ? info.lastModified().toMSecsSinceEpoch() : -1;
+        const qint64 size = target_exists ? info.size() : -1;
+        if (!hasLoadError() && entry_exists == m_servers_dat_exists &&
+            mtime == m_servers_dat_mtime && size == m_servers_dat_size)
         {
             return;
         }
@@ -1224,8 +1546,20 @@ public Q_SLOTS:
 private Q_SLOTS:
     void save_internal()
     {
-        constexpr int k_max_save_retries = 3;
-        cancelSave();
+        m_saveTimer.stop();
+        if (m_locked)
+        {
+            return;
+        }
+        if (!m_loaded || hasLoadError())
+        {
+            m_dirty = false;
+            qCDebug(lcLauncher)
+                << "Refusing to save server list when not cleanly loaded:"
+                << m_path;
+            return;
+        }
+
         const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
@@ -1241,34 +1575,31 @@ private Q_SLOTS:
 
         if (const auto res = serializeServerDat(path, out); !res)
         {
-            ++m_save_retries;
-            if (m_save_retries < k_max_save_retries)
-            {
-                qCWarning(lcLauncher)
-                    << "Failed to save server list:" << path << ":"
-                    << res.error() << "Will try again.";
-                scheduleSave();
-            }
-            else
-            {
-                qCWarning(lcLauncher)
-                    << "Failed to save server list after" << m_save_retries
-                    << "attempts:" << path << ":" << res.error();
-            }
+            m_dirty = true;
+            m_saveError = res.error();
+            qCWarning(lcLauncher)
+                << "Failed to save server list:" << path << ":" << res.error();
+            Q_EMIT errorStateChanged();
             return;
         }
-        m_save_retries = 0;
+
+        m_dirty = false;
         updateServersDatStamp();
+        if (!m_saveError.isEmpty())
+        {
+            m_saveError.clear();
+            Q_EMIT errorStateChanged();
+        }
     }
 
 private:
     void scheduleSave()
     {
-        if (!m_loaded)
+        if (!m_loaded || hasLoadError())
         {
             qCDebug(lcLauncher) << "Server list should never save if it didn't "
-                        "successfully load, path:"
-                     << m_path;
+                                   "successfully load, path:"
+                                << m_path;
             return;
         }
         if (!m_dirty)
@@ -1321,7 +1652,7 @@ private:
             m_servers[row].setIconBytes(icon);
             // While the game runs it owns servers.dat, writing our
             // copy then could undo its changes
-            if (!m_locked)
+            if (canEdit())
             {
                 scheduleSave();
             }
@@ -1370,11 +1701,12 @@ private:
     void updateServersDatStamp()
     {
         const QFileInfo info(serversPath());
-        m_servers_dat_exists = info.exists();
-        m_servers_dat_mtime = m_servers_dat_exists
+        const bool target_exists = info.exists();
+        m_servers_dat_exists = target_exists || info.isSymLink();
+        m_servers_dat_mtime = target_exists
                                   ? info.lastModified().toMSecsSinceEpoch()
                                   : -1;
-        m_servers_dat_size = m_servers_dat_exists ? info.size() : -1;
+        m_servers_dat_size = target_exists ? info.size() : -1;
     }
 
 private:
@@ -1391,8 +1723,10 @@ private:
     bool m_servers_dat_exists = false;
     qint64 m_servers_dat_mtime = -1;
     qint64 m_servers_dat_size = -1;
-    int m_save_retries = 0;
+    bool m_canBackupAndReset = false;
     QString m_path;
+    QString m_loadError;
+    QString m_saveError;
     QList<Server> m_servers;
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;
@@ -1441,6 +1775,15 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
             &ServersPage::onActionJoinTriggered);
     connect(ui->actionRefresh, &QAction::triggered, this,
             &ServersPage::onActionRefreshTriggered);
+    m_errorIcon = new IconLabel(
+        ui->errorBanner,
+        style()->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this),
+        QSize(24, 24));
+    m_errorIcon->setObjectName(u"errorIcon"_s);
+    m_errorIcon->setFixedSize(24, 24);
+    ui->errorBannerHeaderLayout->insertWidget(0, m_errorIcon, 0, Qt::AlignTop);
+    ui->errorBanner->hide();
+
     m_inst = instance;
     m_model = new ServersModel(instance->gameRoot(), this);
     ui->serversView->setIconSize(QSize(64, 64));
@@ -1470,9 +1813,19 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
             &ServersPage::addressEdited);
     connect(ui->resourceComboBox, &QComboBox::currentIndexChanged, this,
             &ServersPage::resourceIndexChanged);
+    connect(ui->reloadButton, &QPushButton::clicked, this,
+            &ServersPage::onReloadClicked);
+    connect(ui->backupResetButton, &QPushButton::clicked, this,
+            &ServersPage::onBackupResetClicked);
+    connect(ui->retrySaveButton, &QPushButton::clicked, this,
+            &ServersPage::onRetrySaveClicked);
+    connect(m_model, &QAbstractItemModel::rowsInserted, this,
+            &ServersPage::updateState);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this,
             &ServersPage::updateState);
     connect(m_model, &QAbstractItemModel::modelReset, this,
+            &ServersPage::updateState);
+    connect(m_model, &ServersModel::errorStateChanged, this,
             &ServersPage::updateState);
 
     m_pingDebounce.setSingleShot(true);
@@ -1505,6 +1858,17 @@ void ServersPage::onPingDebounceTimeout()
 void ServersPage::retranslate()
 {
     ui->retranslateUi(this);
+    updateState();
+}
+
+void ServersPage::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::StyleChange && m_errorIcon)
+    {
+        m_errorIcon->setIcon(
+            style()->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this));
+    }
 }
 
 void ServersPage::ShowContextMenu(const QPoint& pos)
@@ -1562,7 +1926,8 @@ void ServersPage::addressEdited(const QString& address)
 {
     const int row = currentServerRow();
     m_model->setAddress(row, address);
-    ui->actionJoin->setEnabled(!m_locked && !address.trimmed().isEmpty());
+    ui->actionJoin->setEnabled(m_model->at(row) && m_model->canEdit() &&
+                               !address.trimmed().isEmpty());
     if (!address.trimmed().isEmpty())
     {
         m_pingDebounceTarget = m_model->index(row, 0);
@@ -1583,10 +1948,44 @@ void ServersPage::resourceIndexChanged(int index)
 
 void ServersPage::updateState()
 {
+    const bool load_error = m_model->hasLoadError();
+    const bool save_error = !load_error && m_model->hasSaveError();
+    const bool can_edit = m_model->canEdit();
+
+    ui->errorBanner->setVisible(load_error || save_error);
+    if (load_error)
+    {
+        ui->errorLabel->setText(
+            tr("Could not load servers.dat. Editing is disabled to avoid "
+               "overwriting it.\n%1")
+                .arg(m_model->loadError()));
+        ui->retrySaveButton->setVisible(false);
+        ui->reloadButton->setVisible(true);
+        ui->reloadButton->setEnabled(true);
+        const bool can_backup_reset = m_model->canBackupAndReset();
+        ui->backupResetButton->setVisible(can_backup_reset);
+        ui->backupResetButton->setEnabled(can_backup_reset && !m_locked);
+    }
+    else if (save_error)
+    {
+        ui->errorLabel->setText(
+            tr("Could not save servers.dat. Your latest changes have not been "
+               "written to disk.\n%1")
+                .arg(m_model->saveError()));
+        ui->retrySaveButton->setVisible(true);
+        ui->retrySaveButton->setEnabled(can_edit);
+        ui->reloadButton->setVisible(false);
+        ui->backupResetButton->setVisible(false);
+    }
+    else
+    {
+        ui->errorLabel->clear();
+    }
+
     const int row = currentServerRow();
     const auto* server = m_model->at(row);
 
-    const bool server_edit_enabled = server && !m_locked;
+    const bool server_edit_enabled = server && can_edit;
     ui->addressLine->setEnabled(server_edit_enabled);
     ui->nameLine->setEnabled(server_edit_enabled);
     ui->resourceComboBox->setEnabled(server_edit_enabled);
@@ -1611,18 +2010,68 @@ void ServersPage::updateState()
         ui->resourceComboBox->setCurrentIndex(0);
     }
 
-    ui->actionAdd->setDisabled(m_locked);
+    ui->actionAdd->setEnabled(can_edit);
+    ui->actionRefresh->setEnabled(!load_error && m_model->rowCount() > 0);
 }
 
 void ServersPage::openedImpl()
 {
     m_model->observe();
-    m_model->pingAll();
+    if (!m_model->hasLoadError())
+    {
+        m_model->pingAll();
+    }
 }
 
 void ServersPage::closedImpl()
 {
+    m_model->saveNow();
     m_model->unobserve();
+}
+
+void ServersPage::onReloadClicked()
+{
+    m_model->reload();
+    if (!m_model->hasLoadError())
+    {
+        m_model->pingAll();
+    }
+}
+
+void ServersPage::onBackupResetClicked()
+{
+    if (m_locked || !m_model->canBackupAndReset())
+    {
+        return;
+    }
+
+    const QString backup_name = m_model->suggestedBackupFileName();
+    const QString prompt =
+        backup_name.isEmpty()
+            ? tr("Move the unreadable servers.dat to a backup file and start "
+                 "with an empty server list?")
+            : tr("Move the unreadable servers.dat to \"%1\" and start with an "
+                 "empty server list?")
+                  .arg(backup_name);
+    const QPointer<ServersPage> self(this);
+    const auto reply = QMessageBox::question(
+        this, tr("Back Up and Reset servers.dat"), prompt,
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (!self || reply != QMessageBox::Yes)
+    {
+        return;
+    }
+
+    if (const auto res = m_model->backupAndReset(); !res)
+    {
+        QMessageBox::warning(this, tr("Back Up and Reset servers.dat"),
+                             res.error());
+    }
+}
+
+void ServersPage::onRetrySaveClicked()
+{
+    m_model->retrySave();
 }
 
 void ServersPage::onActionAddTriggered()
