@@ -18,6 +18,8 @@
 #include "cli/Registry.h"
 
 #include "cli/InfoCommand.h"
+#include "cli/ServerCommands.h"
+#include "cli/WorldCommands.h"
 
 #include <QSet>
 #include <QtAssert>
@@ -145,6 +147,8 @@ QList<Command*> Registry::actionsInGroup(const QString& group) const
 void registerBuiltinCommands(Registry& registry)
 {
     registerInfoCommand(registry);
+    registerWorldCommands(registry);
+    registerServerCommands(registry);
     // Register additional command groups below (one line per group).
 }
 
