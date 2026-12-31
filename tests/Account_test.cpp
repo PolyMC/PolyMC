@@ -28,6 +28,7 @@
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
@@ -43,6 +44,7 @@
 
 #include <Application.h>
 #include <minecraft/auth/AccountList.h>
+#include <minecraft/auth/AccountTask.h>
 #include <minecraft/auth/MSAOAuth.h>
 #include <minecraft/auth/MinecraftAccount.h>
 #include <minecraft/auth/Parsers.h>
@@ -445,6 +447,7 @@ private Q_SLOTS:
     void testMsaLoginDialogVerificationDisplayOffscreen();
     void testSkinUploadDialogValidationOffscreen();
     void testMsaDeviceCodeOfflineVsHttpError();
+    void testAccountTaskFinishDestroysParentAccount();
     void testAuthDebugLogsNeverContainTokens();
     void testDamagedAccountListRecoveryAndBackupPermissions();
 };
@@ -780,6 +783,41 @@ void AccountTest::testMsaDeviceCodeOfflineVsHttpError()
         QCOMPARE(receiver.m_state, AccountTaskState::STATE_FAILED_HARD);
         QCOMPARE(receiver.m_message, u"Microsoft user authentication failed."_s);
     }
+}
+
+class AccountDropperOnFinish : public QObject
+{
+    Q_OBJECT
+
+public:
+    MinecraftAccountPtr m_account;
+    int m_count = 0;
+
+public Q_SLOTS:
+    void onFinished()
+    {
+        ++m_count;
+        m_account.reset();
+    }
+};
+
+void AccountTest::testAccountTaskFinishDestroysParentAccount()
+{
+    MinecraftAccountPtr account = MinecraftAccount::createBlankMSA();
+    account->accountData()->msaClientID = u"old-client-id"_s;
+    account->accountData()->msaToken.refresh_token = u"dummy-refresh-token"_s;
+
+    QPointer<AccountTask> task = account->refresh();
+    QVERIFY(task != nullptr);
+
+    AccountDropperOnFinish dropper;
+    dropper.m_account = std::move(account);
+    connect(task.data(), &Task::finished, &dropper,
+            &AccountDropperOnFinish::onFinished);
+
+    task->start();
+    QCOMPARE(dropper.m_count, 1);
+    QVERIFY(task.isNull());
 }
 
 namespace
