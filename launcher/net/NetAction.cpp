@@ -36,6 +36,7 @@
 #include "NetAction.h"
 #include "Logging.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
 #include <QLocale>
@@ -157,6 +158,12 @@ QNetworkAccessManager* NetAction::network() const
 
 void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
 {
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    if (app == nullptr)
+    {
+        return;
+    }
+
     const QUrl url = request.url();
     const QString host = url.host();
     const bool is_https =
@@ -167,13 +174,12 @@ void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
          host.compare("edge.forgecdn.net"_L1, Qt::CaseInsensitive) == 0);
 
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgent().toUtf8());
+                      app->getUserAgent().toUtf8());
 
-    if ((APPLICATION->capabilities() & Application::SupportsFlame) &&
-        is_https && is_flame_host)
+    if ((app->capabilities() & Application::SupportsFlame) && is_https &&
+        is_flame_host)
     {
-        request.setRawHeader("x-api-key"_ba,
-                             APPLICATION->getFlameAPIKey().toUtf8());
+        request.setRawHeader("x-api-key"_ba, app->getFlameAPIKey().toUtf8());
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                              QNetworkRequest::ManualRedirectPolicy);
     }

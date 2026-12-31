@@ -37,7 +37,8 @@ public:
     explicit ModDownloadTask(const ModPlatform::IndexedPack& mod,
                              const ModPlatform::IndexedVersion& version,
                              ResourceFolderModel* mods,
-                             bool indexed = true);
+                             bool indexed = true,
+                             QNetworkAccessManager* network = nullptr);
     const QString& getFilename() const
     {
         return m_mod_version.fileName;
@@ -70,6 +71,7 @@ private:
 
     QPointer<Net::Request> m_download;
     bool m_is_indexed = false;
+    QString m_init_error;
 
     void downloadSucceeded();
 

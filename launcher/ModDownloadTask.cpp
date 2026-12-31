@@ -27,9 +27,6 @@
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
-#include <QCryptographicHash>
-#include <optional>
-
 using namespace Qt::StringLiterals;
 
 namespace
@@ -57,40 +54,33 @@ bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
     }
     return true;
 }
-std::optional<QCryptographicHash::Algorithm> checksumAlgorithmFor(
-    QStringView hashtype)
-{
-    if (hashtype.compare("sha512"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha512;
-    }
-    if (hashtype.compare("sha256"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha256;
-    }
-    if (hashtype.compare("sha1"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha1;
-    }
-    if (hashtype.compare("md5"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Md5;
-    }
-    return std::nullopt;
-}
 }  // namespace
 
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
     const ModPlatform::IndexedVersion& version, ResourceFolderModel* mods,
-    bool indexed)
+    bool indexed, QNetworkAccessManager* network)
     : m_mod(mod),
       m_mod_version(version),
       mods(mods),
       m_is_indexed(indexed && mods && mods->isIndexed())
 {
-    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
-                                                      APPLICATION->network());
+    std::unique_ptr<Net::ChecksumValidator> validator;
+    if (!m_mod_version.hash.isEmpty())
+    {
+        auto validator_res = Net::ChecksumValidator::create(
+            m_mod_version.hash_type, m_mod_version.hash);
+        if (!validator_res)
+        {
+            m_init_error = std::move(validator_res).error();
+            return;
+        }
+        validator = std::move(validator_res).value();
+    }
+
+    QNetworkAccessManager* net =
+        network != nullptr ? network : APPLICATION->network();
+    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s, net);
     files_net_job->setStatusSubject(tr("Downloading mod"));
 
     auto download = Net::Request::makeFile(
@@ -101,15 +91,9 @@ ModDownloadTask::ModDownloadTask(
         download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
-    if (const auto algo = checksumAlgorithmFor(m_mod_version.hash_type);
-        algo && !m_mod_version.hash.isEmpty())
+    if (validator)
     {
-        const QByteArray expected =
-            QByteArray::fromHex(m_mod_version.hash.toLatin1());
-        if (expected.size() == QCryptographicHash::hashLength(*algo))
-        {
-            download->addValidator(new Net::ChecksumValidator(*algo, expected));
-        }
+        download->addValidator(std::move(validator));
     }
     m_download = download.get();
     files_net_job->addNetAction(std::move(download));
@@ -136,6 +120,11 @@ bool ModDownloadTask::wasCacheHit() const
 
 void ModDownloadTask::executeTask()
 {
+    if (!m_init_error.isEmpty())
+    {
+        emitFailed(m_init_error);
+        return;
+    }
     const auto& file_name = getFilename();
     if (!FS::isSafeFileName(file_name))
     {
