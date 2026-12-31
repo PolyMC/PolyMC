@@ -47,6 +47,8 @@
 #include <vector>
 
 class AccountList;
+struct ApplicationMessage;
+struct ApplicationMessageReply;
 struct ApplicationPrivate;
 class BaseProfilerFactory;
 class ExternalUpdater;
@@ -56,6 +58,7 @@ class InstanceList;
 class InstanceWindow;
 class Theme;
 class JavaInstallList;
+enum class LocalPeerRequestStatus;
 class MainWindow;
 class MCEditTool;
 class MinecraftAccount;
@@ -211,6 +214,11 @@ public:
 
     void ShowGlobalSettings(QWidget* parent, const QString& page = QString());
 
+    [[nodiscard]] LocalPeerRequestStatus sendPeerRequest(
+        const ApplicationMessage& message, ApplicationMessageReply& reply,
+        int timeout_ms = 2000) const;
+    [[nodiscard]] bool killNow(InstancePtr instance);
+
 Q_SIGNALS:
     void updateAllowedChanged(bool status);
     void globalSettingsAboutToOpen();
@@ -235,8 +243,9 @@ public Q_SLOTS:
 
 private Q_SLOTS:
     void onInstanceWindowClosed();
-    void messageReceived(const QByteArray& message);
+    void peerRequestReceived(const QByteArray& message, QByteArray* reply);
     void processPendingMessages();
+    void processDeferredPeerActions();
     void controllerSucceeded();
     void controllerFailed(const QString& error);
     void setupWizardFinished(int status);
@@ -251,6 +260,19 @@ private Q_SLOTS:
     void onCliCommandFinished(Cli::ExitCode code);
 
 private:
+    bool launchConfigured(InstancePtr instance, bool online, bool demo,
+                          BaseProfilerFactory* profiler,
+                          MinecraftServerTargetPtr target,
+                          MinecraftAccountPtr account,
+                          const QString& offline_player_name,
+                          bool noninteractive);
+    ApplicationMessageReply handlePeerMessage(const QByteArray& raw_message);
+    ApplicationMessageReply handlePeerLaunch(
+        const QMap<QString, QString>& args);
+    ApplicationMessageReply handlePeerKill(const QMap<QString, QString>& args);
+    ApplicationMessageReply handlePeerPause(const QMap<QString, QString>& args);
+    ApplicationMessageReply handlePeerResume(
+        const QMap<QString, QString>& args);
     QString resolveDataPath(const QString& dirparam, QString& adjustedby) const;
     void initHeadlessCommand(Cli::ParseResult& parsed, const QString& datapath,
                              const QString& originalcwd);
