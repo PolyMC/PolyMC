@@ -1173,9 +1173,9 @@ bool verifyWarningBox(MainWindow* mw, const QString& load_err)
     const QList<QMessageBox*> boxes = mw->findChildren<QMessageBox*>();
     if (boxes.size() != 1)
     {
+        const long long count = boxes.size();
         std::fprintf(stderr,
-                     "FAIL: expected 1 warning QMessageBox, got %lld\n",
-                     static_cast<long long>(boxes.size()));
+                     "FAIL: expected 1 warning QMessageBox, got %lld\n", count);
         return false;
     }
     const QString text = boxes.first()->text();
@@ -1245,7 +1245,7 @@ bool testMainWindowAccountLoadWarningOffscreen()
         };
         std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
                                         storage[2].data(), nullptr};
-        int argc = storage.size();
+        int argc = static_cast<int>(argv_ptrs.size() - 1);
 
         bool ok = false;
         {
@@ -1346,7 +1346,7 @@ bool testMainWindowAccountLoadWarningOffscreen()
         };
         std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
                                         storage[2].data(), nullptr};
-        int argc = storage.size();
+        int argc = static_cast<int>(argv_ptrs.size() - 1);
 
         bool ok = false;
         {
