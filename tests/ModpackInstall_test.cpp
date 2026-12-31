@@ -26,14 +26,6 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-#ifndef Q_OS_WIN
-#include <fcntl.h>
-#include <sys/stat.h>
-#else
-#include <chrono>
-#include <filesystem>
-#endif
-
 #include "FileSystem.h"
 #include "InstanceStaging.h"
 #include "cli/Command.h"
@@ -47,6 +39,17 @@
 
 #include <memory>
 
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#else
+#include <string>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 using namespace Qt::StringLiterals;
 
 namespace
@@ -54,9 +57,9 @@ namespace
 
 bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
 {
-#ifndef Q_OS_WIN
     const qint64 target = QDateTime::currentSecsSinceEpoch() -
                           static_cast<qint64>(hours_ago) * 3600;
+#ifndef Q_OS_WIN
     struct timespec times[2]{};
     times[0].tv_sec = target;
     times[0].tv_nsec = 0;
@@ -66,12 +69,25 @@ bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
     return ::utimensat(AT_FDCWD, encoded.constData(), times,
                        AT_SYMLINK_NOFOLLOW) == 0;
 #else
-    std::error_code ec;
-    const auto p = std::filesystem::path(path.toStdWString());
-    const auto now = std::filesystem::file_time_type::clock::now();
-    std::filesystem::last_write_time(p, now - std::chrono::hours(hours_ago),
-                                     ec);
-    return !ec;
+    const std::wstring wide = path.toStdWString();
+    HANDLE handle = CreateFileW(
+        wide.c_str(), FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    ULARGE_INTEGER uli{};
+    uli.QuadPart =
+        (static_cast<unsigned long long>(target) + 11644473600ULL) *
+        10000000ULL;
+    FILETIME ft{};
+    ft.dwLowDateTime = uli.LowPart;
+    ft.dwHighDateTime = uli.HighPart;
+    const BOOL ok = SetFileTime(handle, nullptr, &ft, &ft);
+    CloseHandle(handle);
+    return ok != 0;
 #endif
 }
 

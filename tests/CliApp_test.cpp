@@ -83,9 +83,12 @@
 #include <vector>
 
 #ifdef Q_OS_WIN
-#include <chrono>
-#include <filesystem>
 #include <io.h>
+#include <string>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -2324,6 +2327,30 @@ private:
     QStringList* m_requests = nullptr;
 };
 
+template <typename ServerThread>
+bool startListeningWithPrepApp(ServerThread& server)
+{
+    int fake_argc = 1;
+    char fake_arg0[] = "proxy-prep";
+    char* fake_argv[] = {fake_arg0, nullptr};
+    // On Windows, QEventDispatcherWin32::registerSocketNotifier() skips
+    // WSAAsyncSelect while QCoreApplication::closingDown() is true (which
+    // persists after an earlier Application instance is destroyed).
+    std::unique_ptr<QCoreApplication> prep_app;
+    if (!QCoreApplication::instance())
+    {
+        prep_app = std::make_unique<QCoreApplication>(fake_argc, fake_argv);
+    }
+    server.start();
+    if (!server.waitUntilListening())
+    {
+        server.quit();
+        server.wait();
+        return false;
+    }
+    return true;
+}
+
 class TrapHttpProxyThread : public QThread
 {
 public:
@@ -2410,11 +2437,8 @@ bool test_modpackCurseForgeKeyConsent()
     }
 
     TrapHttpProxyThread proxy;
-    proxy.start();
-    if (!proxy.waitUntilListening())
+    if (!startListeningWithPrepApp(proxy))
     {
-        proxy.quit();
-        proxy.wait();
         return false;
     }
 
@@ -2660,9 +2684,9 @@ bool test_legacyImportForwardsWhenRunning()
 
 bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
 {
-#ifndef Q_OS_WIN
     const qint64 target = QDateTime::currentSecsSinceEpoch() -
                           static_cast<qint64>(hours_ago) * 3600;
+#ifndef Q_OS_WIN
     struct timespec times[2]{};
     times[0].tv_sec = target;
     times[0].tv_nsec = 0;
@@ -2672,12 +2696,25 @@ bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
     return ::utimensat(AT_FDCWD, encoded.constData(), times,
                        AT_SYMLINK_NOFOLLOW) == 0;
 #else
-    std::error_code ec;
-    const auto p = std::filesystem::path(path.toStdWString());
-    const auto now = std::filesystem::file_time_type::clock::now();
-    std::filesystem::last_write_time(p, now - std::chrono::hours(hours_ago),
-                                     ec);
-    return !ec;
+    const std::wstring wide = path.toStdWString();
+    HANDLE handle = CreateFileW(
+        wide.c_str(), FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    ULARGE_INTEGER uli{};
+    uli.QuadPart =
+        (static_cast<unsigned long long>(target) + 11644473600ULL) *
+        10000000ULL;
+    FILETIME ft{};
+    ft.dwLowDateTime = uli.LowPart;
+    ft.dwHighDateTime = uli.HighPart;
+    const BOOL ok = SetFileTime(handle, nullptr, &ft, &ft);
+    CloseHandle(handle);
+    return ok != 0;
 #endif
 }
 
@@ -3161,11 +3198,8 @@ bool test_modpackImportInterruptCleansStaging()
     }
 
     SlowDownloadInterruptServerThread srv;
-    srv.start();
-    if (!srv.waitUntilListening())
+    if (!startListeningWithPrepApp(srv))
     {
-        srv.quit();
-        srv.wait();
         return false;
     }
 
@@ -4706,52 +4740,69 @@ bool test_modpackUpdateUnpackAndMergeInterrupt()
             return false;
         }
 
-        int pipe_fds[2] = {-1, -1};
-        if (::pipe(pipe_fds) != 0)
+        const QByteArray probe_path = QFile::encodeName(
+            FS::pathCombine(locked_dir, u".write_probe"_s));
+        const int probe_fd =
+            ::open(probe_path.constData(), O_CREAT | O_WRONLY | O_TRUNC, 0600);
+        if (probe_fd >= 0)
         {
+            ::close(probe_fd);
+            ::unlink(probe_path.constData());
             ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
-            return false;
+            std::fprintf(
+                stderr,
+                "SKIP [mergeDoubleInterrupt]: process ignores chmod 0555\n");
         }
-        std::fflush(stderr);
-        const int saved_stderr = ::dup(STDERR_FILENO);
-        ::dup2(pipe_fds[1], STDERR_FILENO);
-
-        MergeDoubleSignalThread watcher(pipe_fds[0], locked_dir);
-        watcher.start();
-        StdoutCapture capture;
-        const int rc =
-            runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
-                    u"update"_s, inst_id, v2_merge_pack, u"--yes"_s},
-                   nullptr);
-        std::fflush(stderr);
-        ::dup2(saved_stderr, STDERR_FILENO);
-        ::close(saved_stderr);
-        ::close(pipe_fds[1]);
-        watcher.wait();
-        ::close(pipe_fds[0]);
-        ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
-
-        const QByteArray out = capture.readAll();
-        const QString temp_root =
-            FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
-        const QStringList leftovers = QDir(temp_root).entryList(
-            QDir::AllEntries | QDir::Hidden | QDir::System |
-            QDir::NoDotAndDotDot);
-        const bool trigger_ok =
-            QFileInfo::exists(FS::pathCombine(locked_dir, u"trigger.txt"_s));
-        const bool bulk_ok = QFileInfo::exists(FS::pathCombine(
-            inst_root, u".minecraft"_s, u"bulk/d4/f0499.txt"_s));
-        if (!watcher.signaled() || rc != 0 || !trigger_ok || !bulk_ok ||
-            !leftovers.isEmpty())
+        else
         {
-            std::fprintf(stderr,
-                         "FAIL [mergeDoubleInterrupt]: signaled=%d rc=%d "
-                         "trigger=%d bulk=%d leftovers=%zu out=%s\n",
-                         watcher.signaled() ? 1 : 0, rc, trigger_ok ? 1 : 0,
-                         bulk_ok ? 1 : 0,
-                         static_cast<size_t>(leftovers.size()),
-                         out.constData());
-            return false;
+            int pipe_fds[2] = {-1, -1};
+            if (::pipe(pipe_fds) != 0)
+            {
+                ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
+                return false;
+            }
+            std::fflush(stderr);
+            const int saved_stderr = ::dup(STDERR_FILENO);
+            ::dup2(pipe_fds[1], STDERR_FILENO);
+
+            MergeDoubleSignalThread watcher(pipe_fds[0], locked_dir);
+            watcher.start();
+            StdoutCapture capture;
+            const int rc =
+                runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                        u"modpack"_s, u"update"_s, inst_id, v2_merge_pack,
+                        u"--yes"_s},
+                       nullptr);
+            std::fflush(stderr);
+            ::dup2(saved_stderr, STDERR_FILENO);
+            ::close(saved_stderr);
+            ::close(pipe_fds[1]);
+            watcher.wait();
+            ::close(pipe_fds[0]);
+            ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
+
+            const QByteArray out = capture.readAll();
+            const QString temp_root =
+                FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
+            const QStringList leftovers = QDir(temp_root).entryList(
+                QDir::AllEntries | QDir::Hidden | QDir::System |
+                QDir::NoDotAndDotDot);
+            const bool trigger_ok = QFileInfo::exists(
+                FS::pathCombine(locked_dir, u"trigger.txt"_s));
+            const bool bulk_ok = QFileInfo::exists(FS::pathCombine(
+                inst_root, u".minecraft"_s, u"bulk/d4/f0499.txt"_s));
+            if (!watcher.signaled() || rc != 0 || !trigger_ok || !bulk_ok ||
+                !leftovers.isEmpty())
+            {
+                std::fprintf(stderr,
+                             "FAIL [mergeDoubleInterrupt]: signaled=%d rc=%d "
+                             "trigger=%d bulk=%d leftovers=%zu out=%s\n",
+                             watcher.signaled() ? 1 : 0, rc,
+                             trigger_ok ? 1 : 0, bulk_ok ? 1 : 0,
+                             static_cast<size_t>(leftovers.size()),
+                             out.constData());
+                return false;
+            }
         }
     }
 
@@ -5537,11 +5588,8 @@ bool test_modpackUpdateCurseForgeKey()
     // (UserActionNeeded), make zero HTTP requests, and preserve oldmod.jar.
     {
         TrapHttpProxyThread trap_proxy;
-        trap_proxy.start();
-        if (!trap_proxy.waitUntilListening())
+        if (!startListeningWithPrepApp(trap_proxy))
         {
-            trap_proxy.quit();
-            trap_proxy.wait();
             return false;
         }
 
@@ -5613,11 +5661,8 @@ bool test_modpackUpdateCurseForgeKey()
         ScopedDefaultSslConfig ssl_guard(ca_cert);
 
         StandInFlameProxyThread tls_proxy(server_cfg, key_host);
-        tls_proxy.start();
-        if (!tls_proxy.waitUntilListening())
+        if (!startListeningWithPrepApp(tls_proxy))
         {
-            tls_proxy.quit();
-            tls_proxy.wait();
             return false;
         }
 
