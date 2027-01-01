@@ -45,6 +45,8 @@ set(LAUNCHER_SOURCES
     cli/Output.cpp
     cli/Parser.cpp
     cli/Registry.cpp
+    cli/ServerCommands.cpp
+    cli/WorldCommands.cpp
     icons/IconList.cpp
     icons/IconUtils.cpp
     icons/MMCIcon.cpp

@@ -42,6 +42,7 @@ set(TEST_SOURCES
     ServersPage_test.cpp
     Account_test.cpp
     AccountCli_test.cpp
+    CliContent_test.cpp
 )
 
 set(TEST_NAMES "")

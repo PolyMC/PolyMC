@@ -209,6 +209,20 @@ only when a name is ambiguous.
 	the caller's working directory. Ctrl+C cancellation exits with status *1*
 	and sets *error.details.reason* to *cancelled*.
 
+*world* <action> ...
+	Inspect worlds in an instance.
+
+	- *list* <instance>
+
+*server* <action> ...
+	Manage multiplayer servers stored in an instance's *servers.dat* while
+	preserving unknown NBT tags. Modifying commands refuse to run while the
+	instance or another PolyMC process is running (exit status *7*).
+
+	- *list* <instance>
+	- *add* <instance> <name> <address> [--resource-packs ask|enabled|disabled]
+	- *remove* <instance> [target] [--index n] -y/--yes
+
 # EXIT STATUS
 
 *0*

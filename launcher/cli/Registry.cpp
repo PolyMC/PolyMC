@@ -20,6 +20,8 @@
 #include "cli/AccountCommands.h"
 #include "cli/InfoCommand.h"
 #include "cli/InstanceCommands.h"
+#include "cli/ServerCommands.h"
+#include "cli/WorldCommands.h"
 
 #include <QSet>
 #include <QtAssert>
@@ -150,6 +152,8 @@ void registerBuiltinCommands(Registry& registry)
     registerInstanceCommands(registry);
     // Register additional command groups below (one line per group).
     registerAccountCommands(registry);
+    registerWorldCommands(registry);
+    registerServerCommands(registry);
 }
 
 }  // namespace Cli
