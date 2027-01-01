@@ -303,24 +303,21 @@ ApplicationId ApplicationId::fromTraditionalApp()
 
 ApplicationId ApplicationId::fromPath(const QString& dataPath)
 {
-    QString canonical = QDir(dataPath).canonicalPath();
-    if (canonical.isEmpty())
+    QString normalizedPath;
+    if (!dataPath.isEmpty())
     {
-        canonical = QDir::cleanPath(dataPath);
-    }
+        const QFileInfo info(dataPath);
+        normalizedPath = info.canonicalFilePath();
+        if (normalizedPath.isEmpty())
+        {
+            normalizedPath = QDir::cleanPath(info.absoluteFilePath());
+        }
 #if defined(Q_OS_WIN)
-    canonical = canonical.toLower();
+        normalizedPath = normalizedPath.toLower();
 #endif
+    }
     QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
-    shasum.addData(canonical.toUtf8());
-    return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
-}
-
-ApplicationId ApplicationId::fromPathAndVersion(const QString& dataPath, const QString& version)
-{
-    QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
-    QString result = dataPath + QLatin1Char('-') + version;
-    shasum.addData(result.toUtf8());
+    shasum.addData(normalizedPath.toUtf8());
     return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
 }
 
@@ -455,28 +452,34 @@ bool LocalPeer::isOtherInstanceRunning()
     return probeSocketListening();
 }
 
-bool LocalPeer::tryAcquireLock()
+LocalPeer::LockStatus LocalPeer::tryAcquireLockWithStatus()
 {
     if (lockFile->isLocked() || server->isListening())
     {
-        return true;
+        return LockStatus::Acquired;
     }
 
     if (tryLockWithStaleCleanup())
     {
-        return true;
+        return LockStatus::Acquired;
     }
 
     if (lockFile->error() == QLockFile::LockFailedError)
     {
-        return false;
+        return LockStatus::AlreadyLocked;
     }
 
     qWarning("QtLocalPeer: Failed to lock %s (error %d)",
              qPrintable(lockFile->fileName()),
              static_cast<int>(lockFile->error()));
 
-    return !probeSocketListening();
+    return probeSocketListening() ? LockStatus::AlreadyLocked
+                                  : LockStatus::Error;
+}
+
+bool LocalPeer::tryAcquireLock()
+{
+    return tryAcquireLockWithStatus() == LockStatus::Acquired;
 }
 
 

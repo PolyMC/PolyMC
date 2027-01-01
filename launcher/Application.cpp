@@ -79,7 +79,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -167,6 +169,7 @@ using namespace Qt::StringLiterals;
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <stdio.h>
 #endif
 
@@ -254,9 +257,14 @@ void cliDebugOutput(QtMsgType type, const QMessageLogContext& context,
 
     logging = true;
     const QByteArray bytes = out.toUtf8();
-    std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()),
-                stderr);
-    std::fflush(stderr);
+#if defined Q_OS_WIN32
+    if (g_write_stderr)
+#endif
+    {
+        std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()),
+                    stderr);
+        std::fflush(stderr);
+    }
     logging = false;
 }
 
@@ -312,8 +320,12 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
             g_log_file->flush();
         }
     }
+    const bool emit_stderr =
+        !g_cli_quiet || type == QtCriticalMsg || type == QtFatalMsg;
 #if defined Q_OS_WIN32
-    if (g_write_stderr)
+    if (g_write_stderr && emit_stderr)
+#else
+    if (emit_stderr)
 #endif
     {
         std::fwrite(utf8.constData(), 1, static_cast<size_t>(utf8.size()),
@@ -324,6 +336,50 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
         }
     }
     logging = false;
+}
+
+struct SanitizedQtArgv
+{
+    int m_argc = 1;
+    std::string m_argv0;
+    char* m_argv[2] = {nullptr, nullptr};
+};
+
+SanitizedQtArgv g_sanitized_qt_argv;
+
+QStringList rawArgumentsFromArgv(int argc, char** argv)
+{
+#if defined(Q_OS_WIN32)
+    if (argv && argc == __argc && argv == __argv)
+    {
+        int wargc = 0;
+        if (wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc))
+        {
+            QStringList args;
+            args.reserve(wargc);
+            for (int i = 0; i < wargc; ++i)
+            {
+                args.append(QString::fromWCharArray(wargv[i]));
+            }
+            LocalFree(wargv);
+            return args;
+        }
+    }
+#endif
+    QStringList args;
+    if (argc <= 0 || !argv)
+    {
+        return args;
+    }
+    args.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+    {
+        if (argv[i])
+        {
+            args.append(QString::fromLocal8Bit(argv[i]));
+        }
+    }
+    return args;
 }
 
 }  // namespace
@@ -368,6 +424,7 @@ struct ApplicationPrivate
     LocalPeer* m_peer_instance = nullptr;
 
     QString m_root_path;
+    QString m_custom_data_dir;
     QString m_chosen_mango;
     QString m_detected_glfw_path;
     QString m_detected_openal_path;
@@ -417,6 +474,50 @@ struct ApplicationPrivate
     Cli::Context m_cli_context;
 };
 
+struct Application::QtArgvSetup
+{
+    int* m_qt_argc = nullptr;
+    char** m_qt_argv = nullptr;
+    QStringList m_raw_args;
+    bool m_sanitized = false;
+    std::unique_ptr<Cli::Registry> m_registry;
+
+    static QtArgvSetup prepare(int& argc, char** argv,
+                               std::unique_ptr<Cli::Registry> cli_registry)
+    {
+        QtArgvSetup setup;
+        if (cli_registry)
+        {
+            setup.m_registry = std::move(cli_registry);
+        }
+        else
+        {
+            setup.m_registry = std::make_unique<Cli::Registry>();
+            Cli::registerBuiltinCommands(*setup.m_registry);
+        }
+        setup.m_raw_args = rawArgumentsFromArgv(argc, argv);
+        if (Cli::wantsOffscreenPlatform(setup.m_raw_args, *setup.m_registry))
+        {
+            g_sanitized_qt_argv.m_argv0 =
+                (argc > 0 && argv && argv[0]) ? std::string(argv[0])
+                                              : std::string("polymc");
+            g_sanitized_qt_argv.m_argc = 1;
+            g_sanitized_qt_argv.m_argv[0] = g_sanitized_qt_argv.m_argv0.data();
+            g_sanitized_qt_argv.m_argv[1] = nullptr;
+            setup.m_qt_argc = &g_sanitized_qt_argv.m_argc;
+            setup.m_qt_argv = g_sanitized_qt_argv.m_argv;
+            setup.m_sanitized = true;
+        }
+        else
+        {
+            setup.m_qt_argc = &argc;
+            setup.m_qt_argv = argv;
+            setup.m_sanitized = false;
+        }
+        return setup;
+    }
+};
+
 Application::Application(int& argc, char** argv)
     : Application(argc, argv, nullptr)
 {
@@ -424,7 +525,13 @@ Application::Application(int& argc, char** argv)
 
 Application::Application(int& argc, char** argv,
                          std::unique_ptr<Cli::Registry> cli_registry)
-    : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
+    : Application(QtArgvSetup::prepare(argc, argv, std::move(cli_registry)))
+{
+}
+
+Application::Application(QtArgvSetup setup)
+    : QApplication(*setup.m_qt_argc, setup.m_qt_argv),
+      m_d(std::make_unique<ApplicationPrivate>())
 {
     g_start_time.start();
 
@@ -486,20 +593,18 @@ Application::Application(int& argc, char** argv,
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
 
-    if (cli_registry)
-    {
-        m_d->m_cli_registry = std::move(cli_registry);
-    }
-    else
-    {
-        m_d->m_cli_registry = std::make_unique<Cli::Registry>();
-        Cli::registerBuiltinCommands(*m_d->m_cli_registry);
-    }
+    m_d->m_cli_registry = std::move(setup.m_registry);
+    const QStringList parse_args =
+        setup.m_sanitized ? setup.m_raw_args : arguments();
     Cli::ParseResult parsed =
-        Cli::Parser::parse(arguments(), *m_d->m_cli_registry);
+        Cli::Parser::parse(parse_args, *m_d->m_cli_registry);
 
     m_d->m_json_output = parsed.m_json;
     m_d->m_quiet_output = parsed.m_quiet;
+    {
+        QMutexLocker locker(&g_log_mutex);
+        g_cli_quiet = parsed.m_quiet;
+    }
 
     if (parsed.m_mode == Cli::ParseMode::Help ||
         parsed.m_mode == Cli::ParseMode::Version)
@@ -604,6 +709,10 @@ Application::Application(int& argc, char** argv,
             "The launcher cannot continue until you fix this problem."_s.arg(
                 data_path));
         return;
+    }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = QDir::currentPath();
     }
 
     /*
@@ -868,7 +977,8 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
 {
     m_d->m_headless = true;
     Cli::Command* command = parsed.m_command;
-    m_d->m_read_only = !command->changesData();
+    const bool changes_data = command->changesData(parsed.m_command_args);
+    m_d->m_read_only = !changes_data;
     m_d->m_cli_output =
         std::make_unique<Cli::Output>(parsed.m_json, parsed.m_quiet);
 
@@ -881,7 +991,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     qInstallMessageHandler(cliDebugOutput);
 
     QString resolved_data_dir;
-    if (command->changesData())
+    if (changes_data)
     {
         if (!FS::ensureFolderPathExists(datapath))
         {
@@ -920,6 +1030,10 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     {
         resolved_data_dir = canonicalDataDirPath(datapath);
     }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = resolved_data_dir;
+    }
 
     if (!setupHeadlessPeer(command, resolved_data_dir, originalcwd,
                            parsed.m_command_args))
@@ -929,7 +1043,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
 
     if (command->needsLauncherSubsystems())
     {
-        initCoreSubsystems(!command->changesData(), true);
+        initCoreSubsystems(!changes_data, true);
         updateCapabilities();
     }
     connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
@@ -952,17 +1066,40 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
     const auto app_id = ApplicationId::fromPath(datadir);
     m_d->m_peer_instance = new LocalPeer(this, app_id);
 
-    if (!command->changesData())
+    if (!command->changesData(args))
     {
         m_d->m_cli_context.m_other_instance_running =
             m_d->m_peer_instance->isOtherInstanceRunning();
         return true;
     }
 
-    if (m_d->m_peer_instance->tryAcquireLock())
+    const LocalPeer::LockStatus lock_status =
+        m_d->m_peer_instance->tryAcquireLockWithStatus();
+    if (lock_status == LocalPeer::LockStatus::Acquired)
     {
         m_d->m_cli_context.m_other_instance_running = false;
         return true;
+    }
+    if (lock_status == LocalPeer::LockStatus::Error)
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::GeneralFailure,
+            u"Failed to acquire the single-instance lock for this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    if (!command->supportsForwarding())
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::AlreadyRunning,
+            u"Another PolyMC instance is already running on this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+        m_d->m_status = Application::Failed;
+        return false;
     }
 
     m_d->m_read_only = true;
@@ -2132,6 +2269,11 @@ bool Application::isHeadless() const noexcept
     return m_d->m_headless;
 }
 
+QString Application::customDataDir() const
+{
+    return m_d->m_custom_data_dir;
+}
+
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
 Application::profilers() const
 {
@@ -2732,6 +2874,7 @@ MainWindow* Application::showMainWindow()
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 
         m_d->m_main_window->checkInstancePathForProblems();
+        m_d->m_main_window->checkAccountLoadProblems();
         connect(this, &Application::updateAllowedChanged,
                 m_d->m_main_window.get(), &MainWindow::updatesAllowedChanged);
     }

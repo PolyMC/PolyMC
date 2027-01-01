@@ -39,6 +39,7 @@
 #include "DesktopServices.h"
 #include "QRCode.h"
 #include "minecraft/auth/AccountTask.h"
+#include "minecraft/auth/MSAOAuth.h"
 
 #include <QtWidgets/QPushButton>
 #include <QApplication>
@@ -49,35 +50,10 @@
 #include <QObject>
 #include <QPixmap>
 #include <QUrl>
-#include <QUrlQuery>
 
 #include <math.h>
 
 using namespace Qt::StringLiterals;
-
-namespace
-{
-
-QUrl buildVerificationUrl(const QUrl& uri, const QString& code)
-{
-    QUrl result = uri;
-    const QString host = result.host();
-    if (!code.isEmpty() &&
-        (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
-         host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
-        result.path() == "/link"_L1)
-    {
-        QUrlQuery query(result);
-        if (!query.hasQueryItem(QStringLiteral("otc")))
-        {
-            query.addQueryItem(QStringLiteral("otc"), code);
-            result.setQuery(query);
-        }
-    }
-    return result;
-}
-
-}  // namespace
 
 MSALoginDialog::MSALoginDialog(QWidget* parent)
     : QDialog(parent), ui(std::make_unique<Ui::MSALoginDialog>())
@@ -192,7 +168,7 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
     ui->progressBar->setMaximum(expiresin);
     ui->progressBar->setValue(m_externalLoginElapsed);
 
-    const QUrl login_url = buildVerificationUrl(uri, code);
+    const QUrl login_url = MSAOAuth::buildVerificationUrl(uri, code);
     const QString href = login_url.toString().toHtmlEscaped();
     const QString display_url = uri.toString().toHtmlEscaped();
     const QString link_string =

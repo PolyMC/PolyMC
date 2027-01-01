@@ -76,6 +76,23 @@ Result<QString> getRealIndexName(const QDir& dir, const QString& filename,
             return Unexpected(
                 u"Could not find metadata file: "_s + filename);
         }
+
+        if (real_filename != filename)
+        {
+            if (!FS::isSafeFileName(real_filename))
+            {
+                return Unexpected(
+                    u"Refusing unsafe Packwiz index filename: "_s +
+                    real_filename);
+            }
+            const QString matched_path = dir.absoluteFilePath(real_filename);
+            if (!FS::isPathInside(dir.absolutePath(), matched_path, false))
+            {
+                return Unexpected(
+                    u"Refusing Packwiz index path outside index folder: "_s +
+                    real_filename);
+            }
+        }
     }
 
     return real_filename;

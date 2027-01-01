@@ -53,6 +53,8 @@ class ServersPage;
 }
 
 struct Server;
+class IconLabel;
+class QEvent;
 class ServersModel;
 class MinecraftInstance;
 
@@ -66,6 +68,7 @@ public:
 
     void openedImpl() override;
     void closedImpl() override;
+    bool apply() override;
 
     QWidget* asWidget() override
     {
@@ -88,6 +91,7 @@ public:
 
 protected:
     QMenu* createPopupMenu() override;
+    void changeEvent(QEvent* event) override;
 
 private:
     int currentServerRow() const;
@@ -105,6 +109,10 @@ private Q_SLOTS:
     void onActionJoinTriggered();
     void onActionRefreshTriggered();
 
+    void onReloadClicked();
+    void onBackupResetClicked();
+    void onRetrySaveClicked();
+
     void runningStateChanged(bool running);
 
     void nameEdited(const QString& name);
@@ -118,6 +126,7 @@ private:  // data
     QTimer m_pingDebounce;
     QPersistentModelIndex m_pingDebounceTarget;
     std::unique_ptr<Ui::ServersPage> ui;
+    IconLabel* m_errorIcon = nullptr;
     ServersModel* m_model = nullptr;
     InstancePtr m_inst = nullptr;
 };

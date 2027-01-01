@@ -17,14 +17,31 @@
 
 #include "ServersFile.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QObject>
 
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 #include "FileSystem.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+std::filesystem::path toFsPath(const QString& path) noexcept
+{
+#ifdef Q_OS_WIN32
+    return std::filesystem::path(
+        QDir::toNativeSeparators(path).toStdWString());
+#else
+    return std::filesystem::path(QFile::encodeName(path).toStdString());
+#endif
+}
+}  // namespace
 
 ServerEntry::ServerEntry() : m_name(QObject::tr("Minecraft Server"))
 {
@@ -144,58 +161,168 @@ QString ServersFile::pathForGameRoot(const QString& game_root)
     return QFileInfo(FS::pathCombine(game_root, u"servers.dat"_s)).filePath();
 }
 
-Result<ServersFile> ServersFile::load(const QString& filename) noexcept
+Result<ServersFile> ServersFile::load(const QString& filename,
+                                      bool* can_backup_reset) noexcept
 {
-    ServersFile result;
-    if (!QFileInfo::exists(filename))
+    if (can_backup_reset != nullptr)
     {
+        *can_backup_reset = false;
+    }
+
+    if (filename.isEmpty())
+    {
+        return Unexpected(QObject::tr("servers.dat path is empty."));
+    }
+
+    ServersFile result;
+    const QString clean_filename = QDir::cleanPath(filename);
+    const QFileInfo file_info(clean_filename);
+    const std::filesystem::path fs_path = toFsPath(clean_filename);
+    std::error_code link_ec;
+    const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
+    if (link_status.type() == std::filesystem::file_type::not_found &&
+        !file_info.isJunction())
+    {
+        const QString parent_path = file_info.path();
+        const std::filesystem::path parent_fs_path = toFsPath(parent_path);
+        std::error_code parent_link_ec;
+        const auto parent_link_status =
+            std::filesystem::symlink_status(parent_fs_path, parent_link_ec);
+        if (parent_link_status.type() ==
+                std::filesystem::file_type::not_found &&
+            !QFileInfo(parent_path).isJunction())
+        {
+            return result;
+        }
+        if (parent_link_ec)
+        {
+            return Unexpected(
+                QObject::tr("Unable to inspect game folder: %1")
+                    .arg(QString::fromStdString(parent_link_ec.message())));
+        }
+        std::error_code parent_ec;
+        const auto parent_status =
+            std::filesystem::status(parent_fs_path, parent_ec);
+        if (parent_status.type() == std::filesystem::file_type::not_found)
+        {
+            return Unexpected(
+                QObject::tr("Game folder path is a broken symbolic link."));
+        }
+        if (parent_ec)
+        {
+            return Unexpected(
+                QObject::tr("Unable to access game folder: %1")
+                    .arg(QString::fromStdString(parent_ec.message())));
+        }
+        if (parent_status.type() != std::filesystem::file_type::directory)
+        {
+            return Unexpected(
+                QObject::tr("Game folder path is not a directory."));
+        }
         return result;
+    }
+    if (link_ec)
+    {
+        return Unexpected(
+            QObject::tr("Unable to inspect servers.dat: %1")
+                .arg(QString::fromStdString(link_ec.message())));
+    }
+
+    if (can_backup_reset != nullptr)
+    {
+        *can_backup_reset = true;
+    }
+
+    if (file_info.isJunction())
+    {
+        return Unexpected(
+            QObject::tr("servers.dat is a directory, not a file."));
+    }
+
+    std::error_code target_ec;
+    const auto target_status = std::filesystem::status(fs_path, target_ec);
+    if (target_status.type() == std::filesystem::file_type::not_found)
+    {
+        return Unexpected(
+            QObject::tr("servers.dat is a broken symbolic link."));
+    }
+    if (target_ec)
+    {
+        return Unexpected(
+            QObject::tr("Unable to access servers.dat: %1")
+                .arg(QString::fromStdString(target_ec.message())));
+    }
+    if (target_status.type() == std::filesystem::file_type::directory)
+    {
+        return Unexpected(
+            QObject::tr("servers.dat is a directory, not a file."));
+    }
+    if (target_status.type() != std::filesystem::file_type::regular)
+    {
+        return Unexpected(QObject::tr("servers.dat is not a regular file."));
     }
 
     const auto input = FS::read(filename);
     if (!input)
     {
         return Unexpected(
-            u"Failed to read servers.dat: %1"_s.arg(input.error()));
+            QObject::tr("Failed to read servers.dat: %1").arg(input.error()));
     }
 
     auto parsed = NBT::parse(input.value());
     if (!parsed)
     {
         return Unexpected(
-            u"Failed to parse servers.dat: %1"_s.arg(parsed.error()));
+            QObject::tr("Failed to parse servers.dat: %1").arg(parsed.error()));
     }
     if (!parsed.value().m_name.isEmpty())
     {
-        return Unexpected(u"Invalid root tag name in servers.dat"_s);
+        return Unexpected(QObject::tr(
+            "Unexpected non-empty root compound name in servers.dat."));
     }
 
     result.m_root_nbt = std::move(parsed.value().m_compound);
 
-    if (const NBT::Tag* list_tag = result.m_root_nbt.find("servers"))
+    const NBT::Tag* list_tag = result.m_root_nbt.find("servers");
+    if (!list_tag)
     {
-        const NBT::List* servers_list =
-            list_tag->type() == NBT::TagType::List ? list_tag->asList()
-                                                   : nullptr;
-        if (!servers_list)
-        {
-            return Unexpected(u"Invalid 'servers' tag in servers.dat"_s);
-        }
-        if (!servers_list->m_elements.empty() &&
+        return Unexpected(
+            QObject::tr("Missing 'servers' list in servers.dat."));
+    }
+    const NBT::List* servers_list =
+        list_tag->type() == NBT::TagType::List ? list_tag->asList() : nullptr;
+    if (!servers_list)
+    {
+        return Unexpected(
+            QObject::tr("Invalid 'servers' tag type in servers.dat."));
+    }
+    if (servers_list->m_elements.empty())
+    {
+        if (servers_list->m_element_type != NBT::TagType::End &&
             servers_list->m_element_type != NBT::TagType::Compound)
         {
-            return Unexpected(
-                u"Invalid 'servers' list element type in servers.dat"_s);
+            return Unexpected(QObject::tr(
+                "Invalid 'servers' list element type in servers.dat."));
         }
-        result.m_servers.reserve(
-            static_cast<qsizetype>(servers_list->m_elements.size()));
-        for (const auto& entry : servers_list->m_elements)
+        return result;
+    }
+    if (servers_list->m_element_type != NBT::TagType::Compound)
+    {
+        return Unexpected(QObject::tr(
+            "Invalid 'servers' list element type in servers.dat."));
+    }
+
+    result.m_servers.reserve(
+        static_cast<qsizetype>(servers_list->m_elements.size()));
+    for (const auto& entry : servers_list->m_elements)
+    {
+        const auto* server_tag = entry.asCompound();
+        if (!server_tag)
         {
-            if (const auto* server_tag = entry.asCompound())
-            {
-                result.m_servers.append(ServerEntry::fromNbt(*server_tag));
-            }
+            return Unexpected(
+                QObject::tr("Invalid server entry in servers.dat."));
         }
+        result.m_servers.append(ServerEntry::fromNbt(*server_tag));
     }
 
     return result;

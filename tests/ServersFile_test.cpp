@@ -173,8 +173,131 @@ private Q_SLOTS:
         const QString path = ServersFile::pathForGameRoot(dir.path());
         QVERIFY(bool(FS::write(path, QByteArray("not valid nbt"))));
 
-        const auto res = ServersFile::load(path);
+        bool can_backup_reset = false;
+        const auto res = ServersFile::load(path, &can_backup_reset);
         QVERIFY(!bool(res));
+        QVERIFY(can_backup_reset);
+    }
+
+    void loadValidatesSchemaAndFileType()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // Missing file sets can_backup_reset = false and returns empty list.
+        {
+            const QString missing =
+                ServersFile::pathForGameRoot(FS::pathCombine(dir.path(), u"m"_s));
+            bool can_backup_reset = true;
+            const auto res = ServersFile::load(missing, &can_backup_reset);
+            QVERIFY(bool(res));
+            QVERIFY(!can_backup_reset);
+            QVERIFY(res.value().m_servers.isEmpty());
+        }
+
+        // Missing 'servers' tag must fail.
+        {
+            const QString path = FS::pathCombine(dir.path(), u"no_list.dat"_s);
+            NBT::Compound root;
+            root.set("other", NBT::Tag::makeInt(1));
+            const auto bytes = NBT::serialize(root);
+            QVERIFY(bool(bytes));
+            QVERIFY(bool(FS::write(path, bytes.value())));
+
+            bool can_backup_reset = false;
+            QVERIFY(!bool(ServersFile::load(path, &can_backup_reset)));
+            QVERIFY(can_backup_reset);
+        }
+
+        // Non-list 'servers' tag must fail.
+        {
+            const QString path =
+                FS::pathCombine(dir.path(), u"wrong_type.dat"_s);
+            NBT::Compound root;
+            root.set("servers", NBT::Tag::makeString(u"nope"_s));
+            const auto bytes = NBT::serialize(root);
+            QVERIFY(bool(bytes));
+            QVERIFY(bool(FS::write(path, bytes.value())));
+
+            QVERIFY(!bool(ServersFile::load(path)));
+        }
+
+        // Empty list with invalid element type (Int) must fail, while End and
+        // Compound empty lists succeed.
+        {
+            const QString bad_elem_path =
+                FS::pathCombine(dir.path(), u"bad_empty_list.dat"_s);
+            NBT::Compound root;
+            NBT::List int_list;
+            int_list.m_element_type = NBT::TagType::Int;
+            root.set("servers", NBT::Tag::makeList(std::move(int_list)));
+            const auto bytes = NBT::serialize(root);
+            QVERIFY(bool(bytes));
+            QVERIFY(bool(FS::write(bad_elem_path, bytes.value())));
+            QVERIFY(!bool(ServersFile::load(bad_elem_path)));
+
+            const QString ok_end_path =
+                FS::pathCombine(dir.path(), u"ok_empty_end.dat"_s);
+            NBT::Compound ok_root;
+            NBT::List end_list;
+            end_list.m_element_type = NBT::TagType::End;
+            ok_root.set("servers", NBT::Tag::makeList(std::move(end_list)));
+            const auto ok_bytes = NBT::serialize(ok_root);
+            QVERIFY(bool(ok_bytes));
+            QVERIFY(bool(FS::write(ok_end_path, ok_bytes.value())));
+            const auto loaded = ServersFile::load(ok_end_path);
+            QVERIFY(bool(loaded));
+            QVERIFY(loaded.value().m_servers.isEmpty());
+        }
+
+        // Non-empty root name must fail.
+        {
+            const QString path =
+                FS::pathCombine(dir.path(), u"named_root.dat"_s);
+            NBT::Compound root;
+            root.set("servers", NBT::Tag::makeList(NBT::List{}));
+            const auto bytes = NBT::serialize(root, "UnexpectedName"_ba);
+            QVERIFY(bool(bytes));
+            QVERIFY(bool(FS::write(path, bytes.value())));
+            QVERIFY(!bool(ServersFile::load(path)));
+        }
+
+        // Trailing garbage after valid root compound must fail.
+        {
+            const QString path =
+                FS::pathCombine(dir.path(), u"trailing.dat"_s);
+            NBT::Compound root;
+            root.set("servers", NBT::Tag::makeList(NBT::List{}));
+            const auto bytes = NBT::serialize(root);
+            QVERIFY(bool(bytes));
+            QByteArray corrupted = bytes.value();
+            corrupted.append("EXTRA", 5);
+            QVERIFY(bool(FS::write(path, corrupted)));
+            QVERIFY(!bool(ServersFile::load(path)));
+        }
+
+        // Directory at servers.dat path must fail with can_backup_reset=true.
+        {
+            const QString dir_path =
+                FS::pathCombine(dir.path(), u"dir_servers.dat"_s);
+            QVERIFY(QDir().mkpath(dir_path));
+            bool can_backup_reset = false;
+            QVERIFY(!bool(ServersFile::load(dir_path, &can_backup_reset)));
+            QVERIFY(can_backup_reset);
+        }
+
+#ifndef Q_OS_WIN
+        // Broken symlink at servers.dat path must fail and must not look missing.
+        {
+            const QString broken_path =
+                FS::pathCombine(dir.path(), u"broken_servers.dat"_s);
+            QVERIFY(QFile::link(FS::pathCombine(dir.path(), u"missing_target"_s),
+                                broken_path));
+            bool can_backup_reset = false;
+            QVERIFY(!bool(ServersFile::load(broken_path, &can_backup_reset)));
+            QVERIFY(can_backup_reset);
+        }
+#endif
     }
 
     void preserveUntouchedNameAndIpBytesAndEmoji()

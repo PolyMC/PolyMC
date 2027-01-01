@@ -57,6 +57,7 @@ public:
     void setVersion(const QString& version);
     bool customize();
     bool revert();
+    bool loadLocalPatch(bool allow_write_uid_fix);
 
     void updateCachedData();
 
