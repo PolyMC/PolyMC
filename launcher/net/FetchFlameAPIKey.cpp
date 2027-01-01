@@ -31,9 +31,15 @@
 
 using namespace Qt::StringLiterals;
 
-FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : NetAction(parent)
+FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent)
+    : FetchFlameAPIKey(QUrl(BuildConfig.FLAME_API_KEY_API_URL), parent)
 {
-    setUrl(QUrl(BuildConfig.FLAME_API_KEY_API_URL));
+}
+
+FetchFlameAPIKey::FetchFlameAPIKey(const QUrl& url, QObject* parent)
+    : NetAction(parent)
+{
+    setUrl(url);
 }
 
 QString FetchFlameAPIKey::initialStatus() const

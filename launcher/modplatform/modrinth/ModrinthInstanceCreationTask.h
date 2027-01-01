@@ -48,6 +48,7 @@ public:
     ~ModrinthCreationTask() override;
 
     bool abort() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
 
     void startUpdate() override;
     void startCreation() override;
@@ -98,6 +99,8 @@ private:
     QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_explicit_target = false;
+    bool m_pending_rename = false;
+    bool m_pending_metadata_update = false;
 
     QString minecraftVersion, fabricVersion, quiltVersion, forgeVersion,
         neoforgeVersion;

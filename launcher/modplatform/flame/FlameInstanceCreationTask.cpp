@@ -101,13 +101,33 @@ bool FlameCreationTask::promptForUntrustedMods()
         return true;
     }
 
-    const QString minecraft_path =
-        FS::pathCombine(m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
-    const QStringList untrusted_mods =
-        UntrustedModsDialog::collectBundledMods(minecraft_path);
+    const QStringList untrusted_mods = ModPlatform::collectBundledModsInStaging(
+        m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
     if (untrusted_mods.isEmpty())
     {
         return true;
+    }
+
+    m_untrusted_mods.clear();
+    m_untrusted_mods.reserve(untrusted_mods.size());
+    for (const QString& path : untrusted_mods)
+    {
+        m_untrusted_mods.append({path, {}});
+    }
+
+    if (m_install_policy.isHeadless())
+    {
+        if (m_install_policy.allow_untrusted_mods)
+        {
+            return true;
+        }
+        ModPlatform::ModpackActionRequired action;
+        action.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
+        action.message =
+            tr("Modpack contains bundled mods from an untrusted source.");
+        action.untrusted_mods = m_untrusted_mods;
+        setActionRequired(std::move(action));
+        return false;
     }
 
     UntrustedModsDialog dialog(untrusted_mods, m_parent);
@@ -125,6 +145,17 @@ void FlameCreationTask::stopSubtasks()
             task->abort();
         }
     }
+    if (m_flame_key_task)
+    {
+        auto task = std::move(m_flame_key_task);
+        disconnect(task.get(), nullptr, this, nullptr);
+        if (task->isRunning())
+        {
+            task->abort();
+        }
+    }
+    m_flame_key_for_update = false;
+    m_pending_old_pack = {};
     if (m_mod_id_resolver)
     {
         auto resolver = std::move(m_mod_id_resolver);
@@ -140,12 +171,13 @@ void FlameCreationTask::stopSubtasks()
 
 bool FlameCreationTask::abort()
 {
+    requestAbort();
+    m_abort = true;
     if (!canAbort())
     {
         return false;
     }
 
-    m_abort = true;
     stopSubtasks();
     return Task::abort();
 }
@@ -276,23 +308,23 @@ void FlameCreationTask::startUpdate()
             m_old_minecraft_dir = old_minecraft_dir;
             m_instance = instance;
             setTargetInstanceId(instance->id());
-            m_mod_id_resolver.reset(new Flame::FileResolvingTask(
-                APPLICATION->network(), old_pack, false));
-            setStatus(tr("Checking old pack files"));
-            setProgressFormat(QString());
-            setProgress(0, 0);
-            connect(m_mod_id_resolver.get(), &Task::finished, this,
-                    &FlameCreationTask::onOldFilesResolved);
-            connect(m_mod_id_resolver.get(), &Task::progress, this,
-                    &FlameCreationTask::setProgress);
-            connect(m_mod_id_resolver.get(), &Task::details, this,
-                    &Task::details);
-            m_mod_id_resolver->start();
+            if (m_install_policy.isHeadless())
+            {
+                m_pending_old_pack = std::move(old_pack);
+                startFlameKeyCheck(true);
+                return;
+            }
+            startOldFilesResolution(old_pack);
             return;
         }
     }
     else if (!promptMissingIndexFile(m_parent))
     {
+        if (m_install_policy.isHeadless())
+        {
+            emitFailed(m_action_required.message);
+            return;
+        }
         m_abort = true;
         emitAborted();
         return;
@@ -309,6 +341,21 @@ void FlameCreationTask::startUpdate()
     finishUpdate(UpdateOutcome::NeedsCreation);
 }
 
+void FlameCreationTask::startOldFilesResolution(const Flame::Manifest& old_pack)
+{
+    m_mod_id_resolver.reset(
+        new Flame::FileResolvingTask(APPLICATION->network(), old_pack, false));
+    setStatus(tr("Checking old pack files"));
+    setProgressFormat(QString());
+    setProgress(0, 0);
+    connect(m_mod_id_resolver.get(), &Task::finished, this,
+            &FlameCreationTask::onOldFilesResolved);
+    connect(m_mod_id_resolver.get(), &Task::progress, this,
+            &FlameCreationTask::setProgress);
+    connect(m_mod_id_resolver.get(), &Task::details, this, &Task::details);
+    m_mod_id_resolver->start();
+}
+
 void FlameCreationTask::onOldFilesResolved()
 {
     auto resolver = std::move(m_mod_id_resolver);
@@ -316,7 +363,7 @@ void FlameCreationTask::onOldFilesResolved()
     {
         return;
     }
-    if (m_abort ||
+    if (m_abort || isAbortRequested() ||
         (resolver && resolver->getState() == Task::State::AbortedByUser))
     {
         m_abort = true;
@@ -387,6 +434,20 @@ void FlameCreationTask::startCreation()
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
         if (!FS::isPathInside(m_stagingPath, override_path, true))
         {
+            if (m_install_policy.isHeadless())
+            {
+                ModPlatform::ModpackActionRequired action;
+                action.kind =
+                    ModPlatform::ActionRequiredKind::DangerousOverride;
+                action.message =
+                    tr("Refusing dangerous override path outside the pack "
+                       "directory: %1")
+                        .arg(override_absolute);
+                setActionRequired(std::move(action));
+                finishCreation(Unexpected(m_action_required.message));
+                return;
+            }
+
             const QPointer<QMessageBox> warning_dialog =
                 CustomMessageBox::selectable(
                     m_parent, tr("Dangerous Path Override!"),
@@ -463,6 +524,11 @@ void FlameCreationTask::startCreation()
 
     if (!promptForUntrustedMods())
     {
+        if (m_install_policy.isHeadless())
+        {
+            finishCreation(Unexpected(m_action_required.message));
+            return;
+        }
         m_abort = true;
         emitAborted();
         return;
@@ -618,6 +684,88 @@ void FlameCreationTask::startCreation()
         instance.saveNow();
     }
 
+    if (m_install_policy.isHeadless() && !m_pack.files.isEmpty())
+    {
+        startFlameKeyCheck(false);
+        return;
+    }
+
+    startModIdResolution();
+}
+
+void FlameCreationTask::startFlameKeyCheck(bool for_update)
+{
+    m_flame_key_for_update = for_update;
+    m_flame_key_task.reset(new ModPlatform::EnsureFlameKeyTask(
+        APPLICATION, m_install_policy.fetch_curseforge_key));
+    connect(m_flame_key_task.get(), &Task::status, this,
+            &FlameCreationTask::setStatus);
+    connect(m_flame_key_task.get(), &Task::finished, this,
+            &FlameCreationTask::onFlameKeyFinished);
+    m_flame_key_task->start();
+}
+
+void FlameCreationTask::onFlameKeyFinished()
+{
+    const bool for_update = m_flame_key_for_update;
+    m_flame_key_for_update = false;
+    auto* task = m_flame_key_task.release();
+    if (task)
+    {
+        task->disconnect(this);
+        task->deleteLater();
+    }
+    if (!isRunning())
+    {
+        m_pending_old_pack = {};
+        return;
+    }
+    if (m_abort || isAbortRequested() ||
+        (task && task->getState() == Task::State::AbortedByUser))
+    {
+        m_pending_old_pack = {};
+        m_abort = true;
+        emitAborted();
+        return;
+    }
+    if (!task || !task->wasSuccessful())
+    {
+        m_pending_old_pack = {};
+        if (task && task->actionRequired().active())
+        {
+            setActionRequired(task->actionRequired());
+        }
+        if (task)
+        {
+            setAuthError(task->wasAuthError());
+            setNetworkError(task->wasNetworkError());
+        }
+        const QString reason = task ? task->failReason()
+                                    : tr("No CurseForge API key is available.");
+        if (for_update)
+        {
+            finishUpdate(Unexpected(reason));
+        }
+        else
+        {
+            finishCreation(Unexpected(reason));
+        }
+        return;
+    }
+
+    if (for_update)
+    {
+        Flame::Manifest old_pack = std::move(m_pending_old_pack);
+        m_pending_old_pack = {};
+        startOldFilesResolution(old_pack);
+        return;
+    }
+
+    startModIdResolution();
+}
+
+void FlameCreationTask::startModIdResolution()
+{
     m_mod_id_resolver.reset(
         new Flame::FileResolvingTask(APPLICATION->network(), m_pack));
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::finished, this,
@@ -641,7 +789,7 @@ void FlameCreationTask::onModIdsResolved()
     {
         return;
     }
-    if (m_abort || !resolver ||
+    if (m_abort || isAbortRequested() || !resolver ||
         resolver->getState() == Task::State::AbortedByUser)
     {
         m_abort = true;
@@ -653,15 +801,23 @@ void FlameCreationTask::onModIdsResolved()
     {
         QString text;
         QList<QUrl> urls;
+        QList<ModPlatform::BlockedModInfo> blocked;
         for (const auto& result : resolver->getResults().files)
         {
             if (!result.resolved || result.url.isEmpty())
             {
+                const QString file_label =
+                    !result.fileName.isEmpty()
+                        ? result.fileName
+                        : u"project:%1/file:%2"_s.arg(result.projectId)
+                              .arg(result.fileId);
                 const QString display_name =
                     !result.targetFolder.isEmpty() &&
                             result.targetFolder != "mods"_L1
-                        ? u"%1 (%2)"_s.arg(result.fileName, result.targetFolder)
-                        : result.fileName;
+                        ? u"%1 (%2)"_s.arg(file_label, result.targetFolder)
+                        : file_label;
+                blocked.append({file_label, result.websiteUrl,
+                                result.targetFolder});
                 text += u"%1: <a href=\"%2\">%2</a><br/>"_s.arg(
                     display_name.toHtmlEscaped(),
                     result.websiteUrl.toHtmlEscaped());
@@ -669,27 +825,48 @@ void FlameCreationTask::onModIdsResolved()
             }
         }
 
+        m_blocked_mods = blocked;
+
         bool should_download = true;
-        if (!urls.isEmpty())
+        if (!blocked.isEmpty())
         {
-            qCWarning(lcModPlatform)
-                << "Blocked mods found, displaying mod list";
-
-            QPointer<FlameCreationTask> self(this);
-            QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
-                m_parent, tr("Blocked mods found"),
-                tr("The following mods were blocked on third party "
-                   "launchers.<br/>"
-                   "You will need to manually download them and add them to "
-                   "the modpack"),
-                text, urls);
-            message_dialog->setModal(true);
-
-            should_download = message_dialog->exec();
-            delete message_dialog;
-            if (!self || !isRunning())
+            if (m_install_policy.isHeadless())
             {
-                return;
+                if (!m_install_policy.allow_blocked_mods)
+                {
+                    ModPlatform::ModpackActionRequired action;
+                    action.kind = ModPlatform::ActionRequiredKind::BlockedMods;
+                    action.message = tr(
+                        "Modpack contains mods blocked from third-party "
+                        "downloads.");
+                    action.blocked_mods = blocked;
+                    setActionRequired(std::move(action));
+                    finishCreation(Unexpected(m_action_required.message));
+                    return;
+                }
+            }
+            else
+            {
+                qCWarning(lcModPlatform)
+                    << "Blocked mods found, displaying mod list";
+
+                QPointer<FlameCreationTask> self(this);
+                QPointer<ScrollMessageBox> message_dialog =
+                    new ScrollMessageBox(
+                        m_parent, tr("Blocked mods found"),
+                        tr("The following mods were blocked on third party "
+                           "launchers.<br/>"
+                           "You will need to manually download them and add "
+                           "them to the modpack"),
+                        text, urls);
+                message_dialog->setModal(true);
+
+                should_download = message_dialog->exec();
+                delete message_dialog;
+                if (!self || !isRunning())
+                {
+                    return;
+                }
             }
         }
 
@@ -705,6 +882,10 @@ void FlameCreationTask::onModIdsResolved()
         return;
     }
 
+    if (resolver->getState() == Task::State::Failed)
+    {
+        setNetworkError(true);
+    }
     const QString reason =
         resolver->getState() == Task::State::Failed
             ? tr("Unable to resolve mod IDs:\n%1").arg(resolver->failReason())
@@ -895,7 +1076,8 @@ void FlameCreationTask::onFilesJobFinished()
         return;
     }
 
-    if (m_abort || (job && job->getState() == Task::State::AbortedByUser))
+    if (m_abort || isAbortRequested() ||
+        (job && job->getState() == Task::State::AbortedByUser))
     {
         m_unclassified_downloads.clear();
         m_metadata_entries.clear();
@@ -906,6 +1088,10 @@ void FlameCreationTask::onFilesJobFinished()
 
     if (!job || !job->wasSuccessful())
     {
+        if (job && job->getState() == Task::State::Failed)
+        {
+            setNetworkError(true);
+        }
         m_unclassified_downloads.clear();
         m_metadata_entries.clear();
         finishCreation(Unexpected(job ? job->failReason() : QString()));
@@ -965,34 +1151,65 @@ void FlameCreationTask::onMetadataFinished()
 
 void FlameCreationTask::finalizeCreation()
 {
-    // Update information of the already installed instance, if any.
+    if (m_abort || isAbortRequested())
+    {
+        m_abort = true;
+        emitAborted();
+        return;
+    }
+
+    // Prepare deferred metadata updates for the already installed instance, if
+    // any. Actual live instance.cfg mutations happen inside
+    // applyPostCommitChanges() after commit succeeds.
     if (m_instance)
     {
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
-        // one, we update the version string. NOTE: This needs to come before
-        // the setManagedPack call!
+        // one, we update the version string.
         const QString old_version = m_instance->getManagedPackVersionName();
-        if (!m_explicit_target && !old_version.isEmpty() &&
-            m_instance->name().contains(old_version))
+        m_pending_rename = false;
+        if (!m_install_policy.isHeadless() && !m_explicit_target &&
+            !old_version.isEmpty() && m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
-                InstanceNameChange::ShouldChange)
+            QPointer<FlameCreationTask> self(this);
+            const auto change = askForChangingInstanceName(
+                m_parent, m_instance->name(), name());
+            if (!self || !isRunning())
             {
-                m_instance->setName(name());
+                return;
+            }
+            if (m_abort || isAbortRequested())
+            {
+                m_abort = true;
+                emitAborted();
+                return;
+            }
+            if (change == InstanceNameChange::ShouldChange)
+            {
+                m_pending_rename = true;
             }
         }
 
-        m_instance->setManagedPack(u"flame"_s, effectiveManagedPackID(),
-                                   m_pack.name, m_managed_version_id,
-                                   m_pack.version);
-        m_instance->setManagedPackSource({});
-        m_instance->saveNow();
+        m_pending_metadata_update = true;
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation();
+}
+
+void FlameCreationTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"flame"_s, effectiveManagedPackID(), m_pack.name,
+                           m_managed_version_id, m_pack.version);
+    target->setManagedPackSource({});
 }
 
 #include "moc_FlameInstanceCreationTask.cpp"

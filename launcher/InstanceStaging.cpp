@@ -36,7 +36,11 @@
 #include "InstanceStaging.h"
 #include "Logging.h"
 
+#include <QDateTime>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QUuid>
 
 #include <utility>
@@ -44,11 +48,13 @@
 #include "FileSystem.h"
 #include "InstanceList.h"
 
-#ifdef Q_OS_WIN32
+#ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#else
+#include <sys/stat.h>
 #endif
 
 using namespace Qt::StringLiterals;
@@ -56,6 +62,84 @@ using namespace Qt::StringLiterals;
 namespace
 {
 constexpr unsigned k_max_backoff = 16;
+constexpr qint64 k_stale_staging_age_secs = 24LL * 60 * 60;
+
+bool pathMtimeSecsNoFollow(const QString& path, qint64& out_secs) noexcept
+{
+#ifdef Q_OS_WIN
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.toStdWString().c_str(),
+                              GetFileExInfoStandard, &data))
+    {
+        return false;
+    }
+    ULARGE_INTEGER uli{};
+    uli.LowPart = data.ftLastWriteTime.dwLowDateTime;
+    uli.HighPart = data.ftLastWriteTime.dwHighDateTime;
+    constexpr quint64 k_win_to_unix_epoch_100ns = 116444736000000000ULL;
+    out_secs = uli.QuadPart >= k_win_to_unix_epoch_100ns
+                   ? static_cast<qint64>(
+                         (uli.QuadPart - k_win_to_unix_epoch_100ns) /
+                         10000000ULL)
+                   : 0;
+    return true;
+#else
+    struct stat st{};
+    const QByteArray encoded = QFile::encodeName(path);
+    if (::lstat(encoded.constData(), &st) != 0)
+    {
+        return false;
+    }
+    out_secs = st.st_mtime;
+    return true;
+#endif
+}
+
+bool isStagingEntryRecent(const QString& entry_path, bool is_link, bool is_dir,
+                          qint64 cutoff_secs)
+{
+    qint64 mtime_secs = 0;
+    if (!pathMtimeSecsNoFollow(entry_path, mtime_secs) ||
+        mtime_secs >= cutoff_secs)
+    {
+        return true;
+    }
+    if (is_link || !is_dir)
+    {
+        return false;
+    }
+
+    QStringList pending_dirs = {entry_path};
+    while (!pending_dirs.isEmpty())
+    {
+        const QString dir_path = pending_dirs.takeLast();
+        const QDir dir(dir_path);
+        if (!dir.isReadable())
+        {
+            return true;
+        }
+        const QFileInfoList children = dir.entryInfoList(
+            QDir::AllEntries | QDir::Hidden | QDir::System |
+            QDir::NoDotAndDotDot);
+        for (const QFileInfo& child : children)
+        {
+            const QString child_path =
+                FS::pathCombine(dir_path, child.fileName());
+            qint64 child_mtime = 0;
+            if (!pathMtimeSecsNoFollow(child_path, child_mtime) ||
+                child_mtime >= cutoff_secs)
+            {
+                return true;
+            }
+            const bool child_is_link = child.isSymLink() || child.isJunction();
+            if (!child_is_link && child.isDir())
+            {
+                pending_dirs.append(child_path);
+            }
+        }
+    }
+    return false;
+}
 }  // namespace
 
 InstanceStaging::InstanceStaging(InstanceList* parent, InstanceTask* child,
@@ -107,18 +191,93 @@ bool InstanceStaging::destroyStagingPath(const QString& path)
     return FS::deletePath(path);
 }
 
-bool InstanceStaging::abort()
+bool InstanceStaging::cleanupStagingRoot(const QString& root)
 {
-    if (!canAbort())
+    if (root.isEmpty())
     {
         return false;
     }
-    return m_child->abort();
+
+    const QString temp_path = FS::pathCombine(root, u".LAUNCHER_TEMP"_s);
+    const QFileInfo temp_info(temp_path);
+    if (temp_info.isSymLink() || temp_info.isJunction())
+    {
+        qCWarning(lcLauncher)
+            << "Refusing to clean up symlinked staging dir:" << temp_path;
+        return false;
+    }
+    if (!temp_info.exists() || !temp_info.isDir())
+    {
+        return true;
+    }
+
+    const QString canonical_root = QFileInfo(root).canonicalFilePath();
+    const QString canonical_temp = temp_info.canonicalFilePath();
+    if (canonical_root.isEmpty() || canonical_temp.isEmpty() ||
+        !FS::isPathInside(canonical_root, canonical_temp, false) ||
+        QFileInfo(canonical_temp).fileName() != ".LAUNCHER_TEMP"_L1)
+    {
+        qCWarning(lcLauncher)
+            << "Refusing to clean up staging dir outside instances root:"
+            << temp_path;
+        return false;
+    }
+
+    const QDir temp_dir(canonical_temp);
+    const QFileInfoList entries = temp_dir.entryInfoList(
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    const qint64 cutoff_secs =
+        QDateTime::currentSecsSinceEpoch() - k_stale_staging_age_secs;
+    bool ok = true;
+    for (const QFileInfo& entry : entries)
+    {
+        const QString child_path =
+            FS::pathCombine(canonical_temp, entry.fileName());
+        const bool is_link = entry.isSymLink() || entry.isJunction();
+        if (!is_link && !FS::isPathInside(canonical_temp, child_path, false))
+        {
+            qCWarning(lcLauncher)
+                << "Refusing to remove staging entry outside temp dir:"
+                << child_path;
+            ok = false;
+            continue;
+        }
+        if (isStagingEntryRecent(child_path, is_link, entry.isDir(),
+                                 cutoff_secs))
+        {
+            continue;
+        }
+        if (!FS::deletePath(child_path))
+        {
+            qCWarning(lcLauncher)
+                << "Failed to remove stale staging entry:" << child_path;
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+bool InstanceStaging::abort()
+{
+    if (m_commit_started)
+    {
+        return false;
+    }
+    m_abort_requested = true;
+    if (m_child)
+    {
+        m_child->requestAbort();
+        if (m_child->isRunning())
+        {
+            return m_child->abort();
+        }
+    }
+    return false;
 }
 
 bool InstanceStaging::canAbort() const
 {
-    return m_child && m_child->canAbort();
+    return !m_commit_started && m_child && m_child->canAbort();
 }
 
 void InstanceStaging::cancelAndDestroyStaging()
@@ -146,7 +305,7 @@ void InstanceStaging::cancelAndDestroyStaging()
 
 void InstanceStaging::executeTask()
 {
-    if (m_staging_path.isEmpty())
+    if (m_staging_path.isEmpty() || !m_child)
     {
         emitFailed(
             tr("Failed to create a temporary folder for the instance in "
@@ -158,25 +317,73 @@ void InstanceStaging::executeTask()
 
 QStringList InstanceStaging::warnings() const
 {
-    return m_child->warnings();
+    return m_child ? m_child->warnings() : QStringList();
+}
+
+const ModPlatform::ModpackActionRequired& InstanceStaging::actionRequired()
+    const noexcept
+{
+    static const ModPlatform::ModpackActionRequired k_empty;
+    return m_child ? m_child->actionRequired() : k_empty;
+}
+
+const QList<ModPlatform::BlockedModInfo>& InstanceStaging::blockedMods()
+    const noexcept
+{
+    static const QList<ModPlatform::BlockedModInfo> k_empty;
+    return m_child ? m_child->blockedMods() : k_empty;
+}
+
+const QList<ModPlatform::UntrustedModInfo>& InstanceStaging::untrustedMods()
+    const noexcept
+{
+    static const QList<ModPlatform::UntrustedModInfo> k_empty;
+    return m_child ? m_child->untrustedMods() : k_empty;
+}
+
+bool InstanceStaging::wasNetworkError() const noexcept
+{
+    return m_child && m_child->wasNetworkError();
+}
+
+bool InstanceStaging::wasNotFoundError() const noexcept
+{
+    return m_child && m_child->wasNotFoundError();
+}
+
+bool InstanceStaging::wasAuthError() const noexcept
+{
+    return m_child && m_child->wasAuthError();
 }
 
 void InstanceStaging::childSucceeded()
 {
-    if (m_cancelled)
+    if (m_cancelled || !m_child)
     {
         return;
     }
+    if ((m_abort_requested || m_child->isAbortRequested()) && !m_commit_started)
+    {
+        m_backoff_timer.stop();
+        m_parent->destroyStagingPath(m_staging_path);
+        emitAborted();
+        return;
+    }
+
+    m_commit_started = true;
+    setAbortable(false);
+
     const unsigned sleep_time = m_backoff;
     const unsigned next_backoff = m_backoff * 2;
     m_backoff = qMin(next_backoff, k_max_backoff);
     bool permanent_failure = false;
     bool group_saved = true;
+    QString commit_error;
     if (m_parent->commitStagedInstance(
             m_staging_path, m_instance_name, m_group_name,
             m_child->shouldOverride(), m_child->targetInstanceId(),
             &permanent_failure, &m_worlds_preserved, &m_committed_id,
-            &group_saved))
+            &group_saved, m_child.get(), &m_pre_commit_done, &commit_error))
     {
         if (!group_saved)
         {
@@ -198,8 +405,10 @@ void InstanceStaging::childSucceeded()
     {
         m_parent->destroyStagingPath(m_staging_path);
         emitFailed(
-            tr("Failed to commit instance because existing worlds could not "
-               "be safely preserved."));
+            !commit_error.isEmpty()
+                ? commit_error
+                : tr("Failed to commit instance because existing worlds could "
+                     "not be safely preserved."));
         return;
     }
 
@@ -207,8 +416,10 @@ void InstanceStaging::childSucceeded()
     {
         m_parent->destroyStagingPath(m_staging_path);
         emitFailed(
-            tr("Failed to commit instance, even after multiple retries. It "
-               "is being blocked by something."));
+            !commit_error.isEmpty()
+                ? commit_error
+                : tr("Failed to commit instance, even after multiple retries. "
+                     "It is being blocked by something."));
         return;
     }
 

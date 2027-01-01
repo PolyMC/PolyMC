@@ -16,13 +16,23 @@
  */
 
 #include "Application.h"
+#include "ArchiveReader.h"
+#include "BuildConfig.h"
+#include "FileSystem.h"
+#include "InstanceImportTask.h"
 #include "InstanceList.h"
+#include "InstanceStaging.h"
 #include "cli/Command.h"
 #include "cli/ExitCode.h"
 #include "cli/Output.h"
 #include "cli/Registry.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/auth/AccountList.h"
+#include "modplatform/flame/FlameInstanceCreationTask.h"
+#include "modplatform/helpers/ModpackInstallPolicy.h"
+#include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
+#include "modplatform/technic/SolderPackInstallTask.h"
+#include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 #include "ui/InstanceWindow.h"
 
@@ -41,6 +51,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -49,24 +61,43 @@
 #include <QMetaObject>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QNetworkProxy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QWaitCondition>
 #include <QWidget>
 
+#ifndef QT_NO_SSL
+#include <QSslCertificate>
+#include <QSslConfiguration>
+#include <QSslKey>
+#include <QSslSocket>
+#endif
+
 #include <algorithm>
+#include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <memory>
 #include <vector>
 
 #ifdef Q_OS_WIN
 #include <io.h>
+#include <string>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #else
 #include <cerrno>
-#include <csignal>
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -1406,11 +1437,17 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
         }
     }
 
-    // 1b) Slow/unresponsive listening GUI socket with --import must still send
-    // both "activate" and "import" (Finding 1).
+    // 1b) Slow/unresponsive listening GUI socket with --import still queues
+    // the "import" message on the peer and returns GeneralFailure (exit 1) on
+    // timeout (per CLI forwarding semantics).
     {
         QTemporaryDir tmp;
         if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString fake_pack = FS::pathCombine(tmp.path(), u"fake-pack.zip"_s);
+        if (!FS::write(fake_pack, "zip"))
         {
             return false;
         }
@@ -1426,31 +1463,25 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
         }
 
         const int rc = runApp(
-            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
-             u"/tmp/fake-pack.zip"_s},
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s, fake_pack},
             nullptr);
         const QList<QByteArray> msgs = slow_peer.drainMessagesAndStop();
 
-        bool saw_activate = false;
         bool saw_import = false;
         for (const QByteArray& raw : msgs)
         {
-            if (raw.contains("activate"))
-            {
-                saw_activate = true;
-            }
             if (raw.contains("import") && raw.contains("fake-pack.zip"))
             {
                 saw_import = true;
             }
         }
-        if (rc != 0 || !saw_activate || !saw_import)
+        if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) || !saw_import)
         {
             std::fprintf(stderr,
                          "FAIL [doubleStartSlowPeerImport]: rc=%d msgs=%zu "
-                         "activate=%d import=%d\n",
+                         "import=%d\n",
                          rc, static_cast<size_t>(msgs.size()),
-                         saw_activate ? 1 : 0, saw_import ? 1 : 0);
+                         saw_import ? 1 : 0);
             ok = false;
         }
     }
@@ -1788,11 +1819,8 @@ bool test_forwardToSlowPeerVsLockOnly()
 class ImportDropPeerThread : public QThread
 {
 public:
-    ImportDropPeerThread(const ApplicationId& app_id, bool timeout_first,
-                         int drop_import_count)
-        : m_app_id(app_id),
-          m_timeout_first(timeout_first),
-          m_drop_import_count(drop_import_count)
+    ImportDropPeerThread(const ApplicationId& app_id, int drop_count)
+        : m_app_id(app_id), m_drop_count(drop_count)
     {
     }
 
@@ -1854,9 +1882,7 @@ protected:
             return;
         }
 
-        int conn_index = 0;
-        int dropped_imports = 0;
-        std::vector<std::unique_ptr<QLocalSocket>> held_open;
+        int dropped = 0;
         while (true)
         {
             {
@@ -1873,7 +1899,6 @@ protected:
             while (QLocalSocket* raw_sock = server.nextPendingConnection())
             {
                 std::unique_ptr<QLocalSocket> sock(raw_sock);
-                const int idx = conn_index++;
 
                 QByteArray payload;
                 if (sock->bytesAvailable() >=
@@ -1900,15 +1925,9 @@ protected:
                     m_received.append(payload);
                 }
 
-                if (idx == 0 && m_timeout_first)
+                if (dropped < m_drop_count)
                 {
-                    held_open.push_back(std::move(sock));
-                    continue;
-                }
-
-                if (idx > 0 && dropped_imports < m_drop_import_count)
-                {
-                    ++dropped_imports;
+                    ++dropped;
                     sock->abort();
                     continue;
                 }
@@ -1927,8 +1946,7 @@ protected:
 
 private:
     ApplicationId m_app_id;
-    bool m_timeout_first = false;
-    int m_drop_import_count = 0;
+    int m_drop_count = 0;
     mutable QMutex m_mutex;
     QWaitCondition m_cond;
     bool m_ready = false;
@@ -1942,9 +1960,8 @@ bool test_importRetryWhenPeerClosesDuringImport()
 {
     bool ok = true;
 
-    // 1) Peer ACKs "activate", closes first "import" without ACK while lock
-    // remains held, then ACKs retried "import". Must NOT re-send "activate"
-    // and must deliver "import" on retry.
+    // 1) GUI double-start ("activate"): peer closes first connection without
+    // ACK while lock remains held, then ACKs retried "activate" -> exit 0.
     {
         QTemporaryDir tmp;
         if (!tmp.isValid())
@@ -1954,7 +1971,7 @@ bool test_importRetryWhenPeerClosesDuringImport()
         const QString canonical = QDir(tmp.path()).canonicalPath();
         const ApplicationId app_id = ApplicationId::fromPath(canonical);
 
-        ImportDropPeerThread peer(app_id, false, 1);
+        ImportDropPeerThread peer(app_id, 1);
         peer.start();
         if (!peer.waitUntilListening())
         {
@@ -1962,16 +1979,13 @@ bool test_importRetryWhenPeerClosesDuringImport()
             return false;
         }
 
-        const int rc = runApp(
-            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
-             u"/tmp/retry-pack.zip"_s},
-            nullptr);
+        const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path()}, nullptr);
         peer.stop();
 
         const QList<QByteArray> received = peer.receivedMessages();
         const QList<QByteArray> acked = peer.ackedMessages();
         int activate_sent = 0;
-        int import_acked = 0;
+        int activate_acked = 0;
         for (const QByteArray& raw : received)
         {
             if (raw.contains("activate"))
@@ -1981,24 +1995,23 @@ bool test_importRetryWhenPeerClosesDuringImport()
         }
         for (const QByteArray& raw : acked)
         {
-            if (raw.contains("import") && raw.contains("retry-pack.zip"))
+            if (raw.contains("activate"))
             {
-                ++import_acked;
+                ++activate_acked;
             }
         }
-        if (rc != 0 || activate_sent != 1 || import_acked != 1)
+        if (rc != 0 || activate_sent != 2 || activate_acked != 1)
         {
             std::fprintf(stderr,
-                         "FAIL [importRetryOnPeerClosed]: rc=%d "
-                         "activate_sent=%d import_acked=%d received=%zu\n",
-                         rc, activate_sent, import_acked,
-                         static_cast<size_t>(received.size()));
+                         "FAIL [activateRetryOnPeerClosed]: rc=%d "
+                         "activate_sent=%d activate_acked=%d\n",
+                         rc, activate_sent, activate_acked);
             ok = false;
         }
     }
 
-    // 2) Peer times out on "activate", closes first "import" without ACK, then
-    // ACKs retried "import". "activate" must NEVER be sent a second time.
+    // 2) GUI double-start ("activate"): peer closes EVERY connection while
+    // lock remains held -> must fail with exit 7 (AlreadyRunning), NOT exit 0.
     {
         QTemporaryDir tmp;
         if (!tmp.isValid())
@@ -2008,7 +2021,7 @@ bool test_importRetryWhenPeerClosesDuringImport()
         const QString canonical = QDir(tmp.path()).canonicalPath();
         const ApplicationId app_id = ApplicationId::fromPath(canonical);
 
-        ImportDropPeerThread peer(app_id, true, 1);
+        ImportDropPeerThread peer(app_id, 10);
         peer.start();
         if (!peer.waitUntilListening())
         {
@@ -2016,84 +2029,101 @@ bool test_importRetryWhenPeerClosesDuringImport()
             return false;
         }
 
-        const int rc = runApp(
-            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
-             u"/tmp/timeout-then-retry.zip"_s},
-            nullptr);
+        const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path()}, nullptr);
         peer.stop();
 
-        const QList<QByteArray> received = peer.receivedMessages();
-        const QList<QByteArray> acked = peer.ackedMessages();
-        int activate_sent = 0;
-        int import_acked = 0;
-        for (const QByteArray& raw : received)
-        {
-            if (raw.contains("activate"))
-            {
-                ++activate_sent;
-            }
-        }
-        for (const QByteArray& raw : acked)
-        {
-            if (raw.contains("import") &&
-                raw.contains("timeout-then-retry.zip"))
-            {
-                ++import_acked;
-            }
-        }
-        if (rc != 0 || activate_sent != 1 || import_acked != 1)
-        {
-            std::fprintf(stderr,
-                         "FAIL [importRetryAfterActivateTimeout]: rc=%d "
-                         "activate_sent=%d import_acked=%d received=%zu\n",
-                         rc, activate_sent, import_acked,
-                         static_cast<size_t>(received.size()));
-            ok = false;
-        }
-    }
-
-    // 3) Peer ACKs "activate" then closes EVERY "import" attempt while lock
-    // remains held -> must fail with exit 7 (AlreadyRunning), NOT exit 0.
-    {
-        QTemporaryDir tmp;
-        if (!tmp.isValid())
-        {
-            return false;
-        }
-        const QString canonical = QDir(tmp.path()).canonicalPath();
-        const ApplicationId app_id = ApplicationId::fromPath(canonical);
-
-        ImportDropPeerThread peer(app_id, false, 10);
-        peer.start();
-        if (!peer.waitUntilListening())
-        {
-            peer.stop();
-            return false;
-        }
-
-        const int rc = runApp(
-            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
-             u"/tmp/always-dropped.zip"_s},
-            nullptr);
-        peer.stop();
-
-        const QList<QByteArray> received = peer.receivedMessages();
-        int activate_sent = 0;
-        for (const QByteArray& raw : received)
-        {
-            if (raw.contains("activate"))
-            {
-                ++activate_sent;
-            }
-        }
         if (rc != Cli::toInt(Cli::ExitCode::AlreadyRunning) ||
-            activate_sent != 1)
+            peer.receivedMessages().isEmpty())
         {
             std::fprintf(stderr,
-                         "FAIL [importAlwaysDroppedExits7]: rc=%d "
-                         "activate_sent=%d received=%zu\n",
-                         rc, activate_sent,
-                         static_cast<size_t>(received.size()));
+                         "FAIL [activateAlwaysDroppedExits7]: rc=%d "
+                         "received=%zu\n",
+                         rc,
+                         static_cast<size_t>(
+                             peer.receivedMessages().size()));
+            ok = false;
+        }
+    }
+
+    // 3) Legacy --import with existing pack when peer closes connection
+    // without ACK -> sends "import" once (no retry/duplicate, no "activate")
+    // and returns GeneralFailure (exit 1) per CLI forwarding semantics.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString fake_pack =
+            FS::pathCombine(tmp.path(), u"closed-peer-pack.zip"_s);
+        if (!FS::write(fake_pack, "zip"))
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ImportDropPeerThread peer(app_id, 1);
+        peer.start();
+        if (!peer.waitUntilListening())
+        {
+            peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s, fake_pack},
+            nullptr);
+        peer.stop();
+
+        const QList<QByteArray> received = peer.receivedMessages();
+        const bool saw_import =
+            received.size() == 1 && received.first().contains("import") &&
+            received.first().contains("closed-peer-pack.zip");
+        if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) || !saw_import)
+        {
+            std::fprintf(stderr,
+                         "FAIL [legacyImportPeerClosedExits1]: rc=%d "
+                         "received=%zu\n",
+                         rc, static_cast<size_t>(received.size()));
+            ok = false;
+        }
+    }
+
+    // 4) Legacy --import with missing file fails validation before contacting
+    // peer -> exit 3 (NotFound), zero peer messages.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ImportDropPeerThread peer(app_id, 0);
+        peer.start();
+        if (!peer.waitUntilListening())
+        {
+            peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
+             FS::pathCombine(tmp.path(), u"missing-pack.zip"_s)},
+            nullptr);
+        peer.stop();
+
+        if (rc != Cli::toInt(Cli::ExitCode::NotFound) ||
+            !peer.receivedMessages().isEmpty())
+        {
+            std::fprintf(stderr,
+                         "FAIL [legacyImportMissingNotForwarded]: rc=%d "
+                         "received=%zu\n",
+                         rc,
+                         static_cast<size_t>(
+                             peer.receivedMessages().size()));
             ok = false;
         }
     }
@@ -4915,6 +4945,3658 @@ bool test_dynamicChangesDataDryRunAllowsConcurrentPeer()
     return true;
 }
 
+bool createZipWithEntries(const QString& path,
+                          const QVector<QPair<QString, QByteArray>>& entries)
+{
+    QTemporaryDir staging;
+    if (!staging.isValid())
+    {
+        return false;
+    }
+
+    Archive::ZipWriter writer;
+    if (!writer.open(path))
+    {
+        return false;
+    }
+
+    for (const auto& entry : entries)
+    {
+        const QString disk_path = FS::pathCombine(staging.path(), entry.first);
+        if (!FS::write(disk_path, entry.second))
+        {
+            return false;
+        }
+        if (!writer.addDiskFile(QFileInfo(disk_path), entry.first))
+        {
+            return false;
+        }
+    }
+
+    return static_cast<bool>(writer.close());
+}
+
+class TrapHttpProxyHandler : public QObject
+{
+    Q_OBJECT
+
+public:
+    TrapHttpProxyHandler(QTcpServer* server, QMutex* mutex,
+                         QStringList* requests, QObject* parent = nullptr)
+        : QObject(parent),
+          m_server(server),
+          m_mutex(mutex),
+          m_requests(requests)
+    {
+        connect(m_server, &QTcpServer::newConnection, this,
+                &TrapHttpProxyHandler::onNewConnection);
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QTcpSocket* sock = m_server->nextPendingConnection())
+        {
+            connect(sock, &QTcpSocket::readyRead, this,
+                    &TrapHttpProxyHandler::onSocketReadyRead);
+            connect(sock, &QTcpSocket::disconnected, sock,
+                    &QObject::deleteLater);
+        }
+    }
+
+    void onSocketReadyRead()
+    {
+        auto* sock = qobject_cast<QTcpSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        const QByteArray data = sock->readAll();
+        if (data.isEmpty())
+        {
+            return;
+        }
+        const qsizetype eol = data.indexOf('\n');
+        const QString first_line =
+            QString::fromUtf8(eol >= 0 ? data.left(eol) : data).trimmed();
+        {
+            QMutexLocker locker(m_mutex);
+            m_requests->append(first_line);
+        }
+        sock->write(
+            "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n"
+            "Connection: close\r\n\r\n");
+        sock->flush();
+        sock->disconnectFromHost();
+    }
+
+private:
+    QTcpServer* m_server = nullptr;
+    QMutex* m_mutex = nullptr;
+    QStringList* m_requests = nullptr;
+};
+
+template <typename ServerThread>
+bool startListeningWithPrepApp(ServerThread& server)
+{
+    int fake_argc = 1;
+    char fake_arg0[] = "proxy-prep";
+    char* fake_argv[] = {fake_arg0, nullptr};
+    // On Windows, QEventDispatcherWin32::registerSocketNotifier() skips
+    // WSAAsyncSelect while QCoreApplication::closingDown() is true (which
+    // persists after an earlier Application instance is destroyed).
+    std::unique_ptr<QCoreApplication> prep_app;
+    if (!QCoreApplication::instance())
+    {
+        prep_app = std::make_unique<QCoreApplication>(fake_argc, fake_argv);
+    }
+    server.start();
+    if (!server.waitUntilListening())
+    {
+        server.quit();
+        server.wait();
+        return false;
+    }
+    return true;
+}
+
+class TrapHttpProxyThread : public QThread
+{
+public:
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_port != 0;
+    }
+
+    quint16 port() const
+    {
+        QMutexLocker locker(&m_mutex);
+        return m_port;
+    }
+
+    QStringList takeRequests()
+    {
+        QMutexLocker locker(&m_mutex);
+        QStringList copy = m_requests;
+        m_requests.clear();
+        return copy;
+    }
+
+protected:
+    void run() override
+    {
+        QTcpServer server;
+        const bool ok = server.listen(QHostAddress::LocalHost, 0);
+        TrapHttpProxyHandler handler(&server, &m_mutex, &m_requests);
+        {
+            QMutexLocker locker(&m_mutex);
+            m_port = ok ? server.serverPort() : 0;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (ok)
+        {
+            exec();
+        }
+    }
+
+private:
+    mutable QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    quint16 m_port = 0;
+    QStringList m_requests;
+};
+
+bool test_modpackCurseForgeKeyConsent()
+{
+    if (!BuildConfig.FLAME_API_KEY.isEmpty() ||
+        BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
+    {
+        std::fprintf(stderr, "SKIP [modpackCurseForgeKeyConsent]\n");
+        return true;
+    }
+
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString cf_zip = FS::pathCombine(tmp.path(), u"cf_pack.zip"_s);
+    const QByteArray manifest = R"({
+        "minecraft": { "version": "1.20.1", "modLoaders": [] },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "CF Consent Pack",
+        "version": "1.0",
+        "files": [ { "projectID": 12345, "fileID": 67890, "required": true } ]
+    })";
+    if (!createZipWithEntries(cf_zip, {{u"manifest.json"_s, manifest}}))
+    {
+        return false;
+    }
+
+    TrapHttpProxyThread proxy;
+    if (!startListeningWithPrepApp(proxy))
+    {
+        return false;
+    }
+
+    const QString proxy_cfg =
+        u"ProxyType=HTTP\nProxyAddr=127.0.0.1\nProxyPort=%1\n"_s.arg(
+            proxy.port());
+
+    // 1) User said "No" in GUI (FlameKeyShouldBeFetchedOnStartup=false), no
+    // flag -> exit 8, zero requests, GUI notice shown, setting unchanged.
+    {
+        const QString d1 = FS::pathCombine(tmp.path(), u"d1"_s);
+        const QString cfg_path = FS::pathCombine(d1, u"polymc.cfg"_s);
+        if (!writeFileWithPastMtime(
+                cfg_path,
+                (u"[General]\nFlameKeyShouldBeFetchedOnStartup=false\n"_s +
+                 proxy_cfg)
+                    .toUtf8()))
+        {
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, d1, u"--json"_s, u"modpack"_s, u"import"_s,
+             cf_zip},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QStringList hits = proxy.takeRequests();
+        const QJsonObject err_obj =
+            QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+        const QByteArray cfg_after =
+            FS::read(cfg_path).valueOr(QByteArray());
+        if (rc != Cli::toInt(Cli::ExitCode::UserActionNeeded) ||
+            !hits.isEmpty() ||
+            err_obj.value("details"_L1).toObject().value("kind"_L1).toString() !=
+                "curseforge-key-required"_L1 ||
+            !err_obj.value("message"_L1).toString().contains(
+                "Terms of Service"_L1) ||
+            !cfg_after.contains("FlameKeyShouldBeFetchedOnStartup=false") ||
+            cfg_after.contains("FlameKeyOverride"))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackCurseForgeKeyConsent/import-no-flag]: "
+                         "rc=%d hits=%zu out=%s\n",
+                         rc, static_cast<size_t>(hits.size()),
+                         out.constData());
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+    }
+
+    // 2) With --fetch-curseforge-key, a failed key fetch reports the fetch
+    // error (not "Unable to resolve mod IDs") and leaves saved choice intact.
+    {
+        const QString d4 = FS::pathCombine(tmp.path(), u"d4"_s);
+        const QString cfg_path = FS::pathCombine(d4, u"polymc.cfg"_s);
+        if (!writeFileWithPastMtime(
+                cfg_path,
+                (u"[General]\nFlameKeyShouldBeFetchedOnStartup=true\n"_s +
+                 proxy_cfg)
+                    .toUtf8()))
+        {
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, d4, u"--json"_s, u"modpack"_s, u"import"_s,
+             cf_zip, u"--fetch-curseforge-key"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QStringList hits = proxy.takeRequests();
+        const QJsonObject err_obj =
+            QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+        const QByteArray cfg_after =
+            FS::read(cfg_path).valueOr(QByteArray());
+        if (rc != Cli::toInt(Cli::ExitCode::NetworkFailure) ||
+            hits.isEmpty() ||
+            !err_obj.value("message"_L1).toString().contains(
+                "Failed to fetch CurseForge API key"_L1) ||
+            !cfg_after.contains("FlameKeyShouldBeFetchedOnStartup=true"))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackCurseForgeKeyConsent/fetch-failed]: "
+                         "rc=%d hits=%zu out=%s\n",
+                         rc, static_cast<size_t>(hits.size()),
+                         out.constData());
+            proxy.quit();
+            proxy.wait();
+            return false;
+        }
+    }
+
+    proxy.quit();
+    proxy.wait();
+    std::fprintf(stderr, "PASS [modpackCurseForgeKeyConsent]\n");
+    return true;
+}
+
+bool test_legacyImportForwardsWhenRunning()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || !populateSampleDataDir(tmp.path()))
+    {
+        return false;
+    }
+
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    if (!QDir().mkpath(pack_dir))
+    {
+        return false;
+    }
+    const QString sample_zip = FS::pathCombine(pack_dir, u"sample.zip"_s);
+    if (!createZipWithEntries(
+            sample_zip,
+            {{u"mmc-pack.json"_s,
+              R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true}]})"},
+             {u"instance.cfg"_s, "InstanceType=OneSix\nname=Sample\n"}}))
+    {
+        return false;
+    }
+    const QString expected_url =
+        QUrl::fromLocalFile(QFileInfo(sample_zip).canonicalFilePath())
+            .toString();
+
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    if (!QDir().mkpath(data_dir) || !populateSampleDataDir(data_dir))
+    {
+        return false;
+    }
+    const QString canonical = QDir(data_dir).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+    const QList<DirEntrySnapshot> before = snapshotDirectory(data_dir);
+
+    PeerServerThread server(app_id);
+    server.start();
+    if (!server.waitUntilReady())
+    {
+        server.quit();
+        server.wait();
+        return false;
+    }
+
+    // 1) Legacy -I forwards to running PolyMC with exit 0.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s, sample_zip},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QJsonObject obj = QJsonDocument::fromJson(out).object();
+        if (rc != 0 || !obj.value("forwarded"_L1).toBool() ||
+            obj.value("command"_L1).toString() != "import"_L1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [legacyImportForwards/valid]: rc=%d out=%s\n",
+                         rc, out.constData());
+            server.quit();
+            server.wait();
+            return false;
+        }
+    }
+
+    // 2) Legacy -I with missing file exits 3 without sending a message.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s,
+             FS::pathCombine(pack_dir, u"missing.zip"_s)},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        if (rc != Cli::toInt(Cli::ExitCode::NotFound))
+        {
+            std::fprintf(stderr,
+                         "FAIL [legacyImportForwards/missing]: rc=%d out=%s\n",
+                         rc, out.constData());
+            server.quit();
+            server.wait();
+            return false;
+        }
+    }
+
+    // 3) `modpack import` still exits 7 (does not forward).
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"import"_s, sample_zip},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        if (rc != Cli::toInt(Cli::ExitCode::AlreadyRunning))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [legacyImportForwards/modpack-import]: rc=%d out=%s\n",
+                rc, out.constData());
+            server.quit();
+            server.wait();
+            return false;
+        }
+    }
+
+    server.quit();
+    server.wait();
+
+    const QList<QByteArray> msgs = server.receivedMessages();
+    if (msgs.size() != 1)
+    {
+        std::fprintf(
+            stderr,
+            "FAIL [legacyImportForwards/msgs]: expected 1 message, got %zu\n",
+            static_cast<size_t>(msgs.size()));
+        return false;
+    }
+    ApplicationMessage parsed_msg;
+    if (!parsed_msg.parse(msgs.at(0)) || parsed_msg.command != "import"_L1 ||
+        parsed_msg.args.value(u"path"_s) != expected_url)
+    {
+        std::fprintf(stderr,
+                     "FAIL [legacyImportForwards/payload]: cmd=%s path=%s "
+                     "expected=%s\n",
+                     qPrintable(parsed_msg.command),
+                     qPrintable(parsed_msg.args.value(u"path"_s)),
+                     qPrintable(expected_url));
+        return false;
+    }
+
+    const QList<DirEntrySnapshot> after = snapshotDirectory(data_dir);
+    if (before != after)
+    {
+        std::fprintf(stderr,
+                     "FAIL [legacyImportForwards]: data dir modified during "
+                     "forwarding\n");
+        return false;
+    }
+
+    std::fprintf(stderr, "PASS [legacyImportForwardsWhenRunning]\n");
+    return true;
+}
+
+bool setPathMtimeHoursAgo(const QString& path, int hours_ago)
+{
+    const qint64 target = QDateTime::currentSecsSinceEpoch() -
+                          static_cast<qint64>(hours_ago) * 3600;
+#ifndef Q_OS_WIN
+    struct timespec times[2]{};
+    times[0].tv_sec = target;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = target;
+    times[1].tv_nsec = 0;
+    const QByteArray encoded = QFile::encodeName(path);
+    return ::utimensat(AT_FDCWD, encoded.constData(), times,
+                       AT_SYMLINK_NOFOLLOW) == 0;
+#else
+    const std::wstring wide = path.toStdWString();
+    HANDLE handle = CreateFileW(
+        wide.c_str(), FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    ULARGE_INTEGER uli{};
+    uli.QuadPart =
+        (static_cast<unsigned long long>(target) + 11644473600ULL) *
+        10000000ULL;
+    FILETIME ft{};
+    ft.dwLowDateTime = uli.LowPart;
+    ft.dwHighDateTime = uli.HighPart;
+    const BOOL ok = SetFileTime(handle, nullptr, &ft, &ft);
+    CloseHandle(handle);
+    return ok != 0;
+#endif
+}
+
+bool test_modpackImportCleansStaleStaging()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    const QString outside_dir = FS::pathCombine(tmp.path(), u"outside"_s);
+    const QString outside_file = FS::pathCombine(outside_dir, u"keep.txt"_s);
+    if (!QDir().mkpath(pack_dir) || !FS::write(outside_file, "precious"))
+    {
+        return false;
+    }
+
+    const QString sample_zip = FS::pathCombine(pack_dir, u"sample.zip"_s);
+    if (!createZipWithEntries(
+            sample_zip,
+            {{u"mmc-pack.json"_s,
+              R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true}]})"},
+             {u"instance.cfg"_s, "InstanceType=OneSix\nname=Sample\n"}}))
+    {
+        return false;
+    }
+
+    // 1) While holding the data folder lock, import cleans stale .LAUNCHER_TEMP
+    // entries older than 24h without following symlinks, and leaves fresh
+    // entries (and old top folders with fresh nested files) untouched.
+    {
+        const QString data_dir = FS::pathCombine(tmp.path(), u"data_clean"_s);
+        if (!QDir().mkpath(data_dir) || !populateSampleDataDir(data_dir))
+        {
+            return false;
+        }
+        const QString temp_root =
+            FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
+        const QString stale_dir = FS::pathCombine(temp_root, u"stale_pack"_s);
+        const QString stale_file = FS::pathCombine(stale_dir, u"leftover.txt"_s);
+        const QString fresh_dir = FS::pathCombine(temp_root, u"fresh_pack"_s);
+        const QString fresh_file = FS::pathCombine(fresh_dir, u"active.txt"_s);
+        const QString old_top_fresh_dir =
+            FS::pathCombine(temp_root, u"old_top_fresh_nested"_s);
+        const QString old_top_fresh_sub =
+            FS::pathCombine(old_top_fresh_dir, u"sub"_s);
+        const QString old_top_fresh_file =
+            FS::pathCombine(old_top_fresh_sub, u"recent.txt"_s);
+        if (!FS::write(stale_file, "junk") ||
+            !FS::write(fresh_file, "busy") ||
+            !FS::write(old_top_fresh_file, "busy"))
+        {
+            return false;
+        }
+#ifndef Q_OS_WIN
+        const QString link_in_temp = FS::pathCombine(temp_root, u"escape_link"_s);
+        const QString nested_link = FS::pathCombine(stale_dir, u"nested_link"_s);
+        if (!QFile::link(outside_dir, link_in_temp) ||
+            !QFile::link(outside_dir, nested_link) ||
+            !setPathMtimeHoursAgo(link_in_temp, 25) ||
+            !setPathMtimeHoursAgo(nested_link, 25))
+        {
+            return false;
+        }
+#endif
+        if (!setPathMtimeHoursAgo(stale_file, 25) ||
+            !setPathMtimeHoursAgo(stale_dir, 25) ||
+            !setPathMtimeHoursAgo(old_top_fresh_sub, 25) ||
+            !setPathMtimeHoursAgo(old_top_fresh_dir, 25))
+        {
+            return false;
+        }
+
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"import"_s, sample_zip},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        if (rc != 0 || QFileInfo::exists(stale_dir) ||
+            !QFileInfo::exists(fresh_file) ||
+            !QFileInfo::exists(old_top_fresh_file) ||
+            !QFileInfo::exists(outside_file) ||
+            !QFileInfo::exists(
+                FS::pathCombine(data_dir, u"instances"_s, u"demo"_s,
+                                u"instance.cfg"_s)) ||
+            !QFileInfo::exists(
+                FS::pathCombine(data_dir, u"instances"_s, u"sample"_s,
+                                u"instance.cfg"_s)))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackImportCleansStaleStaging/clean]: rc=%d "
+                         "stale_exists=%d fresh_exists=%d nested_fresh=%d "
+                         "outside_exists=%d out=%s\n",
+                         rc, QFileInfo::exists(stale_dir) ? 1 : 0,
+                         QFileInfo::exists(fresh_file) ? 1 : 0,
+                         QFileInfo::exists(old_top_fresh_file) ? 1 : 0,
+                         QFileInfo::exists(outside_file) ? 1 : 0,
+                         out.constData());
+            return false;
+        }
+    }
+
+    // 2) When another PolyMC holds the data folder lock, even old entries in
+    // .LAUNCHER_TEMP must NOT be cleaned.
+    {
+        const QString data_dir = FS::pathCombine(tmp.path(), u"data_locked"_s);
+        if (!QDir().mkpath(data_dir) || !populateSampleDataDir(data_dir))
+        {
+            return false;
+        }
+        const QString active_dir = FS::pathCombine(
+            data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s, u"active_peer"_s);
+        const QString active_file =
+            FS::pathCombine(active_dir, u"in_progress.txt"_s);
+        if (!FS::write(active_file, "busy") ||
+            !setPathMtimeHoursAgo(active_file, 25) ||
+            !setPathMtimeHoursAgo(active_dir, 25))
+        {
+            return false;
+        }
+        const QString canonical = QDir(data_dir).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+        PeerServerThread peer(app_id);
+        peer.start();
+        if (!peer.waitUntilReady())
+        {
+            peer.quit();
+            peer.wait();
+            return false;
+        }
+
+        const int rc_import = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"import"_s, sample_zip},
+            nullptr);
+        const int rc_legacy = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s, sample_zip},
+            nullptr);
+        peer.quit();
+        peer.wait();
+
+        if (rc_import != Cli::toInt(Cli::ExitCode::AlreadyRunning) ||
+            rc_legacy != 0 || !QFileInfo::exists(active_file))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackImportCleansStaleStaging/locked]: "
+                         "rc_import=%d rc_legacy=%d active_exists=%d\n",
+                         rc_import, rc_legacy,
+                         QFileInfo::exists(active_file) ? 1 : 0);
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [modpackImportCleansStaleStaging]\n");
+    return true;
+}
+
+bool test_modpackUpdateOfflineAndFailureSafety()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    if (!QDir().mkpath(data_dir) || !QDir().mkpath(pack_dir))
+    {
+        return false;
+    }
+
+    const QString v1_pack = FS::pathCombine(pack_dir, u"pack_v1.mrpack"_s);
+    const QString v2_pack = FS::pathCombine(pack_dir, u"pack_v2.mrpack"_s);
+    const QString broken_pack = FS::pathCombine(pack_dir, u"broken.mrpack"_s);
+
+    const QByteArray v1_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": "UpdatePack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+    const QByteArray v2_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "2.0.0",
+        "name": "UpdatePack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+
+    if (!createZipWithEntries(
+            v1_pack,
+            {{u"modrinth.index.json"_s, v1_index},
+             {u"overrides/config/old_only.txt"_s, "v1-only"},
+             {u"overrides/config/shared.txt"_s, "v1-shared"}}) ||
+        !createZipWithEntries(
+            v2_pack,
+            {{u"modrinth.index.json"_s, v2_index},
+             {u"overrides/config/new_only.txt"_s, "v2-only"},
+             {u"overrides/config/shared.txt"_s, "v2-shared"}}) ||
+        !createZipWithEntries(
+            broken_pack,
+            {{u"modrinth.index.json"_s, "{broken json"},
+             {u"overrides/config/corrupt.txt"_s, "should-never-appear"}}))
+    {
+        return false;
+    }
+
+    // 1) Import v1.
+    QString instance_id;
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"import"_s, v1_pack},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QJsonObject obj = QJsonDocument::fromJson(out).object();
+        instance_id = obj.value("id"_L1).toString();
+        if (rc != 0 || instance_id.isEmpty())
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackUpdate/import-v1]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+
+    const QString mc_dir =
+        FS::pathCombine(data_dir, u"instances"_s, instance_id, u".minecraft"_s);
+    const QString old_cfg = FS::pathCombine(mc_dir, u"config/old_only.txt"_s);
+    const QString new_cfg = FS::pathCombine(mc_dir, u"config/new_only.txt"_s);
+    const QString shared_cfg = FS::pathCombine(mc_dir, u"config/shared.txt"_s);
+    const QString user_mod = FS::pathCombine(mc_dir, u"mods/user_mod.jar"_s);
+    const QString user_world =
+        FS::pathCombine(mc_dir, u"saves/MyWorld/level.dat"_s);
+
+    if (!FS::write(user_mod, "user-mod-bytes") ||
+        !FS::write(user_world, "user-world-bytes"))
+    {
+        return false;
+    }
+
+    // 2) Update to v2 with --yes: old pack file removed, new added, shared
+    // updated, user mod and user world preserved.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"update"_s, instance_id, v2_pack, u"--yes"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QJsonObject obj = QJsonDocument::fromJson(out).object();
+        if (rc != 0 || !obj.value("updated"_L1).toBool() ||
+            QFileInfo::exists(old_cfg) ||
+            FS::read(new_cfg).valueOr(QByteArray()) != "v2-only" ||
+            FS::read(shared_cfg).valueOr(QByteArray()) != "v2-shared" ||
+            FS::read(user_mod).valueOr(QByteArray()) != "user-mod-bytes" ||
+            FS::read(user_world).valueOr(QByteArray()) != "user-world-bytes")
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [modpackUpdate/v2]: rc=%d old_exists=%d new=%s shared=%s "
+                "user_mod=%d user_world=%d out=%s\n",
+                rc, QFileInfo::exists(old_cfg) ? 1 : 0,
+                FS::read(new_cfg).valueOr(QByteArray()).constData(),
+                FS::read(shared_cfg).valueOr(QByteArray()).constData(),
+                QFileInfo::exists(user_mod) ? 1 : 0,
+                QFileInfo::exists(user_world) ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+    // 3) Broken pack fails without changing any game file.
+    const QList<DirEntrySnapshot> before_broken = snapshotDirectory(mc_dir);
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"update"_s, instance_id, broken_pack, u"--yes"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QList<DirEntrySnapshot> after_broken = snapshotDirectory(mc_dir);
+        if (rc == 0 || before_broken != after_broken)
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackUpdate/broken]: rc=%d unchanged=%d "
+                         "out=%s\n",
+                         rc, before_broken == after_broken ? 1 : 0,
+                         out.constData());
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [modpackUpdateOfflineAndFailureSafety]\n");
+    return true;
+}
+
+bool test_legacyImportActionRequiredHint()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    if (!QDir().mkpath(data_dir) || !QDir().mkpath(pack_dir))
+    {
+        return false;
+    }
+
+    const QString untrusted_pack =
+        FS::pathCombine(pack_dir, u"untrusted.mrpack"_s);
+    const QByteArray mr_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": "UntrustedPack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+    if (!createZipWithEntries(
+            untrusted_pack,
+            {{u"modrinth.index.json"_s, mr_index},
+             {u"overrides/mods/bundled.jar"_s, "jar"}}))
+    {
+        return false;
+    }
+
+    StdoutCapture capture;
+    const int rc = runApp(
+        {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s, untrusted_pack},
+        nullptr);
+    const QByteArray out = capture.readAll();
+    const QString msg = QJsonDocument::fromJson(out)
+                            .object()
+                            .value("error"_L1)
+                            .toObject()
+                            .value("message"_L1)
+                            .toString();
+    const QString expected_cmd =
+        u"polymc modpack import %1 --allow-untrusted"_s.arg(untrusted_pack);
+    if (rc != Cli::toInt(Cli::ExitCode::UserActionNeeded) ||
+        !msg.contains(expected_cmd))
+    {
+        std::fprintf(stderr,
+                     "FAIL [legacyImportActionRequiredHint]: rc=%d "
+                     "expected='%s' msg='%s'\n",
+                     rc, qPrintable(expected_cmd), qPrintable(msg));
+        return false;
+    }
+
+    std::fprintf(stderr, "PASS [legacyImportActionRequiredHint]\n");
+    return true;
+}
+
+#ifndef Q_OS_WIN
+class SlowDownloadInterruptHandler : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit SlowDownloadInterruptHandler(QTcpServer* server,
+                                          QObject* parent = nullptr)
+        : QObject(parent), m_server(server)
+    {
+        connect(m_server, &QTcpServer::newConnection, this,
+                &SlowDownloadInterruptHandler::onNewConnection);
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QTcpSocket* sock = m_server->nextPendingConnection())
+        {
+            connect(sock, &QTcpSocket::readyRead, this,
+                    &SlowDownloadInterruptHandler::onSocketReadyRead);
+            connect(sock, &QTcpSocket::disconnected, sock,
+                    &QObject::deleteLater);
+        }
+    }
+
+    void onSocketReadyRead()
+    {
+        auto* sock = qobject_cast<QTcpSocket*>(sender());
+        if (!sock || m_sent)
+        {
+            return;
+        }
+        const QByteArray req = sock->readAll();
+        if (req.isEmpty())
+        {
+            return;
+        }
+        m_sent = true;
+        QByteArray header =
+            "HTTP/1.1 200 OK\r\nContent-Length: 10000000\r\n\r\n";
+        header.append(QByteArray(1024, 'x'));
+        sock->write(header);
+        sock->flush();
+        QTimer::singleShot(100, this,
+                           &SlowDownloadInterruptHandler::sendInterrupt);
+    }
+
+    void sendInterrupt()
+    {
+        std::raise(SIGINT);
+    }
+
+private:
+    QTcpServer* m_server = nullptr;
+    bool m_sent = false;
+};
+
+class SlowDownloadInterruptServerThread : public QThread
+{
+public:
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_port != 0;
+    }
+
+    quint16 port() const
+    {
+        QMutexLocker locker(&m_mutex);
+        return m_port;
+    }
+
+protected:
+    void run() override
+    {
+        QTcpServer server;
+        const bool ok = server.listen(QHostAddress::LocalHost, 0);
+        SlowDownloadInterruptHandler handler(&server);
+        {
+            QMutexLocker locker(&m_mutex);
+            m_port = ok ? server.serverPort() : 0;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (ok)
+        {
+            exec();
+        }
+    }
+
+private:
+    mutable QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    quint16 m_port = 0;
+};
+
+bool test_modpackImportInterruptCleansStaging()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    if (!QDir().mkpath(data_dir))
+    {
+        return false;
+    }
+
+    SlowDownloadInterruptServerThread srv;
+    if (!startListeningWithPrepApp(srv))
+    {
+        return false;
+    }
+
+    const QString url =
+        u"http://127.0.0.1:%1/slow.mrpack"_s.arg(srv.port());
+    StdoutCapture capture;
+    const int rc = runApp(
+        {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+         u"import"_s, url},
+        nullptr);
+    const QByteArray out = capture.readAll();
+
+    srv.quit();
+    srv.wait();
+
+    const QJsonObject err_obj =
+        QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+    const QString temp_root =
+        FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
+    const QStringList leftovers = QDir(temp_root).entryList(
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+
+    if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+        err_obj.value("message"_L1).toString() != "Interrupted."_L1 ||
+        !leftovers.isEmpty())
+    {
+        std::fprintf(stderr,
+                     "FAIL [modpackImportInterruptCleansStaging]: rc=%d "
+                     "leftovers=%zu out=%s\n",
+                     rc, static_cast<size_t>(leftovers.size()),
+                     out.constData());
+        return false;
+    }
+
+    std::fprintf(stderr, "PASS [modpackImportInterruptCleansStaging]\n");
+    return true;
+}
+#endif
+
+class HeadlessInstallStageCommand : public Cli::Command
+{
+    Q_OBJECT
+
+public:
+    enum class Mode
+    {
+        GtnhDefaultPrompt,
+        ModrinthById,
+        FlameById,
+    };
+
+    HeadlessInstallStageCommand(Mode mode, QString archive_path,
+                                QObject* parent = nullptr)
+        : Command(parent),
+          m_mode(mode),
+          m_archive_path(std::move(archive_path))
+    {
+    }
+
+    QString group() const override
+    {
+        return u"test-install"_s;
+    }
+    QString summary() const override
+    {
+        return u"Stage headless pack install"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        m_context = context;
+        auto* task = new InstanceImportTask(QUrl::fromLocalFile(m_archive_path),
+                                            nullptr, true);
+        ModPlatform::ModpackInstallPolicy policy;
+        policy.prompt_mode = ModPlatform::PromptMode::Headless;
+
+        if (m_mode == Mode::GtnhDefaultPrompt)
+        {
+            task->setManagedMultiMCPack(u"gtnh"_s,
+                                        u"com.gtnewhorizons.gtnh"_s,
+                                        u"GT New Horizons"_s, u"2.8.0"_s,
+                                        u"17"_s);
+            task->setName(u"GT New Horizons 2.8.0"_s);
+        }
+        else if (m_mode == Mode::ModrinthById)
+        {
+            task->setModrinthSource(Modrinth::Source{}, u"mr-proj-1"_s,
+                                    u"ver-2"_s);
+            task->setName(InstanceName(u"Different Listing MR"_s, u"2.0.0"_s));
+        }
+        else
+        {
+            task->setFlamePack(u"77777"_s, u"file-2"_s);
+            task->setName(InstanceName(u"Different Listing CF"_s, u"2.0"_s));
+        }
+
+        task->setInstallPolicy(policy);
+        Task* wrapped = m_context.m_app->instances()->wrapInstanceTask(task);
+        m_staging.reset(qobject_cast<InstanceStaging*>(wrapped));
+        if (!m_staging)
+        {
+            delete wrapped;
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+        connect(m_staging.get(), &Task::finished, this,
+                &HeadlessInstallStageCommand::onFinished);
+        m_staging->start();
+    }
+
+private Q_SLOTS:
+    void onFinished()
+    {
+        auto staging = std::move(m_staging);
+        if (!staging || !staging->wasSuccessful())
+        {
+            if (m_context.m_output)
+            {
+                m_context.m_output->writeError(
+                    Cli::ExitCode::GeneralFailure,
+                    staging ? staging->failReason() : u"staging failed"_s);
+            }
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+        QJsonObject obj;
+        obj.insert(u"id"_s, staging->committedInstanceId());
+        if (m_context.m_output)
+        {
+            m_context.m_output->writeJson(obj);
+        }
+        finish(Cli::ExitCode::Success);
+    }
+
+private:
+    Mode m_mode;
+    QString m_archive_path;
+    Cli::Context m_context;
+    unique_qobject_ptr<InstanceStaging> m_staging;
+};
+
+bool createManagedTestInstance(const QString& data_dir, const QString& folder,
+                               const QString& type, const QString& pack_id,
+                               const QString& pack_name,
+                               const QString& version_id,
+                               const QString& version_name,
+                               const QByteArray& sentinel_bytes)
+{
+    const QString root = FS::pathCombine(data_dir, u"instances"_s, folder);
+    if (!FS::ensureFolderPathExists(root))
+    {
+        return false;
+    }
+    auto global_settings = std::make_shared<SettingsObject>(
+        FS::pathCombine(data_dir, u"polymc.cfg"_s));
+    auto inst_settings = std::make_shared<SettingsObject>(
+        FS::pathCombine(root, u"instance.cfg"_s));
+    MinecraftInstance inst(global_settings, inst_settings, root);
+    inst.setName(folder);
+    inst.setManagedPack(type, pack_id, pack_name, version_id, version_name);
+    inst.saveNow();
+
+    const QString mc_dir = FS::pathCombine(root, u".minecraft"_s);
+    return FS::write(FS::pathCombine(mc_dir, u"config/keep.txt"_s),
+                         sentinel_bytes) &&
+           FS::write(FS::pathCombine(mc_dir, u"config/pack.txt"_s),
+                         "v1-pack\n");
+}
+
+bool test_headlessExistingInstanceNeverUpdated()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    if (!QDir().mkpath(data_dir) || !QDir().mkpath(pack_dir))
+    {
+        return false;
+    }
+
+    if (!createManagedTestInstance(data_dir, u"Renamed MR"_s, u"modrinth"_s,
+                                   u"mr-proj-1"_s, u"Shared MR Pack"_s,
+                                   u"ver-1"_s, u"1.0.0"_s, "mr-sentinel\n") ||
+        !createManagedTestInstance(data_dir, u"Renamed CF"_s, u"flame"_s,
+                                   u"77777"_s, u"Shared CF Pack"_s, u"file-1"_s,
+                                   u"1.0"_s, "cf-sentinel\n") ||
+        !createManagedTestInstance(
+            data_dir, u"My GTNH"_s, u"gtnh"_s, u"com.gtnewhorizons.gtnh"_s,
+            u"GT New Horizons"_s, u"2.7.0"_s, u"2.7.0"_s, "gtnh-sentinel\n"))
+    {
+        return false;
+    }
+
+    const QString mr_root =
+        FS::pathCombine(data_dir, u"instances"_s, u"Renamed MR"_s);
+    const QString cf_root =
+        FS::pathCombine(data_dir, u"instances"_s, u"Renamed CF"_s);
+    const QString gtnh_root =
+        FS::pathCombine(data_dir, u"instances"_s, u"My GTNH"_s);
+    const QList<DirEntrySnapshot> mr_before = snapshotDirectory(mr_root);
+    const QList<DirEntrySnapshot> cf_before = snapshotDirectory(cf_root);
+    const QList<DirEntrySnapshot> gtnh_before = snapshotDirectory(gtnh_root);
+    const QByteArray mr_cfg_before =
+        FS::read(FS::pathCombine(mr_root, u"instance.cfg"_s))
+            .valueOr(QByteArray());
+    const QByteArray cf_cfg_before =
+        FS::read(FS::pathCombine(cf_root, u"instance.cfg"_s))
+            .valueOr(QByteArray());
+    const QByteArray gtnh_cfg_before =
+        FS::read(FS::pathCombine(gtnh_root, u"instance.cfg"_s))
+            .valueOr(QByteArray());
+
+    const QString mr_pack = FS::pathCombine(pack_dir, u"mr_v2.mrpack"_s);
+    const QByteArray mr_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "2.0.0",
+        "name": "Shared MR Pack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+    const QString cf_pack = FS::pathCombine(pack_dir, u"cf_v2.zip"_s);
+    const QByteArray cf_manifest = R"({
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "Shared CF Pack",
+        "version": "2.0",
+        "overrides": "overrides",
+        "minecraft": { "version": "1.20.4", "modLoaders": [] },
+        "files": []
+    })";
+    const QString gtnh_pack = FS::pathCombine(pack_dir, u"gtnh_v2.zip"_s);
+    const QByteArray gtnh_mmc_pack = R"({
+        "formatVersion": 1,
+        "components": [
+            { "uid": "net.minecraft", "version": "1.7.10", "important": true }
+        ]
+    })";
+    if (!createZipWithEntries(mr_pack,
+                              {{u"modrinth.index.json"_s, mr_index},
+                               {u"overrides/config/pack.txt"_s, "mr-v2\n"}}) ||
+        !createZipWithEntries(cf_pack,
+                              {{u"manifest.json"_s, cf_manifest},
+                               {u"overrides/config/pack.txt"_s, "cf-v2\n"}}) ||
+        !createZipWithEntries(
+            gtnh_pack,
+            {{u"mmc-pack.json"_s, gtnh_mmc_pack},
+             {u"instance.cfg"_s, "InstanceType=OneSix\nname=GTNH 2.8.0\n"},
+             {u"minecraft/config/pack.txt"_s, "gtnh-v2\n"}}))
+    {
+        return false;
+    }
+
+    // 1) modpack import and -I on Modrinth .mrpack matching renamed instance by
+    // manifest name must each create a new instance and leave Renamed MR alone.
+    QString mr_import_id;
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                               u"modpack"_s, u"import"_s, mr_pack},
+                              nullptr);
+        const QByteArray out = capture.readAll();
+        mr_import_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || mr_import_id.isEmpty() ||
+            mr_import_id == "Renamed MR"_L1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [existingNeverUpdated/mr-import]: rc=%d id=%s "
+                         "out=%s\n",
+                         rc, qPrintable(mr_import_id), out.constData());
+            return false;
+        }
+    }
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s, mr_pack},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QString legacy_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || legacy_id.isEmpty() || legacy_id == "Renamed MR"_L1 ||
+            legacy_id == mr_import_id)
+        {
+            std::fprintf(stderr,
+                         "FAIL [existingNeverUpdated/mr-legacy-I]: rc=%d id=%s "
+                         "out=%s\n",
+                         rc, qPrintable(legacy_id), out.constData());
+            return false;
+        }
+    }
+
+    // 2) modpack import and -I on CurseForge .zip matching renamed instance by
+    // manifest name must each create a new instance and leave Renamed CF alone.
+    QString cf_import_id;
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                               u"modpack"_s, u"import"_s, cf_pack},
+                              nullptr);
+        const QByteArray out = capture.readAll();
+        cf_import_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || cf_import_id.isEmpty() ||
+            cf_import_id == "Renamed CF"_L1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [existingNeverUpdated/cf-import]: rc=%d id=%s "
+                         "out=%s\n",
+                         rc, qPrintable(cf_import_id), out.constData());
+            return false;
+        }
+    }
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"-I"_s, cf_pack},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QString legacy_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || legacy_id.isEmpty() || legacy_id == "Renamed CF"_L1 ||
+            legacy_id == cf_import_id)
+        {
+            std::fprintf(stderr,
+                         "FAIL [existingNeverUpdated/cf-legacy-I]: rc=%d id=%s "
+                         "out=%s\n",
+                         rc, qPrintable(legacy_id), out.constData());
+            return false;
+        }
+    }
+
+    // 3) Managed MultiMC (GTNH) install path with default Prompt policy in
+    // headless mode, plus Modrinth/Flame install paths matching by ManagedPackID
+    // with differing listing names, must all create new instances.
+    struct InstallCase
+    {
+        HeadlessInstallStageCommand::Mode mode;
+        QString pack_path;
+        QString forbidden_id;
+        const char* label;
+    };
+    const QList<InstallCase> cases = {
+        {HeadlessInstallStageCommand::Mode::GtnhDefaultPrompt, gtnh_pack,
+         u"My GTNH"_s, "gtnh-by-id"},
+        {HeadlessInstallStageCommand::Mode::ModrinthById, mr_pack,
+         u"Renamed MR"_s, "mr-by-id"},
+        {HeadlessInstallStageCommand::Mode::FlameById, cf_pack, u"Renamed CF"_s,
+         "cf-by-id"},
+    };
+    for (const auto& c : cases)
+    {
+        auto reg = std::make_unique<Cli::Registry>();
+        reg->add(
+            std::make_unique<HeadlessInstallStageCommand>(c.mode, c.pack_path));
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"test-install"_s},
+            std::move(reg));
+        const QByteArray out = capture.readAll();
+        const QString new_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || new_id.isEmpty() || new_id == c.forbidden_id)
+        {
+            std::fprintf(stderr,
+                         "FAIL [existingNeverUpdated/%s]: rc=%d id=%s out=%s\n",
+                         c.label, rc, qPrintable(new_id), out.constData());
+            return false;
+        }
+    }
+
+    if (snapshotDirectory(mr_root) != mr_before ||
+        FS::read(FS::pathCombine(mr_root, u"instance.cfg"_s))
+                .valueOr(QByteArray()) != mr_cfg_before ||
+        snapshotDirectory(cf_root) != cf_before ||
+        FS::read(FS::pathCombine(cf_root, u"instance.cfg"_s))
+                .valueOr(QByteArray()) != cf_cfg_before ||
+        snapshotDirectory(gtnh_root) != gtnh_before ||
+        FS::read(FS::pathCombine(gtnh_root, u"instance.cfg"_s))
+                .valueOr(QByteArray()) != gtnh_cfg_before)
+    {
+        std::fprintf(stderr,
+                     "FAIL [existingNeverUpdated]: existing instance was "
+                     "modified!\n");
+        return false;
+    }
+
+    std::fprintf(stderr, "PASS [headlessExistingInstanceNeverUpdated]\n");
+    return true;
+}
+
+bool runTaskToCompletion(Task& task, int timeout_ms = 10000)
+{
+    QEventLoop loop;
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&task, &Task::finished, &loop, &QEventLoop::quit);
+    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    task.start();
+    if (task.isRunning())
+    {
+        timer.start(timeout_ms);
+        loop.exec();
+    }
+    return !task.isRunning();
+}
+
+class StandInKeyServer : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit StandInKeyServer(QObject* parent = nullptr) : QObject(parent)
+    {
+        connect(&m_server, &QTcpServer::newConnection, this,
+                &StandInKeyServer::onNewConnection);
+    }
+
+    bool listen()
+    {
+        return m_server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QUrl url() const
+    {
+        return QUrl(u"http://127.0.0.1:%1/api"_s.arg(m_server.serverPort()));
+    }
+
+    void setResponse(int status_code, QByteArray body)
+    {
+        m_status_code = status_code;
+        m_body = std::move(body);
+    }
+
+    int requestCount() const noexcept
+    {
+        return m_request_count;
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QTcpSocket* sock = m_server.nextPendingConnection())
+        {
+            ++m_request_count;
+            connect(sock, &QTcpSocket::readyRead, this,
+                    &StandInKeyServer::onSocketReadyRead);
+            connect(sock, &QTcpSocket::disconnected, sock,
+                    &QObject::deleteLater);
+        }
+    }
+
+    void onSocketReadyRead()
+    {
+        auto* sock = qobject_cast<QTcpSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        const QByteArray data = sock->readAll();
+        if (!data.contains("\r\n\r\n") && !data.contains("\n\n"))
+        {
+            return;
+        }
+        const QByteArray status_text = m_status_code == 200
+                                           ? QByteArrayLiteral("OK")
+                                           : QByteArrayLiteral("Error");
+        QByteArray reply;
+        reply.append("HTTP/1.1 ");
+        reply.append(QByteArray::number(m_status_code));
+        reply.append(' ');
+        reply.append(status_text);
+        reply.append("\r\nContent-Type: application/json\r\nContent-Length: ");
+        reply.append(QByteArray::number(m_body.size()));
+        reply.append("\r\nConnection: close\r\n\r\n");
+        reply.append(m_body);
+        sock->write(reply);
+        sock->flush();
+        sock->disconnectFromHost();
+    }
+
+private:
+    QTcpServer m_server;
+    int m_status_code = 200;
+    QByteArray m_body;
+    int m_request_count = 0;
+};
+
+class EnsureFlameKeyProbeCommand : public Cli::Command
+{
+public:
+    explicit EnsureFlameKeyProbeCommand(bool* ok_out, QObject* parent = nullptr)
+        : Command(parent), m_ok_out(ok_out)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"test-flame-key"_s;
+    }
+    QString summary() const override
+    {
+        return u"Test EnsureFlameKeyTask"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        const bool ok = runChecks(context.m_app);
+        if (m_ok_out)
+        {
+            *m_ok_out = ok;
+        }
+        finish(ok ? Cli::ExitCode::Success : Cli::ExitCode::GeneralFailure);
+    }
+
+private:
+    static bool runChecks(Application* app)
+    {
+        if (!app || !app->settings())
+        {
+            return false;
+        }
+        if (!BuildConfig.FLAME_API_KEY.isEmpty())
+        {
+            return true;
+        }
+
+        StandInKeyServer server;
+        if (!server.listen())
+        {
+            return false;
+        }
+
+        // 1) No key, no consent -> ConsentRequired, zero requests.
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, false, server.url());
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::CurseForgeKeyRequired ||
+                !task.actionRequired().message.contains(u"Terms of Service"_s) ||
+                server.requestCount() != 0)
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/consent]\n");
+                return false;
+            }
+        }
+
+        // 2) No key, empty fetch URL -> Unavailable (auth error), zero hits.
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, true, QUrl());
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                !task.wasAuthError() || task.wasNetworkError() ||
+                server.requestCount() != 0)
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/unavailable]\n");
+                return false;
+            }
+        }
+
+        // 3) HTTP 500 -> network_error.
+        server.setResponse(500, QByteArrayLiteral(R"({"ok":false})"));
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, true, server.url());
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                !task.wasNetworkError() || task.wasAuthError() ||
+                !task.failReason().contains(
+                    u"Failed to fetch CurseForge API key"_s))
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/http500]\n");
+                return false;
+            }
+        }
+
+        // 4) HTTP 403 -> auth_error.
+        server.setResponse(403, QByteArrayLiteral(R"({"ok":false})"));
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, true, server.url());
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                !task.wasAuthError() || task.wasNetworkError())
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/http403]\n");
+                return false;
+            }
+        }
+
+        // 5) HTTP 200 with empty token -> auth_error.
+        server.setResponse(200,
+                           QByteArrayLiteral(R"({"ok":true,"token":""})"));
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, true, server.url());
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                !task.wasAuthError() || task.wasNetworkError())
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/empty-token]\n");
+                return false;
+            }
+        }
+
+        // 6) HTTP 200 with valid token -> succeeds, saves key, disables prompt.
+        server.setResponse(
+            200, QByteArrayLiteral(R"({"ok":true,"token":"standin-cf-key"})"));
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, true, server.url());
+            if (!runTaskToCompletion(task) || !task.wasSuccessful() ||
+                app->getFlameAPIKey() != "standin-cf-key"_L1 ||
+                app->settings()
+                        ->get(u"FlameKeyShouldBeFetchedOnStartup"_s)
+                        .toBool() ||
+                !(app->capabilities() & Application::SupportsFlame))
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/http200]\n");
+                return false;
+            }
+        }
+
+        const int requests_after_fetch = server.requestCount();
+
+        // 7) Key already saved -> succeeds immediately with zero new requests.
+        {
+            ModPlatform::EnsureFlameKeyTask task(app, false, server.url());
+            if (!runTaskToCompletion(task) || !task.wasSuccessful() ||
+                server.requestCount() != requests_after_fetch)
+            {
+                std::fprintf(stderr, "FAIL [ensureFlameKey/cached]\n");
+                return false;
+            }
+        }
+
+        return requests_after_fetch == 4;
+    }
+
+private:
+    bool* m_ok_out = nullptr;
+};
+
+bool test_ensureFlameKeyTask()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    if (!QDir().mkpath(data_dir))
+    {
+        return false;
+    }
+    bool ok = false;
+    auto reg = std::make_unique<Cli::Registry>();
+    reg->add(std::make_unique<EnsureFlameKeyProbeCommand>(&ok));
+    const int rc =
+        runApp({u"polymc"_s, u"-d"_s, data_dir, u"test-flame-key"_s},
+               std::move(reg));
+    if (rc != 0 || !ok)
+    {
+        std::fprintf(stderr, "FAIL [ensureFlameKeyTask]: rc=%d ok=%d\n", rc,
+                     ok ? 1 : 0);
+        return false;
+    }
+    std::fprintf(stderr, "PASS [ensureFlameKeyTask]\n");
+    return true;
+}
+
+class HeadlessCreationPromptsCommand : public Cli::Command
+{
+public:
+    explicit HeadlessCreationPromptsCommand(bool* ok_out,
+                                            QObject* parent = nullptr)
+        : Command(parent), m_ok_out(ok_out)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"test-creation-prompts"_s;
+    }
+    QString summary() const override
+    {
+        return u"Test headless Flame/Modrinth creation prompts"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        const bool ok = runChecks(context.m_app);
+        if (m_ok_out)
+        {
+            *m_ok_out = ok;
+        }
+        finish(ok ? Cli::ExitCode::Success : Cli::ExitCode::GeneralFailure);
+    }
+
+private:
+    static ModPlatform::ModpackInstallPolicy headlessPolicy(
+        bool allow_untrusted = false)
+    {
+        ModPlatform::ModpackInstallPolicy policy;
+        policy.prompt_mode = ModPlatform::PromptMode::Headless;
+        policy.allow_untrusted_mods = allow_untrusted;
+        return policy;
+    }
+
+    static bool runChecks(Application* app)
+    {
+        QTemporaryDir temp;
+        if (!temp.isValid() || !app || !app->settings())
+        {
+            return false;
+        }
+
+        // 1) FlameCreationTask headless rejects dangerous override.
+        {
+            const QString staging =
+                FS::pathCombine(temp.path(), u"flame-danger"_s);
+            const QByteArray manifest = R"({
+                "manifestType":"minecraftModpack",
+                "manifestVersion":1,
+                "name":"BadPack",
+                "version":"1.0",
+                "minecraft":{"version":"1.20.1","modLoaders":[]},
+                "overrides":"../escape",
+                "files":[]
+            })";
+            if (!FS::write(FS::pathCombine(staging, u"manifest.json"_s),
+                               manifest))
+            {
+                return false;
+            }
+            FlameCreationTask task(staging, app->settings(), nullptr, false);
+            task.setName(InstanceName(u"BadPack"_s, u"1.0"_s));
+            task.setInstallPolicy(headlessPolicy(true));
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::DangerousOverride)
+            {
+                std::fprintf(stderr, "FAIL [headlessCreation/flame-danger]\n");
+                return false;
+            }
+        }
+
+        // 2) FlameCreationTask headless untrusted bundled mods.
+        {
+            const QByteArray manifest = R"({
+                "manifestType":"minecraftModpack",
+                "manifestVersion":1,
+                "name":"BundledPack",
+                "version":"1.0",
+                "minecraft":{"version":"1.20.1","modLoaders":[]},
+                "overrides":"overrides",
+                "files":[]
+            })";
+            const QString staging =
+                FS::pathCombine(temp.path(), u"flame-bundled-block"_s);
+            if (!FS::write(FS::pathCombine(staging, u"manifest.json"_s),
+                               manifest) ||
+                !FS::write(FS::pathCombine(staging, u"overrides"_s,
+                                               u"mods"_s, u"extra.jar"_s),
+                               QByteArrayLiteral("jar")))
+            {
+                return false;
+            }
+            FlameCreationTask blocked_task(staging, app->settings(), nullptr,
+                                           false);
+            blocked_task.setName(InstanceName(u"BundledPack"_s, u"1.0"_s));
+            blocked_task.setInstallPolicy(headlessPolicy(false));
+            if (!runTaskToCompletion(blocked_task) ||
+                blocked_task.wasSuccessful() ||
+                blocked_task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::UntrustedMods ||
+                blocked_task.actionRequired().untrusted_mods.size() != 1 ||
+                blocked_task.actionRequired().untrusted_mods.at(0).path !=
+                    "mods/extra.jar"_L1)
+            {
+                std::fprintf(stderr,
+                             "FAIL [headlessCreation/flame-bundled-block]\n");
+                return false;
+            }
+
+            const QString staging2 =
+                FS::pathCombine(temp.path(), u"flame-bundled-allow"_s);
+            if (!FS::write(FS::pathCombine(staging2, u"manifest.json"_s),
+                               manifest) ||
+                !FS::write(FS::pathCombine(staging2, u"overrides"_s,
+                                               u"mods"_s, u"extra.jar"_s),
+                               QByteArrayLiteral("jar")))
+            {
+                return false;
+            }
+            FlameCreationTask allowed_task(staging2, app->settings(), nullptr,
+                                           false);
+            allowed_task.setName(InstanceName(u"BundledPack"_s, u"1.0"_s));
+            allowed_task.setInstallPolicy(headlessPolicy(true));
+            if (!runTaskToCompletion(allowed_task) ||
+                !allowed_task.wasSuccessful() ||
+                allowed_task.untrustedMods().size() != 1)
+            {
+                std::fprintf(stderr,
+                             "FAIL [headlessCreation/flame-bundled-allow]\n");
+                return false;
+            }
+        }
+
+        // 3) FlameCreationTask with files, no key, no consent stops with
+        // CurseForgeKeyRequired before making any network request.
+        if (BuildConfig.FLAME_API_KEY.isEmpty() &&
+            !BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
+        {
+            const QString staging =
+                FS::pathCombine(temp.path(), u"flame-consent"_s);
+            const QByteArray manifest = R"({
+                "minecraft": { "version": "1.20.1", "modLoaders": [] },
+                "manifestType": "minecraftModpack",
+                "manifestVersion": 1,
+                "name": "CF Consent Test",
+                "version": "1.0",
+                "files": [ { "projectID": 12345, "fileID": 67890, "required": true } ]
+            })";
+            if (!FS::write(FS::pathCombine(staging, u"manifest.json"_s),
+                               manifest))
+            {
+                return false;
+            }
+            FlameCreationTask task(staging, app->settings(), nullptr, true,
+                                   u"123"_s, u"456"_s);
+            task.setName(u"CF Consent Test"_s);
+            task.setInstallPolicy(headlessPolicy(false));
+            if (!runTaskToCompletion(task) || task.wasSuccessful() ||
+                task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::CurseForgeKeyRequired ||
+                !task.actionRequired().message.contains(u"Terms of Service"_s))
+            {
+                std::fprintf(stderr, "FAIL [headlessCreation/flame-consent]\n");
+                return false;
+            }
+        }
+
+        // 4) ModrinthCreationTask headless external + bundled untrusted checks.
+        {
+            const QByteArray index_external = R"({
+                "formatVersion":1,
+                "game":"minecraft",
+                "versionId":"1.0.0",
+                "name":"ExternalPack",
+                "dependencies":{"minecraft":"1.20.1"},
+                "files":[{
+                    "path":"mods/github-mod.jar",
+                    "hashes":{"sha1":"0123456789abcdef0123456789abcdef01234567"},
+                    "downloads":["https://github.com/example/mod/releases/download/v1/mod.jar"],
+                    "fileSize":10
+                }]
+            })";
+
+            const QString staging_trusted =
+                FS::pathCombine(temp.path(), u"mr-trusted"_s);
+            if (!FS::write(
+                    FS::pathCombine(staging_trusted, u"modrinth.index.json"_s),
+                    index_external))
+            {
+                return false;
+            }
+            ModrinthCreationTask trusted_task(staging_trusted, app->settings(),
+                                              nullptr, {}, {}, {}, true);
+            trusted_task.setName(InstanceName(u"ExternalPack"_s, u"1.0.0"_s));
+            trusted_task.setInstallPolicy(headlessPolicy(false));
+            if (!runTaskToCompletion(trusted_task) ||
+                trusted_task.wasSuccessful() ||
+                trusted_task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::UntrustedMods ||
+                trusted_task.actionRequired().untrusted_mods.size() != 1 ||
+                trusted_task.actionRequired().untrusted_mods.at(0).path !=
+                    "mods/github-mod.jar"_L1 ||
+                trusted_task.actionRequired().untrusted_mods.at(0).urls !=
+                    QStringList({u"https://github.com/example/mod/releases/"
+                                 u"download/v1/mod.jar"_s}))
+            {
+                std::fprintf(stderr, "FAIL [headlessCreation/mr-trusted]\n");
+                return false;
+            }
+
+            const QString staging_untrusted =
+                FS::pathCombine(temp.path(), u"mr-untrusted"_s);
+            if (!FS::write(FS::pathCombine(staging_untrusted,
+                                               u"modrinth.index.json"_s),
+                               index_external) ||
+                !FS::write(FS::pathCombine(staging_untrusted,
+                                               u"overrides"_s, u"mods"_s,
+                                               u"bundled.jar"_s),
+                               QByteArrayLiteral("jar")))
+            {
+                return false;
+            }
+            ModrinthCreationTask untrusted_task(staging_untrusted,
+                                                app->settings(), nullptr, {},
+                                                {}, {}, false);
+            untrusted_task.setName(InstanceName(u"ExternalPack"_s, u"1.0.0"_s));
+            untrusted_task.setInstallPolicy(headlessPolicy(false));
+            if (!runTaskToCompletion(untrusted_task) ||
+                untrusted_task.wasSuccessful() ||
+                untrusted_task.actionRequired().kind !=
+                    ModPlatform::ActionRequiredKind::UntrustedMods ||
+                untrusted_task.actionRequired().untrusted_mods.size() != 2 ||
+                untrusted_task.actionRequired().untrusted_mods.at(0).path !=
+                    "mods/github-mod.jar"_L1 ||
+                untrusted_task.actionRequired().untrusted_mods.at(1).path !=
+                    "mods/bundled.jar"_L1)
+            {
+                std::fprintf(stderr, "FAIL [headlessCreation/mr-untrusted]\n");
+                return false;
+            }
+
+            const QByteArray index_empty = R"({
+                "formatVersion":1,
+                "game":"minecraft",
+                "versionId":"1.0.0",
+                "name":"BundledMrPack",
+                "dependencies":{"minecraft":"1.20.1"},
+                "files":[]
+            })";
+            const QString staging_allowed =
+                FS::pathCombine(temp.path(), u"mr-allowed"_s);
+            if (!FS::write(
+                    FS::pathCombine(staging_allowed, u"modrinth.index.json"_s),
+                    index_empty) ||
+                !FS::write(FS::pathCombine(staging_allowed, u"overrides"_s,
+                                               u"mods"_s, u"bundled.jar"_s),
+                               QByteArrayLiteral("jar")))
+            {
+                return false;
+            }
+            ModrinthCreationTask allowed_task(staging_allowed, app->settings(),
+                                              nullptr, {}, {}, {}, false);
+            allowed_task.setName(InstanceName(u"BundledMrPack"_s, u"1.0.0"_s));
+            allowed_task.setInstallPolicy(headlessPolicy(true));
+            if (!runTaskToCompletion(allowed_task) ||
+                !allowed_task.wasSuccessful() ||
+                allowed_task.untrustedMods().size() != 1)
+            {
+                std::fprintf(stderr, "FAIL [headlessCreation/mr-allowed]\n");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+private:
+    bool* m_ok_out = nullptr;
+};
+
+bool test_headlessCreationPrompts()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    if (!QDir().mkpath(data_dir))
+    {
+        return false;
+    }
+    bool ok = false;
+    auto reg = std::make_unique<Cli::Registry>();
+    reg->add(std::make_unique<HeadlessCreationPromptsCommand>(&ok));
+    const int rc =
+        runApp({u"polymc"_s, u"-d"_s, data_dir, u"test-creation-prompts"_s},
+               std::move(reg));
+    if (rc != 0 || !ok)
+    {
+        std::fprintf(stderr, "FAIL [headlessCreationPrompts]: rc=%d ok=%d\n", rc,
+                     ok ? 1 : 0);
+        return false;
+    }
+    std::fprintf(stderr, "PASS [headlessCreationPrompts]\n");
+    return true;
+}
+
+class StandInSolderServer : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit StandInSolderServer(QByteArray zip_bytes,
+                                 QObject* parent = nullptr)
+        : QObject(parent), m_zip_bytes(std::move(zip_bytes))
+    {
+        connect(&m_server, &QTcpServer::newConnection, this,
+                &StandInSolderServer::onNewConnection);
+    }
+
+    bool listen()
+    {
+        return m_server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    QUrl baseUrl() const
+    {
+        return QUrl(u"http://127.0.0.1:%1"_s.arg(m_server.serverPort()));
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QTcpSocket* sock = m_server.nextPendingConnection())
+        {
+            connect(sock, &QTcpSocket::readyRead, this,
+                    &StandInSolderServer::onSocketReadyRead);
+            connect(sock, &QTcpSocket::disconnected, sock,
+                    &QObject::deleteLater);
+        }
+    }
+
+    void onSocketReadyRead()
+    {
+        auto* sock = qobject_cast<QTcpSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        const QByteArray req = sock->readAll();
+        const qsizetype line_end = req.indexOf("\r\n");
+        const QByteArray first_line =
+            line_end >= 0 ? req.left(line_end) : req;
+        const QList<QByteArray> parts = first_line.split(' ');
+        const QByteArray path = parts.size() >= 2 ? parts.at(1) : QByteArray();
+
+        QByteArray content_type = QByteArrayLiteral("application/json");
+        QByteArray body;
+        int status = 200;
+        if (path == "/modpack/testpack/1.0")
+        {
+            const QString md5 =
+                QString::fromLatin1(QCryptographicHash::hash(
+                                        m_zip_bytes, QCryptographicHash::Md5)
+                                        .toHex());
+            body = uR"({"minecraft":"1.20.4","mods":[{"name":"bulkmod","version":"1.0","md5":"%1","url":"http://127.0.0.1:%2/mods/big.zip"}]})"_s
+                       .arg(md5)
+                       .arg(m_server.serverPort())
+                       .toUtf8();
+        }
+        else if (path == "/mods/big.zip")
+        {
+            content_type = QByteArrayLiteral("application/zip");
+            body = m_zip_bytes;
+        }
+        else
+        {
+            status = 404;
+            body = QByteArrayLiteral("not found");
+        }
+
+        QByteArray reply;
+        reply.append("HTTP/1.1 ");
+        reply.append(QByteArray::number(status));
+        reply.append(status == 200 ? " OK\r\n" : " Not Found\r\n");
+        reply.append("Content-Type: ");
+        reply.append(content_type);
+        reply.append("\r\nContent-Length: ");
+        reply.append(QByteArray::number(body.size()));
+        reply.append("\r\nConnection: close\r\n\r\n");
+        reply.append(body);
+        sock->write(reply);
+        sock->flush();
+        sock->disconnectFromHost();
+    }
+
+private:
+    QTcpServer m_server;
+    QByteArray m_zip_bytes;
+};
+
+class SolderUnpackCancelCommand : public Cli::Command
+{
+    Q_OBJECT
+
+public:
+    SolderUnpackCancelCommand(QByteArray zip_bytes, bool* ok_out,
+                              QObject* parent = nullptr)
+        : Command(parent),
+          m_zip_bytes(std::move(zip_bytes)),
+          m_ok_out(ok_out)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"test-solder-cancel"_s;
+    }
+    QString summary() const override
+    {
+        return u"Test Solder cancel during unpack"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        m_context = context;
+        m_server = std::make_unique<StandInSolderServer>(m_zip_bytes, this);
+        if (!m_server->listen() || !m_context.m_app ||
+            !m_context.m_app->instances())
+        {
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+
+        m_solder = new Technic::SolderPackInstallTask(
+            m_context.m_app->network(), m_server->baseUrl(), u"testpack"_s,
+            u"1.0"_s, u"1.20.4"_s);
+        m_solder->setName(u"SolderCancelPack"_s);
+        m_solder->setIcon(u"default"_s);
+
+        Task* wrapped =
+            m_context.m_app->instances()->wrapInstanceTask(m_solder);
+        m_staging.reset(qobject_cast<InstanceStaging*>(wrapped));
+        if (!m_staging)
+        {
+            delete wrapped;
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+
+        connect(m_solder, &Task::status, this,
+                &SolderUnpackCancelCommand::onSolderStatus,
+                Qt::QueuedConnection);
+        connect(m_staging.get(), &Task::finished, this,
+                &SolderUnpackCancelCommand::onStagingFinished);
+        m_staging->start();
+    }
+
+private Q_SLOTS:
+    void onSolderStatus(QString status)
+    {
+        if (m_abort_sent || !m_staging || !m_solder ||
+            status != "Extracting modpack"_L1)
+        {
+            return;
+        }
+        m_abort_sent = true;
+        m_abort_returned_false = !m_staging->abort();
+        m_abort_flag_set = m_solder->isAbortRequested();
+    }
+
+    void onStagingFinished()
+    {
+        auto staging = std::move(m_staging);
+        const bool aborted =
+            staging && !staging->wasSuccessful() &&
+            staging->getState() == Task::State::AbortedByUser;
+        const bool ok =
+            m_abort_sent && m_abort_returned_false && m_abort_flag_set &&
+            aborted;
+        if (m_ok_out)
+        {
+            *m_ok_out = ok;
+        }
+        finish(ok ? Cli::ExitCode::Success : Cli::ExitCode::GeneralFailure);
+    }
+
+private:
+    QByteArray m_zip_bytes;
+    bool* m_ok_out = nullptr;
+    Cli::Context m_context;
+    std::unique_ptr<StandInSolderServer> m_server;
+    Technic::SolderPackInstallTask* m_solder = nullptr;
+    unique_qobject_ptr<InstanceStaging> m_staging;
+    bool m_abort_sent = false;
+    bool m_abort_returned_false = false;
+    bool m_abort_flag_set = false;
+};
+
+bool test_solderUnpackCancel()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString data_dir = FS::pathCombine(tmp.path(), u"data"_s);
+    const QString zip_path = FS::pathCombine(tmp.path(), u"solder_mod.zip"_s);
+    if (!QDir().mkpath(data_dir))
+    {
+        return false;
+    }
+
+    QList<QPair<QString, QByteArray>> entries;
+    const QByteArray payload(1024, 's');
+    for (int i = 0; i < 1500; ++i)
+    {
+        entries.append(
+            {u"mods/d%1/m%2.txt"_s.arg(i / 100).arg(i, 4, 10, QChar(u'0')),
+             payload});
+    }
+    if (!createZipWithEntries(zip_path, entries))
+    {
+        return false;
+    }
+    const auto zip_res = FS::read(zip_path);
+    if (!zip_res)
+    {
+        return false;
+    }
+
+    bool ok = false;
+    auto reg = std::make_unique<Cli::Registry>();
+    reg->add(
+        std::make_unique<SolderUnpackCancelCommand>(zip_res.value(), &ok));
+    const int rc =
+        runApp({u"polymc"_s, u"-d"_s, data_dir, u"test-solder-cancel"_s},
+               std::move(reg));
+
+    const QString inst_root = FS::pathCombine(data_dir, u"instances"_s);
+    const QString temp_root = FS::pathCombine(inst_root, u".LAUNCHER_TEMP"_s);
+    const QStringList temp_left = QDir(temp_root).entryList(
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    const QStringList inst_entries = QDir(inst_root).entryList(
+        QDir::Dirs | QDir::NoDotAndDotDot);
+    if (rc != 0 || !ok || !temp_left.isEmpty() || !inst_entries.isEmpty())
+    {
+        std::fprintf(stderr,
+                     "FAIL [solderUnpackCancel]: rc=%d ok=%d temp_left=%zu "
+                     "insts=%zu\n",
+                     rc, ok ? 1 : 0, static_cast<size_t>(temp_left.size()),
+                     static_cast<size_t>(inst_entries.size()));
+        return false;
+    }
+    std::fprintf(stderr, "PASS [solderUnpackCancel]\n");
+    return true;
+}
+
+#ifndef Q_OS_WIN
+class UnpackSignalThread : public QThread
+{
+public:
+    explicit UnpackSignalThread(QString temp_root)
+        : m_temp_root(std::move(temp_root))
+    {
+    }
+
+    void requestStop() noexcept
+    {
+        m_stop.store(true);
+    }
+
+    bool signaled() const noexcept
+    {
+        return m_signaled.load();
+    }
+
+protected:
+    void run() override
+    {
+        for (int attempt = 0; attempt < 5000 && !m_stop.load(); ++attempt)
+        {
+            const QDir root(m_temp_root);
+            if (root.exists())
+            {
+                const QStringList children =
+                    root.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+                for (const QString& child : children)
+                {
+                    const QDir bulk(FS::pathCombine(m_temp_root, child,
+                                                    u"overrides"_s, u"bulk"_s));
+                    if (bulk.exists() &&
+                        !bulk.entryList(QDir::AllEntries | QDir::NoDotAndDotDot)
+                             .isEmpty())
+                    {
+                        m_signaled.store(true);
+                        ::kill(::getpid(), SIGINT);
+                        return;
+                    }
+                }
+            }
+            msleep(2);
+        }
+    }
+
+private:
+    QString m_temp_root;
+    std::atomic<bool> m_stop{false};
+    std::atomic<bool> m_signaled{false};
+};
+
+class MergeDoubleSignalThread : public QThread
+{
+public:
+    MergeDoubleSignalThread(int read_fd, QString locked_dir)
+        : m_read_fd(read_fd), m_locked_dir(std::move(locked_dir))
+    {
+    }
+
+    bool signaled() const noexcept
+    {
+        return m_signaled.load();
+    }
+
+protected:
+    void run() override
+    {
+        QByteArray buf;
+        char chunk[256];
+        for (;;)
+        {
+            const ssize_t n = ::read(m_read_fd, chunk, sizeof(chunk));
+            if (n <= 0)
+            {
+                break;
+            }
+            if (!m_signaled.load())
+            {
+                buf.append(chunk, n);
+                if (buf.contains("Finalizing instance"))
+                {
+                    m_signaled.store(true);
+                    // Send two SIGINTs while locked_dir is still 0555 so the
+                    // command is guaranteed to be inside isCommitting(). With
+                    // InterruptWatcher::setOneShot(false), both signals are
+                    // caught instead of killing the process.
+                    ::kill(::getpid(), SIGINT);
+                    msleep(100);
+                    ::kill(::getpid(), SIGINT);
+                    msleep(100);
+                    ::chmod(QFile::encodeName(m_locked_dir).constData(), 0755);
+                }
+            }
+        }
+    }
+
+private:
+    int m_read_fd = -1;
+    QString m_locked_dir;
+    std::atomic<bool> m_signaled{false};
+};
+
+bool test_modpackUpdateUnpackAndMergeInterrupt()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString pack_dir = FS::pathCombine(tmp.path(), u"packs"_s);
+    if (!QDir().mkpath(pack_dir))
+    {
+        return false;
+    }
+
+    const QString v1_pack = FS::pathCombine(pack_dir, u"v1.mrpack"_s);
+    const QString v2_pack = FS::pathCombine(pack_dir, u"v2.mrpack"_s);
+    const QString v2_merge_pack =
+        FS::pathCombine(pack_dir, u"v2_merge.mrpack"_s);
+
+    const QByteArray v1_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0",
+        "name": "SignalPack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+    const QByteArray v2_index = R"({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "2.0",
+        "name": "SignalPack",
+        "dependencies": { "minecraft": "1.20.4" },
+        "files": []
+    })";
+
+    if (!createZipWithEntries(
+            v1_pack, {{u"modrinth.index.json"_s, v1_index},
+                      {u"overrides/config/old_pack.txt"_s, "old\n"},
+                      {u"overrides/options.txt"_s, "default\n"}}))
+    {
+        return false;
+    }
+
+    QList<QPair<QString, QByteArray>> v2_entries = {
+        {u"modrinth.index.json"_s, v2_index},
+        {u"overrides/config/new_pack.txt"_s, "new\n"},
+        {u"overrides/options.txt"_s, "v2-overwrite\n"},
+    };
+    const QByteArray bulk_payload(4096, 'x');
+    for (int i = 0; i < 3000; ++i)
+    {
+        v2_entries.append(
+            {u"overrides/bulk/d%1/f%2.txt"_s.arg(i / 100).arg(i, 4, 10,
+                                                              QChar(u'0')),
+             bulk_payload});
+    }
+    if (!createZipWithEntries(v2_pack, v2_entries))
+    {
+        return false;
+    }
+
+    QList<QPair<QString, QByteArray>> merge_entries = {
+        {u"modrinth.index.json"_s, v2_index},
+        {u"overrides/locked_dir/trigger.txt"_s, "merged\n"},
+        {u"overrides/config/new_pack.txt"_s, "new-merged\n"},
+    };
+    for (int i = 0; i < 500; ++i)
+    {
+        merge_entries.append(
+            {u"overrides/bulk/d%1/f%2.txt"_s.arg(i / 100).arg(i, 4, 10,
+                                                              QChar(u'0')),
+             bulk_payload});
+    }
+    if (!createZipWithEntries(v2_merge_pack, merge_entries))
+    {
+        return false;
+    }
+
+    // 1) SIGINT during unpacking on modpack update: instance untouched,
+    // staging removed, exit 1 ("Interrupted.").
+    {
+        const QString data_dir = FS::pathCombine(tmp.path(), u"d_unpack"_s);
+        if (!QDir().mkpath(data_dir))
+        {
+            return false;
+        }
+        StdoutCapture init_cap;
+        const int rc_init = runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                                    u"modpack"_s, u"import"_s, v1_pack},
+                                   nullptr);
+        const QString inst_id =
+            QJsonDocument::fromJson(init_cap.readAll())
+                .object()
+                .value("id"_L1)
+                .toString();
+        if (rc_init != 0 || inst_id.isEmpty())
+        {
+            std::fprintf(stderr, "FAIL [updateUnpackInterrupt/init]\n");
+            return false;
+        }
+
+        const QString inst_root =
+            FS::pathCombine(data_dir, u"instances"_s, inst_id);
+        const QString mc_dir = FS::pathCombine(inst_root, u".minecraft"_s);
+        if (!FS::write(FS::pathCombine(mc_dir, u"options.txt"_s),
+                           "user-edited\n") ||
+            !FS::write(FS::pathCombine(mc_dir, u"config/user_keep.txt"_s),
+                           "mine\n"))
+        {
+            return false;
+        }
+        const QList<DirEntrySnapshot> before_snap =
+            snapshotDirectory(inst_root);
+
+        const QString temp_root =
+            FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
+        UnpackSignalThread watcher(temp_root);
+        watcher.start();
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                               u"modpack"_s, u"update"_s, inst_id, v2_pack,
+                               u"--yes"_s},
+                              nullptr);
+        watcher.requestStop();
+        watcher.wait();
+
+        const QByteArray out = capture.readAll();
+        const QString err_msg = QJsonDocument::fromJson(out)
+                                    .object()
+                                    .value("error"_L1)
+                                    .toObject()
+                                    .value("message"_L1)
+                                    .toString();
+        const QList<DirEntrySnapshot> after_snap = snapshotDirectory(inst_root);
+        const QStringList leftovers = QDir(temp_root).entryList(
+            QDir::AllEntries | QDir::Hidden | QDir::System |
+            QDir::NoDotAndDotDot);
+
+        if (!watcher.signaled() ||
+            rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+            err_msg != "Interrupted."_L1 || after_snap != before_snap ||
+            !leftovers.isEmpty())
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [updateUnpackInterrupt]: signaled=%d rc=%d snap_same=%d "
+                "leftovers=%zu out=%s\n",
+                watcher.signaled() ? 1 : 0, rc,
+                after_snap == before_snap ? 1 : 0,
+                static_cast<size_t>(leftovers.size()), out.constData());
+            return false;
+        }
+    }
+
+    // 2) Double SIGINT during merge backoff: both signals caught cleanly,
+    // update retries and finishes with exit 0 and complete files.
+    {
+        const QString data_dir = FS::pathCombine(tmp.path(), u"d_merge"_s);
+        if (!QDir().mkpath(data_dir))
+        {
+            return false;
+        }
+        StdoutCapture init_cap;
+        const int rc_init = runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                                    u"modpack"_s, u"import"_s, v1_pack},
+                                   nullptr);
+        const QString inst_id =
+            QJsonDocument::fromJson(init_cap.readAll())
+                .object()
+                .value("id"_L1)
+                .toString();
+        if (rc_init != 0 || inst_id.isEmpty())
+        {
+            std::fprintf(stderr, "FAIL [mergeDoubleInterrupt/init]\n");
+            return false;
+        }
+
+        const QString inst_root =
+            FS::pathCombine(data_dir, u"instances"_s, inst_id);
+        const QString locked_dir =
+            FS::pathCombine(inst_root, u".minecraft"_s, u"locked_dir"_s);
+        if (!QDir().mkpath(locked_dir) ||
+            ::chmod(QFile::encodeName(locked_dir).constData(), 0555) != 0)
+        {
+            return false;
+        }
+
+        const QByteArray probe_path = QFile::encodeName(
+            FS::pathCombine(locked_dir, u".write_probe"_s));
+        const int probe_fd =
+            ::open(probe_path.constData(), O_CREAT | O_WRONLY | O_TRUNC, 0600);
+        if (probe_fd >= 0)
+        {
+            ::close(probe_fd);
+            ::unlink(probe_path.constData());
+            ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
+            std::fprintf(
+                stderr,
+                "SKIP [mergeDoubleInterrupt]: process ignores chmod 0555\n");
+        }
+        else
+        {
+            int pipe_fds[2] = {-1, -1};
+            if (::pipe(pipe_fds) != 0)
+            {
+                ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
+                return false;
+            }
+            std::fflush(stderr);
+            const int saved_stderr = ::dup(STDERR_FILENO);
+            ::dup2(pipe_fds[1], STDERR_FILENO);
+
+            MergeDoubleSignalThread watcher(pipe_fds[0], locked_dir);
+            watcher.start();
+            StdoutCapture capture;
+            const int rc =
+                runApp({u"polymc"_s, u"-d"_s, data_dir, u"--json"_s,
+                        u"modpack"_s, u"update"_s, inst_id, v2_merge_pack,
+                        u"--yes"_s},
+                       nullptr);
+            std::fflush(stderr);
+            ::dup2(saved_stderr, STDERR_FILENO);
+            ::close(saved_stderr);
+            ::close(pipe_fds[1]);
+            watcher.wait();
+            ::close(pipe_fds[0]);
+            ::chmod(QFile::encodeName(locked_dir).constData(), 0755);
+
+            const QByteArray out = capture.readAll();
+            const QString temp_root =
+                FS::pathCombine(data_dir, u"instances"_s, u".LAUNCHER_TEMP"_s);
+            const QStringList leftovers = QDir(temp_root).entryList(
+                QDir::AllEntries | QDir::Hidden | QDir::System |
+                QDir::NoDotAndDotDot);
+            const bool trigger_ok = QFileInfo::exists(
+                FS::pathCombine(locked_dir, u"trigger.txt"_s));
+            const bool bulk_ok = QFileInfo::exists(FS::pathCombine(
+                inst_root, u".minecraft"_s, u"bulk/d4/f0499.txt"_s));
+            if (!watcher.signaled() || rc != 0 || !trigger_ok || !bulk_ok ||
+                !leftovers.isEmpty())
+            {
+                std::fprintf(stderr,
+                             "FAIL [mergeDoubleInterrupt]: signaled=%d rc=%d "
+                             "trigger=%d bulk=%d leftovers=%zu out=%s\n",
+                             watcher.signaled() ? 1 : 0, rc,
+                             trigger_ok ? 1 : 0, bulk_ok ? 1 : 0,
+                             static_cast<size_t>(leftovers.size()),
+                             out.constData());
+                return false;
+            }
+        }
+    }
+
+    std::fprintf(stderr, "PASS [modpackUpdateUnpackAndMergeInterrupt]\n");
+    return true;
+}
+#endif
+
+#ifndef QT_NO_SSL
+struct StandInFlameRequest
+{
+    QString host;
+    QString method;
+    QString path;
+    QString api_key;
+};
+
+class TlsConnectProxyServer : public QTcpServer
+{
+    Q_OBJECT
+
+public:
+    explicit TlsConnectProxyServer(QObject* parent = nullptr)
+        : QTcpServer(parent)
+    {
+    }
+
+protected:
+    void incomingConnection(qintptr handle) override
+    {
+        auto* sock = new QSslSocket(this);
+        if (!sock->setSocketDescriptor(handle))
+        {
+            delete sock;
+            return;
+        }
+        addPendingConnection(sock);
+    }
+};
+
+class StandInFlameProxyHandler : public QObject
+{
+    Q_OBJECT
+
+public:
+    StandInFlameProxyHandler(TlsConnectProxyServer* server,
+                             const QSslConfiguration& ssl_config,
+                             QString key_host, QMutex* mutex,
+                             QList<StandInFlameRequest>* requests,
+                             std::atomic<int>* key_status,
+                             std::atomic<bool>* hold_key,
+                             std::atomic<int>* key_requests,
+                             QObject* parent = nullptr)
+        : QObject(parent),
+          m_server(server),
+          m_ssl_config(ssl_config),
+          m_key_host(std::move(key_host)),
+          m_mutex(mutex),
+          m_requests(requests),
+          m_key_status(key_status),
+          m_hold_key(hold_key),
+          m_key_requests(key_requests)
+    {
+        connect(m_server, &QTcpServer::newConnection, this,
+                &StandInFlameProxyHandler::onNewConnection);
+    }
+
+private Q_SLOTS:
+    void onNewConnection()
+    {
+        while (QTcpSocket* raw = m_server->nextPendingConnection())
+        {
+            auto* sock = qobject_cast<QSslSocket*>(raw);
+            if (!sock)
+            {
+                raw->deleteLater();
+                continue;
+            }
+            m_conns.insert(sock, ConnState{});
+            connect(sock, &QIODevice::readyRead, this,
+                    &StandInFlameProxyHandler::onSocketReadyRead);
+            connect(sock, &QAbstractSocket::disconnected, this,
+                    &StandInFlameProxyHandler::onSocketDisconnected);
+        }
+    }
+
+    void onSocketDisconnected()
+    {
+        auto* sock = qobject_cast<QSslSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        m_conns.remove(sock);
+        sock->deleteLater();
+    }
+
+    void onSocketReadyRead()
+    {
+        auto* sock = qobject_cast<QSslSocket*>(sender());
+        if (!sock)
+        {
+            return;
+        }
+        auto it = m_conns.find(sock);
+        if (it == m_conns.end())
+        {
+            return;
+        }
+        ConnState& state = it.value();
+        state.buffer.append(sock->readAll());
+
+        if (!state.tunnel_established)
+        {
+            const qsizetype header_end = state.buffer.indexOf("\r\n\r\n");
+            if (header_end < 0)
+            {
+                return;
+            }
+            const qsizetype line_end = state.buffer.indexOf('\n');
+            const QByteArray first_line =
+                (line_end >= 0 ? state.buffer.left(line_end) : state.buffer)
+                    .trimmed();
+            const QList<QByteArray> parts = first_line.split(' ');
+            if (parts.size() < 2 || parts.at(0) != "CONNECT")
+            {
+                writeHttp(sock, 502, "Bad Gateway", "text/plain", {});
+                return;
+            }
+            const QString host_port = QString::fromUtf8(parts.at(1));
+            const qsizetype colon = host_port.lastIndexOf(u':');
+            state.target_host =
+                (colon > 0 ? host_port.left(colon) : host_port).toLower();
+            state.buffer.clear();
+            state.tunnel_established = true;
+            sock->write("HTTP/1.1 200 Connection Established\r\n\r\n");
+            sock->flush();
+            if (sock->bytesToWrite() > 0)
+            {
+                sock->waitForBytesWritten(1000);
+            }
+            sock->setSslConfiguration(m_ssl_config);
+            sock->startServerEncryption();
+            return;
+        }
+
+        const qsizetype header_end = state.buffer.indexOf("\r\n\r\n");
+        if (header_end < 0)
+        {
+            return;
+        }
+        const QByteArray header_block = state.buffer.left(header_end);
+        const QList<QByteArray> lines = header_block.split('\n');
+        if (lines.isEmpty())
+        {
+            return;
+        }
+        const QList<QByteArray> req_parts = lines.at(0).trimmed().split(' ');
+        if (req_parts.size() < 2)
+        {
+            return;
+        }
+        const QString method = QString::fromUtf8(req_parts.at(0));
+        const QString path = QString::fromUtf8(req_parts.at(1));
+
+        int content_length = 0;
+        QString api_key;
+        for (qsizetype i = 1; i < lines.size(); ++i)
+        {
+            const QByteArray line = lines.at(i).trimmed();
+            const qsizetype sep = line.indexOf(':');
+            if (sep <= 0)
+            {
+                continue;
+            }
+            const QByteArray name = line.left(sep).trimmed().toLower();
+            const QByteArray value = line.mid(sep + 1).trimmed();
+            if (name == "content-length")
+            {
+                bool ok = false;
+                const int parsed = value.toInt(&ok);
+                if (ok && parsed >= 0)
+                {
+                    content_length = parsed;
+                }
+            }
+            else if (name == "x-api-key")
+            {
+                api_key = QString::fromUtf8(value);
+            }
+        }
+
+        const qsizetype body_start = header_end + 4;
+        if (state.buffer.size() < body_start + content_length)
+        {
+            return;
+        }
+        const QByteArray body = state.buffer.mid(body_start, content_length);
+        state.buffer.clear();
+
+        {
+            QMutexLocker locker(m_mutex);
+            m_requests->append({state.target_host, method, path, api_key});
+        }
+
+        if (state.target_host == m_key_host)
+        {
+            m_key_requests->fetch_add(1, std::memory_order_release);
+            if (m_hold_key->load(std::memory_order_acquire))
+            {
+                return;
+            }
+            const int status = m_key_status->load(std::memory_order_acquire);
+            if (status != 200)
+            {
+                writeHttp(sock, status, "Error", "application/json",
+                          QByteArrayLiteral("{\"ok\":false}"));
+                return;
+            }
+            writeHttp(sock, 200, "OK", "application/json",
+                      QByteArrayLiteral(
+                          "{\"ok\":true,\"token\":\"standin-cf-key\"}"));
+            return;
+        }
+
+        if (state.target_host == "api.curseforge.com"_L1)
+        {
+            if (api_key != "standin-cf-key"_L1)
+            {
+                writeHttp(sock, 403, "Forbidden", "application/json",
+                          QByteArrayLiteral("{\"error\":\"missing key\"}"));
+                return;
+            }
+            if (path == "/v1/mods/files"_L1)
+            {
+                const QJsonArray file_ids = QJsonDocument::fromJson(body)
+                                                .object()
+                                                .value("fileIds"_L1)
+                                                .toArray();
+                QJsonArray data;
+                for (const QJsonValue& val : file_ids)
+                {
+                    const int id = val.toInt();
+                    if (id == 67890)
+                    {
+                        data.append(
+                            QJsonDocument::fromJson(
+                                QByteArrayLiteral(
+                                    "{\"id\":67890,\"modId\":12345,"
+                                    "\"fileName\":\"oldmod.jar\","
+                                    "\"downloadUrl\":\"https://edge.forgecdn.net/files/67/890/oldmod.jar\","
+                                    "\"fileLength\":13,"
+                                    "\"hashes\":[{\"value\":\"1111111111111111111111111111111111111111\",\"algo\":1}]}"))
+                                .object());
+                    }
+                    else if (id == 99999)
+                    {
+                        const QByteArray expected_sha1 =
+                            QCryptographicHash::hash(
+                                QByteArrayLiteral("new-mod-bytes"),
+                                QCryptographicHash::Sha1)
+                                .toHex();
+                        QJsonObject file_obj =
+                            QJsonDocument::fromJson(
+                                QByteArrayLiteral(
+                                    "{\"id\":99999,\"modId\":54321,"
+                                    "\"fileName\":\"newmod.jar\","
+                                    "\"downloadUrl\":\"https://edge.forgecdn.net/files/99/999/newmod.jar\","
+                                    "\"fileLength\":13}"))
+                                .object();
+                        QJsonObject hash_obj;
+                        hash_obj.insert(u"value"_s,
+                                        QString::fromLatin1(expected_sha1));
+                        hash_obj.insert(u"algo"_s, 1);
+                        file_obj.insert(u"hashes"_s, QJsonArray{hash_obj});
+                        data.append(file_obj);
+                    }
+                }
+                QJsonObject resp;
+                resp.insert(u"data"_s, data);
+                writeHttp(sock, 200, "OK", "application/json",
+                          QJsonDocument(resp).toJson(QJsonDocument::Compact));
+                return;
+            }
+            if (path == "/v1/mods"_L1)
+            {
+                writeHttp(
+                    sock, 200, "OK", "application/json",
+                    QByteArrayLiteral(
+                        "{\"data\":[{\"id\":12345,\"classId\":6},"
+                        "{\"id\":54321,\"classId\":6}]}"));
+                return;
+            }
+            if (path == "/v1/fingerprints"_L1)
+            {
+                writeHttp(sock, 200, "OK", "application/json",
+                          QByteArrayLiteral(
+                              "{\"data\":{\"exactMatches\":[]}}"));
+                return;
+            }
+            writeHttp(sock, 404, "Not Found", "application/json",
+                      QByteArrayLiteral("{\"error\":\"not found\"}"));
+            return;
+        }
+
+        if (state.target_host == "edge.forgecdn.net"_L1 &&
+            path == "/files/99/999/newmod.jar"_L1)
+        {
+            writeHttp(sock, 200, "OK", "application/java-archive",
+                      QByteArrayLiteral("new-mod-bytes"));
+            return;
+        }
+
+        writeHttp(sock, 502, "Bad Gateway", "text/plain", {});
+    }
+
+private:
+    struct ConnState
+    {
+        bool tunnel_established = false;
+        QString target_host;
+        QByteArray buffer;
+    };
+
+    static void writeHttp(QSslSocket* sock, int status, const char* reason,
+                          const char* content_type, const QByteArray& body)
+    {
+        QByteArray reply;
+        reply.append("HTTP/1.1 ");
+        reply.append(QByteArray::number(status));
+        reply.append(' ');
+        reply.append(reason);
+        reply.append("\r\nContent-Type: ");
+        reply.append(content_type);
+        reply.append("\r\nContent-Length: ");
+        reply.append(QByteArray::number(body.size()));
+        reply.append("\r\nConnection: close\r\n\r\n");
+        reply.append(body);
+        sock->write(reply);
+        sock->flush();
+        sock->disconnectFromHost();
+    }
+
+    TlsConnectProxyServer* m_server = nullptr;
+    QSslConfiguration m_ssl_config;
+    QString m_key_host;
+    QMutex* m_mutex = nullptr;
+    QList<StandInFlameRequest>* m_requests = nullptr;
+    std::atomic<int>* m_key_status = nullptr;
+    std::atomic<bool>* m_hold_key = nullptr;
+    std::atomic<int>* m_key_requests = nullptr;
+    QHash<QSslSocket*, ConnState> m_conns;
+};
+
+class StandInFlameProxyThread : public QThread
+{
+public:
+    StandInFlameProxyThread(const QSslConfiguration& ssl_config,
+                            QString key_host)
+        : m_ssl_config(ssl_config), m_key_host(std::move(key_host))
+    {
+    }
+
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_port != 0;
+    }
+
+    quint16 port() const
+    {
+        QMutexLocker locker(&m_mutex);
+        return m_port;
+    }
+
+    void setKeyStatus(int status) noexcept
+    {
+        m_key_status.store(status, std::memory_order_release);
+    }
+
+    void setHoldKeyRequest(bool hold) noexcept
+    {
+        m_hold_key.store(hold, std::memory_order_release);
+    }
+
+    int keyRequestCount() const noexcept
+    {
+        return m_key_requests.load(std::memory_order_acquire);
+    }
+
+    QList<StandInFlameRequest> takeRequests()
+    {
+        QMutexLocker locker(&m_mutex);
+        QList<StandInFlameRequest> copy = m_requests;
+        m_requests.clear();
+        m_key_requests.store(0, std::memory_order_release);
+        return copy;
+    }
+
+protected:
+    void run() override
+    {
+        TlsConnectProxyServer server;
+        const bool ok = server.listen(QHostAddress::LocalHost, 0);
+        StandInFlameProxyHandler handler(&server, m_ssl_config, m_key_host,
+                                         &m_mutex, &m_requests, &m_key_status,
+                                         &m_hold_key, &m_key_requests);
+        {
+            QMutexLocker locker(&m_mutex);
+            m_port = ok ? server.serverPort() : 0;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (ok)
+        {
+            exec();
+        }
+    }
+
+private:
+    QSslConfiguration m_ssl_config;
+    QString m_key_host;
+    mutable QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    quint16 m_port = 0;
+    QList<StandInFlameRequest> m_requests;
+    std::atomic<int> m_key_status{200};
+    std::atomic<bool> m_hold_key{false};
+    std::atomic<int> m_key_requests{0};
+};
+
+class ScopedDefaultSslConfig
+{
+public:
+    explicit ScopedDefaultSslConfig(const QSslCertificate& ca_cert)
+        : m_previous(QSslConfiguration::defaultConfiguration())
+    {
+        QSslConfiguration updated = m_previous;
+        updated.addCaCertificate(ca_cert);
+        QSslConfiguration::setDefaultConfiguration(updated);
+    }
+
+    ~ScopedDefaultSslConfig()
+    {
+        QSslConfiguration::setDefaultConfiguration(m_previous);
+    }
+
+    ScopedDefaultSslConfig(const ScopedDefaultSslConfig&) = delete;
+    ScopedDefaultSslConfig& operator=(const ScopedDefaultSslConfig&) = delete;
+
+private:
+    QSslConfiguration m_previous;
+};
+
+class UpdateFlameKeyAbortDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    UpdateFlameKeyAbortDriver(FlameCreationTask* task,
+                              StandInFlameProxyThread* proxy,
+                              QEventLoop* loop, QObject* parent = nullptr)
+        : QObject(parent), m_task(task), m_proxy(proxy), m_loop(loop)
+    {
+        connect(m_task, &Task::finished, m_loop, &QEventLoop::quit);
+        connect(&m_poll_timer, &QTimer::timeout, this,
+                &UpdateFlameKeyAbortDriver::onPoll);
+        connect(&m_timeout_timer, &QTimer::timeout, this,
+                &UpdateFlameKeyAbortDriver::onTimeout);
+        m_poll_timer.setInterval(10);
+        m_timeout_timer.setSingleShot(true);
+        m_timeout_timer.start(10000);
+        m_poll_timer.start();
+    }
+
+    bool timedOut() const noexcept
+    {
+        return m_timed_out;
+    }
+
+private Q_SLOTS:
+    void onPoll()
+    {
+        if (m_aborted || !m_proxy || !m_task)
+        {
+            return;
+        }
+        if (m_proxy->keyRequestCount() >= 1)
+        {
+            m_aborted = true;
+            m_poll_timer.stop();
+            m_task->abort();
+        }
+    }
+
+    void onTimeout()
+    {
+        m_timed_out = true;
+        m_poll_timer.stop();
+        if (m_task && m_task->isRunning())
+        {
+            m_task->abort();
+        }
+        if (m_loop)
+        {
+            m_loop->quit();
+        }
+    }
+
+private:
+    FlameCreationTask* m_task = nullptr;
+    StandInFlameProxyThread* m_proxy = nullptr;
+    QEventLoop* m_loop = nullptr;
+    QTimer m_poll_timer;
+    QTimer m_timeout_timer;
+    bool m_aborted = false;
+    bool m_timed_out = false;
+};
+
+class UpdateFlameKeyAbortCommand : public Cli::Command
+{
+public:
+    UpdateFlameKeyAbortCommand(QString instance_id, QString staging_dir,
+                               StandInFlameProxyThread* proxy, bool* ok_out,
+                               QObject* parent = nullptr)
+        : Command(parent),
+          m_instance_id(std::move(instance_id)),
+          m_staging_dir(std::move(staging_dir)),
+          m_proxy(proxy),
+          m_ok_out(ok_out)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"test-flame-update-abort"_s;
+    }
+    QString summary() const override
+    {
+        return u"Test aborting update-phase EnsureFlameKeyTask"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Cli::Context& context) override
+    {
+        bool ok = false;
+        if (context.m_app && context.m_app->settings())
+        {
+            FlameCreationTask task(m_staging_dir, context.m_app->settings(),
+                                   nullptr, true, u"12345"_s, u"2"_s);
+            task.setName(InstanceName(u"CF Update Pack"_s, u"2.0"_s));
+            task.setTargetInstanceId(m_instance_id);
+            ModPlatform::ModpackInstallPolicy policy;
+            policy.prompt_mode = ModPlatform::PromptMode::Headless;
+            policy.fetch_curseforge_key = true;
+            task.setInstallPolicy(policy);
+
+            QEventLoop loop;
+            UpdateFlameKeyAbortDriver driver(&task, m_proxy, &loop);
+            task.start();
+            if (task.isRunning())
+            {
+                loop.exec();
+            }
+            ok = !driver.timedOut() &&
+                 task.getState() == Task::State::AbortedByUser;
+        }
+        if (m_ok_out)
+        {
+            *m_ok_out = ok;
+        }
+        finish(ok ? Cli::ExitCode::Success : Cli::ExitCode::GeneralFailure);
+    }
+
+private:
+    QString m_instance_id;
+    QString m_staging_dir;
+    StandInFlameProxyThread* m_proxy = nullptr;
+    bool* m_ok_out = nullptr;
+};
+
+bool loadStandInFlameTlsConfig(QSslCertificate* ca_cert_out,
+                               QSslConfiguration* server_cfg_out)
+{
+    // Test-only self-signed CA/server cert (valid 2018-2049; Not Before
+    // precedes Apple's 2019-07-01 825-day SecureTransport cutoff) with SANs for
+    // cf.polymc.org, api.curseforge.com, and edge.forgecdn.net (DER base64).
+    const QByteArray cert_der = QByteArray::fromBase64(QByteArrayLiteral(
+        "MIIDUTCCAjmgAwIBAgIUXbmiYi1b3vElpcrQJu0lCBaktZ4wDQYJKoZIhvcNAQEL"
+        "BQAwJTEjMCEGA1UEAwwaUG9seU1DIFRlc3QgTG9jYWwgU3RhbmQtSW4wHhcNMTgw"
+        "MTAxMDAwMDAwWhcNNDkxMjMxMjM1OTU5WjAlMSMwIQYDVQQDDBpQb2x5TUMgVGVz"
+        "dCBMb2NhbCBTdGFuZC1JbjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEB"
+        "ALOcvEccEfzwMNfXQMenyARKejdjoHVl5adOCMWF9bnEE7LYlVmRScZzlwZr1i4C"
+        "DSxTHDGMwYkKWWJNy7LcrzQAYUxT8eGAMML1l1gmysoNlBeSIkb/d45a2rVqKdEO"
+        "Mxle3j8+sF9BsAIpKWql+wedTgFHLm45WiTNw7WuaOZJl2gmDJMI2C5FgyQP4dEh"
+        "r6Fm2StzygC8sXB3hMhKWGYDiZUMRvkvvfUKa6uUTI8tPE9A6Az42FmYo/KGWu4q"
+        "O/SvOr2qF5MlC++GmJbDv2wN20aMij+HYodcToW2ckLYEcsVitCjGkdftlmcl59l"
+        "JDyQTBJ6R7vaa0j8G1gVZoECAwEAAaN5MHcwDwYDVR0TAQH/BAUwAwEB/zAOBgNV"
+        "HQ8BAf8EBAMCAqQwEwYDVR0lBAwwCgYIKwYBBQUHAwEwPwYDVR0RBDgwNoINY2Yu"
+        "cG9seW1jLm9yZ4ISYXBpLmN1cnNlZm9yZ2UuY29tghFlZGdlLmZvcmdlY2RuLm5l"
+        "dDANBgkqhkiG9w0BAQsFAAOCAQEAYb4NFqANWUP3CCJ4BMFmkLwnwuSsu4EnRXv5"
+        "qEotE+eg9T3zl+q1LbVFyRcj2zsB09qNJCUIM17sNPbnrJHtNbLWqrDfuZCy0xCD"
+        "vmhTKUYtav4SYptr6971OYa32rTvbfSQjlC2jyZ9R2XCshuJz9YtEN10JohEIVrR"
+        "0TBqTTLX24dQ14eW8nxzex/6GBF9Y+UKoNuKg6qB3A4wS68pRgflcsoX4jjRZJm6"
+        "ykoe7pQ10+ryhSQ0//0pyypdmqNW/Wt87By1dJE+o0HmkJrfCIksdzQTg5AKRUT+"
+        "kTZLlrLELgR1jGNC68QvfEl5kw8Wx8Hxd+l02OEKZWJEbkLyIw=="));
+    const QByteArray key_der = QByteArray::fromBase64(QByteArrayLiteral(
+        "MIIEowIBAAKCAQEAs5y8RxwR/PAw19dAx6fIBEp6N2OgdWXlp04IxYX1ucQTstiV"
+        "WZFJxnOXBmvWLgINLFMcMYzBiQpZYk3LstyvNABhTFPx4YAwwvWXWCbKyg2UF5Ii"
+        "Rv93jlratWop0Q4zGV7ePz6wX0GwAikpaqX7B51OAUcubjlaJM3Dta5o5kmXaCYM"
+        "kwjYLkWDJA/h0SGvoWbZK3PKALyxcHeEyEpYZgOJlQxG+S+99Qprq5RMjy08T0Do"
+        "DPjYWZij8oZa7io79K86vaoXkyUL74aYlsO/bA3bRoyKP4dih1xOhbZyQtgRyxWK"
+        "0KMaR1+2WZyXn2UkPJBMEnpHu9prSPwbWBVmgQIDAQABAoIBAAIyleEKTMzSOIVv"
+        "jO8NVGamJoXxIyTSzPwQXWNjTtl0Uz1D3xO1461HHw8RozRevQAGB/dq51RNHN15"
+        "Ie0Z5sDFYTJ+2saWTbCnMoyal8rgJdKT5YOi0Jx4+inMsAnLFeDN1uBanM9xjxzw"
+        "/QtEbJK63FocX5ky0dUsgI7uGZAVvTnKfkKpvcbTDuBlMJWv4dQZIUIttGHqmCjH"
+        "J0OdhsvW3mrSBT6voifoD+nSSMAy/OaxdFTSi9KGLWZrjrvvDVDqSSsVdwi4/JuB"
+        "ck5FWNe/PMf61c6Xx03qSCmSVaUpwawZHtau1nsjz+vGGH9z/cgdL+/R1+b5pj8u"
+        "jUUYccUCgYEA4MM6eXUZf8ubrDnZKmA16lYwSGKEEVLbe4/OJ/ycb5tuQP9FjvSs"
+        "Ymm7A1Szc4WIvGGJh4CHnswWY24jQs64pUfxIX62E369Y7sWpsACeroBp5SGp7eN"
+        "j4UIBPXcFxpzq4Obq0iuql5lyU4P4r6V5StpxB0g97VvVuqKC0xUBs0CgYEAzJMd"
+        "Ib+aTNgz7xZABFLpmhOB1PaRBj8odeKVblJ7SnuIMR8PG3ildlBGiOV83uDX5Qx5"
+        "JAgqvzOaPP3uZFSdeABGkDX69SXTCziq/x2/8jefU4Hm8xNgFNssyjvhYaixrUfR"
+        "MUeD1DDJWAx1LlcJJu3vimCQuv1mh7ycZby5VoUCgYAnuJjW6ijtetAyKa8FXCdr"
+        "GHxD7pUkcp4zQgDO9Ee5OaDMf9CNKRRl+AWC2y8zlT/K+vnRJpfRKoQyYj59Cgd7"
+        "vjERGFGZNGbH/0JLiddmVQUB1q/NaBTubjYymjihJJ2YjBOwu5GSrkgSwWbxTXk0"
+        "HO3+KJ+w5zGcDKsEwCKBaQKBgQCdVjf9kMM3fsDSjSZHLQ2E9qPQCqKXT1Pq9o0/"
+        "ACjarA+e1+hilHONf0gAWZ+kOwFQpDs3PyDBVQq3BgWnHHzPokai+yE8Eg8yfi7l"
+        "bxgFTko3i5z4LlqjL75O+6bn2TptruJxKDN3qt3v3gTx0vay/iRRJNurNOD6XFFc"
+        "3b0dkQKBgCwWg+YRY8kPynJaSXU8JF3osLX9eCGML02+H4YXCUqzNno4dpgkjq0u"
+        "ljHySHaWyCABtxEPkJoSpO0HBGn0Yd3pxCsl8MPTUIzzrNtgGNfOkOR88vMk56ND"
+        "1t4bKEgWxBfZBEM1ajcX8yOr0kEr3Z5WOS0sVO2UHrnm/1yrghab"));
+
+    const QSslCertificate cert(cert_der, QSsl::Der);
+    const QSslKey key(key_der, QSsl::Rsa, QSsl::Der, QSsl::PrivateKey);
+    if (cert.isNull() || key.isNull())
+    {
+        return false;
+    }
+
+    QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
+    cfg.setLocalCertificate(cert);
+    cfg.setPrivateKey(key);
+    cfg.setPeerVerifyMode(QSslSocket::VerifyNone);
+    cfg.setAllowedNextProtocols({QSslConfiguration::NextProtocolHttp1_1});
+    *ca_cert_out = cert;
+    *server_cfg_out = cfg;
+    return true;
+}
+#endif
+
+bool createSeededCurseForgeInstance(const QString& data_dir,
+                                    const QString& v1_empty_zip,
+                                    quint16 proxy_port, QString* id_out,
+                                    QString* old_mod_out, QString* user_mod_out,
+                                    QString* manifest_out)
+{
+    if (!QDir().mkpath(data_dir))
+    {
+        return false;
+    }
+    const QString cfg_path = FS::pathCombine(data_dir, u"polymc.cfg"_s);
+    const QString cfg_text =
+        u"[General]\n"
+        u"FlameKeyShouldBeFetchedOnStartup=false\n"
+        u"ModMetadataDisabled=true\n"
+        u"ProxyType=HTTP\n"
+        u"ProxyAddr=127.0.0.1\n"
+        u"ProxyPort=%1\n"_s.arg(proxy_port);
+    if (!writeFileWithPastMtime(cfg_path, cfg_text.toUtf8()))
+    {
+        return false;
+    }
+
+    QString instance_id;
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, data_dir, u"--json"_s, u"modpack"_s,
+             u"import"_s, v1_empty_zip},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        instance_id =
+            QJsonDocument::fromJson(out).object().value("id"_L1).toString();
+        if (rc != 0 || instance_id.isEmpty())
+        {
+            std::fprintf(stderr,
+                         "FAIL [cfUpdate/seed-import]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+
+    const QString inst_root =
+        FS::pathCombine(data_dir, u"instances"_s, instance_id);
+    const QString old_manifest =
+        FS::pathCombine(inst_root, u"flame"_s, u"manifest.json"_s);
+    const QString old_mod =
+        FS::pathCombine(inst_root, u".minecraft"_s, u"mods"_s, u"oldmod.jar"_s);
+    const QString user_mod = FS::pathCombine(inst_root, u".minecraft"_s,
+                                             u"mods"_s, u"user_keep.jar"_s);
+    const QByteArray seeded_manifest = R"({
+        "minecraft": { "version": "1.20.1", "modLoaders": [] },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "CF Update Pack",
+        "version": "1.0",
+        "files": [ { "projectID": 12345, "fileID": 67890, "required": true } ]
+    })";
+    if (!FS::write(old_manifest, seeded_manifest) ||
+        !FS::write(old_mod, QByteArrayLiteral("old-mod-bytes")) ||
+        !FS::write(user_mod, QByteArrayLiteral("user-mod-bytes")))
+    {
+        return false;
+    }
+
+    *id_out = instance_id;
+    *old_mod_out = old_mod;
+    *user_mod_out = user_mod;
+    *manifest_out = old_manifest;
+    return true;
+}
+
+bool test_modpackUpdateCurseForgeKey()
+{
+    if (!BuildConfig.FLAME_API_KEY.isEmpty() ||
+        BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
+    {
+        std::fprintf(stderr, "SKIP [modpackUpdateCurseForgeKey]\n");
+        return true;
+    }
+
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+
+    const QString v1_empty_zip =
+        FS::pathCombine(tmp.path(), u"cf_v1_empty.zip"_s);
+    const QString v2_empty_zip =
+        FS::pathCombine(tmp.path(), u"cf_v2_empty.zip"_s);
+    const QString v2_mod_zip = FS::pathCombine(tmp.path(), u"cf_v2_mod.zip"_s);
+
+    const QByteArray v1_empty_manifest = R"({
+        "minecraft": { "version": "1.20.1", "modLoaders": [] },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "CF Update Pack",
+        "version": "1.0",
+        "files": []
+    })";
+    const QByteArray v2_empty_manifest = R"({
+        "minecraft": { "version": "1.20.1", "modLoaders": [] },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "CF Update Pack",
+        "version": "2.0",
+        "files": []
+    })";
+    const QByteArray v2_mod_manifest = R"({
+        "minecraft": { "version": "1.20.1", "modLoaders": [] },
+        "manifestType": "minecraftModpack",
+        "manifestVersion": 1,
+        "name": "CF Update Pack",
+        "version": "2.0",
+        "files": [ { "projectID": 54321, "fileID": 99999, "required": true } ]
+    })";
+
+    if (!createZipWithEntries(v1_empty_zip,
+                              {{u"manifest.json"_s, v1_empty_manifest}}) ||
+        !createZipWithEntries(v2_empty_zip,
+                              {{u"manifest.json"_s, v2_empty_manifest}}) ||
+        !createZipWithEntries(v2_mod_zip,
+                              {{u"manifest.json"_s, v2_mod_manifest}}))
+    {
+        return false;
+    }
+
+    // Case A: without --fetch-curseforge-key, updating an existing CurseForge
+    // instance (even when v2 has files: [], removing all mods) must exit 8
+    // (UserActionNeeded), make zero HTTP requests, and preserve oldmod.jar.
+    {
+        TrapHttpProxyThread trap_proxy;
+        if (!startListeningWithPrepApp(trap_proxy))
+        {
+            return false;
+        }
+
+        const QString d_a = FS::pathCombine(tmp.path(), u"case_a"_s);
+        QString instance_id;
+        QString old_mod;
+        QString user_mod;
+        QString old_manifest;
+        if (!createSeededCurseForgeInstance(d_a, v1_empty_zip,
+                                            trap_proxy.port(), &instance_id,
+                                            &old_mod, &user_mod, &old_manifest))
+        {
+            trap_proxy.quit();
+            trap_proxy.wait();
+            return false;
+        }
+        trap_proxy.takeRequests();
+        const QByteArray manifest_before =
+            FS::read(old_manifest).valueOr(QByteArray());
+
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, d_a, u"--json"_s, u"modpack"_s, u"update"_s,
+             instance_id, v2_empty_zip, u"--yes"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        const QStringList hits = trap_proxy.takeRequests();
+        trap_proxy.quit();
+        trap_proxy.wait();
+
+        const QJsonObject err_obj =
+            QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+        const QByteArray cfg_after =
+            FS::read(FS::pathCombine(d_a, u"polymc.cfg"_s))
+                .valueOr(QByteArray());
+        if (rc != Cli::toInt(Cli::ExitCode::UserActionNeeded) ||
+            !hits.isEmpty() ||
+            err_obj.value("details"_L1).toObject().value("kind"_L1).toString() !=
+                "curseforge-key-required"_L1 ||
+            !err_obj.value("message"_L1).toString().contains(
+                "Terms of Service"_L1) ||
+            FS::read(old_mod).valueOr(QByteArray()) != "old-mod-bytes" ||
+            FS::read(user_mod).valueOr(QByteArray()) != "user-mod-bytes" ||
+            FS::read(old_manifest).valueOr(QByteArray()) != manifest_before ||
+            cfg_after.contains("FlameKeyOverride"))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackUpdateCurseForgeKey/case-a]: rc=%d "
+                         "hits=%zu old_mod_exists=%d out=%s\n",
+                         rc, static_cast<size_t>(hits.size()),
+                         QFileInfo::exists(old_mod) ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+#ifndef QT_NO_SSL
+    const QString key_host =
+        QUrl(BuildConfig.FLAME_API_KEY_API_URL).host().toLower();
+    if (QSslSocket::supportsSsl() && key_host == "cf.polymc.org"_L1)
+    {
+        QSslCertificate ca_cert;
+        QSslConfiguration server_cfg;
+        if (!loadStandInFlameTlsConfig(&ca_cert, &server_cfg))
+        {
+            std::fprintf(stderr,
+                         "FAIL [modpackUpdateCurseForgeKey/tls-config]\n");
+            return false;
+        }
+        ScopedDefaultSslConfig ssl_guard(ca_cert);
+
+        StandInFlameProxyThread tls_proxy(server_cfg, key_host);
+        if (!startListeningWithPrepApp(tls_proxy))
+        {
+            return false;
+        }
+
+        // Case B1: with --fetch-curseforge-key, a failing key fetch stops
+        // startUpdate() with NetworkFailure before any api.curseforge.com call
+        // and leaves oldmod.jar untouched.
+        {
+            tls_proxy.setKeyStatus(500);
+            tls_proxy.setHoldKeyRequest(false);
+
+            const QString d_b1 = FS::pathCombine(tmp.path(), u"case_b1"_s);
+            QString instance_id;
+            QString old_mod;
+            QString user_mod;
+            QString old_manifest;
+            if (!createSeededCurseForgeInstance(
+                    d_b1, v1_empty_zip, tls_proxy.port(), &instance_id,
+                    &old_mod, &user_mod, &old_manifest))
+            {
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+            tls_proxy.takeRequests();
+
+            StdoutCapture capture;
+            const int rc = runApp(
+                {u"polymc"_s, u"-d"_s, d_b1, u"--json"_s, u"modpack"_s,
+                 u"update"_s, instance_id, v2_mod_zip, u"--yes"_s,
+                 u"--fetch-curseforge-key"_s},
+                nullptr);
+            const QByteArray out = capture.readAll();
+            const QList<StandInFlameRequest> reqs = tls_proxy.takeRequests();
+
+            bool hit_key = false;
+            bool hit_cf = false;
+            for (const auto& req : reqs)
+            {
+                if (req.host == key_host)
+                {
+                    hit_key = true;
+                }
+                else if (req.host == "api.curseforge.com"_L1)
+                {
+                    hit_cf = true;
+                }
+            }
+            if (rc != Cli::toInt(Cli::ExitCode::NetworkFailure) || !hit_key ||
+                hit_cf ||
+                FS::read(old_mod).valueOr(QByteArray()) != "old-mod-bytes")
+            {
+                std::fprintf(stderr,
+                             "FAIL [modpackUpdateCurseForgeKey/case-b1]: rc=%d "
+                             "reqs=%zu hit_key=%d hit_cf=%d out=%s\n",
+                             rc, static_cast<size_t>(reqs.size()),
+                             hit_key ? 1 : 0, hit_cf ? 1 : 0, out.constData());
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+        }
+
+        // Case B2: with --fetch-curseforge-key against local stand-in, key is
+        // fetched first and only once (startCreation() does not re-fetch), old
+        // mods resolve with that key and oldmod.jar is removed, newmod.jar is
+        // installed, and user_keep.jar is preserved.
+        {
+            tls_proxy.setKeyStatus(200);
+            tls_proxy.setHoldKeyRequest(false);
+
+            const QString d_b2 = FS::pathCombine(tmp.path(), u"case_b2"_s);
+            QString instance_id;
+            QString old_mod;
+            QString user_mod;
+            QString old_manifest;
+            if (!createSeededCurseForgeInstance(
+                    d_b2, v1_empty_zip, tls_proxy.port(), &instance_id,
+                    &old_mod, &user_mod, &old_manifest))
+            {
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+            tls_proxy.takeRequests();
+
+            StdoutCapture capture;
+            const int rc = runApp(
+                {u"polymc"_s, u"-d"_s, d_b2, u"--json"_s, u"modpack"_s,
+                 u"update"_s, instance_id, v2_mod_zip, u"--yes"_s,
+                 u"--fetch-curseforge-key"_s},
+                nullptr);
+            const QByteArray out = capture.readAll();
+            const QList<StandInFlameRequest> reqs = tls_proxy.takeRequests();
+            const QJsonObject obj = QJsonDocument::fromJson(out).object();
+            const QString new_mod = FS::pathCombine(
+                FS::pathCombine(d_b2, u"instances"_s, instance_id),
+                u".minecraft"_s, u"mods"_s, u"newmod.jar"_s);
+            const QByteArray cfg_after =
+                FS::read(FS::pathCombine(d_b2, u"polymc.cfg"_s))
+                    .valueOr(QByteArray());
+
+            int key_fetches = 0;
+            int cf_requests = 0;
+            bool all_cf_had_key = true;
+            for (const auto& req : reqs)
+            {
+                if (req.host == key_host)
+                {
+                    ++key_fetches;
+                }
+                else if (req.host == "api.curseforge.com"_L1)
+                {
+                    ++cf_requests;
+                    if (req.api_key != "standin-cf-key"_L1)
+                    {
+                        all_cf_had_key = false;
+                    }
+                }
+            }
+            const bool first_is_key =
+                !reqs.isEmpty() && reqs.at(0).host == key_host;
+
+            if (rc != 0 || !obj.value("updated"_L1).toBool() || !first_is_key ||
+                key_fetches != 1 || cf_requests < 2 || !all_cf_had_key ||
+                QFileInfo::exists(old_mod) ||
+                FS::read(new_mod).valueOr(QByteArray()) != "new-mod-bytes" ||
+                FS::read(user_mod).valueOr(QByteArray()) != "user-mod-bytes" ||
+                !cfg_after.contains("FlameKeyOverride=standin-cf-key") ||
+                !cfg_after.contains("FlameKeyShouldBeFetchedOnStartup=false"))
+            {
+                std::fprintf(
+                    stderr,
+                    "FAIL [modpackUpdateCurseForgeKey/case-b2]: rc=%d "
+                    "first_is_key=%d key_fetches=%d cf_requests=%d "
+                    "all_cf_had_key=%d old_exists=%d new_exists=%d out=%s\n",
+                    rc, first_is_key ? 1 : 0, key_fetches, cf_requests,
+                    all_cf_had_key ? 1 : 0, QFileInfo::exists(old_mod) ? 1 : 0,
+                    QFileInfo::exists(new_mod) ? 1 : 0, out.constData());
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+        }
+
+        // Case B3: aborting FlameCreationTask during update-phase
+        // EnsureFlameKeyTask cancels cleanly with zero api.curseforge.com hits.
+        {
+            tls_proxy.setKeyStatus(200);
+            tls_proxy.setHoldKeyRequest(true);
+
+            const QString d_b3 = FS::pathCombine(tmp.path(), u"case_b3"_s);
+            QString instance_id;
+            QString old_mod;
+            QString user_mod;
+            QString old_manifest;
+            if (!createSeededCurseForgeInstance(
+                    d_b3, v1_empty_zip, tls_proxy.port(), &instance_id,
+                    &old_mod, &user_mod, &old_manifest))
+            {
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+            const QString staging_b3 =
+                FS::pathCombine(tmp.path(), u"staging_b3"_s);
+            if (!FS::write(FS::pathCombine(staging_b3, u"manifest.json"_s),
+                           v2_empty_manifest))
+            {
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+            tls_proxy.takeRequests();
+
+            bool abort_ok = false;
+            auto reg = std::make_unique<Cli::Registry>();
+            reg->add(std::make_unique<UpdateFlameKeyAbortCommand>(
+                instance_id, staging_b3, &tls_proxy, &abort_ok));
+            const int rc = runApp(
+                {u"polymc"_s, u"-d"_s, d_b3, u"test-flame-update-abort"_s},
+                std::move(reg));
+            const QList<StandInFlameRequest> reqs = tls_proxy.takeRequests();
+
+            bool hit_cf = false;
+            for (const auto& req : reqs)
+            {
+                if (req.host == "api.curseforge.com"_L1)
+                {
+                    hit_cf = true;
+                }
+            }
+            if (rc != 0 || !abort_ok || hit_cf ||
+                FS::read(old_mod).valueOr(QByteArray()) != "old-mod-bytes")
+            {
+                std::fprintf(stderr,
+                             "FAIL [modpackUpdateCurseForgeKey/case-b3]: rc=%d "
+                             "abort_ok=%d hit_cf=%d reqs=%zu\n",
+                             rc, abort_ok ? 1 : 0, hit_cf ? 1 : 0,
+                             static_cast<size_t>(reqs.size()));
+                tls_proxy.quit();
+                tls_proxy.wait();
+                return false;
+            }
+        }
+
+        tls_proxy.quit();
+        tls_proxy.wait();
+    }
+#endif
+
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    std::fprintf(stderr, "PASS [modpackUpdateCurseForgeKey]\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int /*argc*/, char* /*argv*/[])
@@ -4999,6 +8681,58 @@ int main(int /*argc*/, char* /*argv*/[])
         ++failures;
     }
     if (!test_dynamicChangesDataDryRunAllowsConcurrentPeer())
+    {
+        ++failures;
+    }
+    if (!test_modpackCurseForgeKeyConsent())
+    {
+        ++failures;
+    }
+    if (!test_legacyImportForwardsWhenRunning())
+    {
+        ++failures;
+    }
+    if (!test_modpackImportCleansStaleStaging())
+    {
+        ++failures;
+    }
+    if (!test_modpackUpdateOfflineAndFailureSafety())
+    {
+        ++failures;
+    }
+    if (!test_legacyImportActionRequiredHint())
+    {
+        ++failures;
+    }
+#ifndef Q_OS_WIN
+    if (!test_modpackImportInterruptCleansStaging())
+    {
+        ++failures;
+    }
+#endif
+    if (!test_headlessExistingInstanceNeverUpdated())
+    {
+        ++failures;
+    }
+    if (!test_ensureFlameKeyTask())
+    {
+        ++failures;
+    }
+    if (!test_headlessCreationPrompts())
+    {
+        ++failures;
+    }
+    if (!test_solderUnpackCancel())
+    {
+        ++failures;
+    }
+#ifndef Q_OS_WIN
+    if (!test_modpackUpdateUnpackAndMergeInterrupt())
+    {
+        ++failures;
+    }
+#endif
+    if (!test_modpackUpdateCurseForgeKey())
     {
         ++failures;
     }

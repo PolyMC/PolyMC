@@ -109,8 +109,12 @@ public:
                               bool* permanent = nullptr,
                               bool* preserved = nullptr,
                               QString* committed_id = nullptr,
-                              bool* group_saved = nullptr);
+                              bool* group_saved = nullptr,
+                              InstanceTask* task = nullptr,
+                              bool* pre_commit_done = nullptr,
+                              QString* error_out = nullptr);
     bool destroyStagingPath(const QString& path);
+    bool cleanupStaleStaging();
 
     int64_t getTotalPlayTime();
 

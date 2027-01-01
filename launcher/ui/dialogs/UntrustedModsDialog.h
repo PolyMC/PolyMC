@@ -36,10 +36,6 @@ public:
                                  QWidget* parent = nullptr);
     ~UntrustedModsDialog() override;
 
-    // Collects files bundled under <gameroot>/mods as paths relative to
-    // <gameroot> (compatible with Qt 6.5+).
-    static QStringList collectBundledMods(const QString& gameroot);
-
 private Q_SLOTS:
     void enableConfirmation();
 

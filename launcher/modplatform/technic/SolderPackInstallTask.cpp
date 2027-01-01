@@ -106,6 +106,7 @@ Technic::SolderPackInstallTask::~SolderPackInstallTask()
 
 bool Technic::SolderPackInstallTask::abort()
 {
+    requestAbort();
     if (m_abortable && m_filesNetJob)
     {
         return m_filesNetJob->abort();
@@ -141,6 +142,12 @@ void Technic::SolderPackInstallTask::executeTask()
 void Technic::SolderPackInstallTask::fileListSucceeded()
 {
     m_abortable = false;
+    if (isAbortRequested())
+    {
+        m_filesNetJob.reset();
+        emitAborted();
+        return;
+    }
     setStatus(tr("Downloading mods"));
 
     auto files_job = std::move(m_filesNetJob);
@@ -227,12 +234,17 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
 void Technic::SolderPackInstallTask::downloadSucceeded()
 {
     m_abortable = false;
+    m_filesNetJob.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
 
     setStatus(tr("Extracting modpack"));
     setProgressFormat(QString());
     setProgress(0, 0);
     Q_EMIT details(QString());
-    m_filesNetJob.reset();
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, tr("Extracting modpack"));
     m_extractFuture =
@@ -249,6 +261,7 @@ void Technic::SolderPackInstallTask::downloadFailed(QString reason)
 {
     m_abortable = false;
     m_filesNetJob.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 
@@ -269,17 +282,24 @@ void Technic::SolderPackInstallTask::downloadAborted()
 void Technic::SolderPackInstallTask::extractFinished()
 {
     m_progress_reporter.stop();
-    if (const auto res = m_extractFuture.result(); !res)
+    const auto res = m_extractFuture.result();
+    m_extractFuture = {};
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
+    if (!res)
     {
         emitFailed(tr("Failed to extract modpack: %1").arg(res.error()));
         return;
     }
-    if (const auto res = Technic::processPack(
+    if (const auto process_res = Technic::processPack(
             m_globalSettings, name(), m_instIcon, m_stagingPath,
             m_minecraftVersion);
-        !res)
+        !process_res)
     {
-        emitFailed(res.error());
+        emitFailed(process_res.error());
         return;
     }
     emitSucceeded();

@@ -1378,11 +1378,17 @@ bool InstanceList::commitStagedInstance(const QString& path,
                                         const QString& group, bool overwrite,
                                         const QString& target, bool* permanent,
                                         bool* preserved, QString* committed_id,
-                                        bool* group_saved)
+                                        bool* group_saved, InstanceTask* task,
+                                        bool* pre_commit_done,
+                                        QString* error_out)
 {
     if (permanent != nullptr)
     {
         *permanent = false;
+    }
+    if (error_out != nullptr)
+    {
+        error_out->clear();
     }
     QString instance_id;
     if (!target.isEmpty())
@@ -1421,6 +1427,29 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         if (overwrite)
         {
+            const QFileInfo dst_info(destination);
+            const bool staged_has_cfg =
+                QFileInfo::exists(FS::pathCombine(path, u"instance.cfg"_s));
+            const bool dst_has_cfg =
+                dst_info.isDir() &&
+                QFileInfo::exists(
+                    FS::pathCombine(destination, u"instance.cfg"_s));
+            if ((!target.isEmpty() || !staged_has_cfg) && !dst_has_cfg)
+            {
+                if (permanent != nullptr)
+                {
+                    *permanent = true;
+                }
+                if (error_out != nullptr)
+                {
+                    *error_out = tr("Target instance '%1' no longer exists.")
+                                     .arg(instance_id);
+                }
+                qCWarning(lcLauncher)
+                    << "Refusing to overwrite missing target instance:"
+                    << destination;
+                return false;
+            }
             if (preserved == nullptr || !*preserved)
             {
                 bool is_permanent = false;
@@ -1440,6 +1469,26 @@ bool InstanceList::commitStagedInstance(const QString& path,
                     *preserved = true;
                 }
             }
+            if (task != nullptr &&
+                (pre_commit_done == nullptr || !*pre_commit_done))
+            {
+                if (const auto res = task->applyPreCommitChanges(); !res)
+                {
+                    if (error_out != nullptr)
+                    {
+                        *error_out = res.error();
+                    }
+                    qCWarning(lcLauncher)
+                        << "Failed to apply pre-commit changes while "
+                           "overriding"
+                        << path << "to" << destination << ":" << res.error();
+                    return false;
+                }
+                if (pre_commit_done != nullptr)
+                {
+                    *pre_commit_done = true;
+                }
+            }
             if (!FS::mergeFolders(destination, path))
             {
                 qCWarning(lcLauncher)
@@ -1457,6 +1506,17 @@ bool InstanceList::commitStagedInstance(const QString& path,
                     {
                         qCWarning(lcLauncher) << res.error();
                     }
+                }
+                if (task != nullptr)
+                {
+                    task->applyPostCommitChanges(existing.get());
+                }
+            }
+            else if (task != nullptr)
+            {
+                if (auto loaded = loadInstance(instance_id))
+                {
+                    task->applyPostCommitChanges(loaded.get());
                 }
             }
         }
@@ -1499,6 +1559,15 @@ bool InstanceList::commitStagedInstance(const QString& path,
 bool InstanceList::destroyStagingPath(const QString& path)
 {
     return InstanceStaging::destroyStagingPath(path);
+}
+
+bool InstanceList::cleanupStaleStaging()
+{
+    if (m_read_only || !m_pending_tasks.isEmpty())
+    {
+        return false;
+    }
+    return InstanceStaging::cleanupStagingRoot(m_inst_dir);
 }
 
 int64_t InstanceList::getTotalPlayTime()

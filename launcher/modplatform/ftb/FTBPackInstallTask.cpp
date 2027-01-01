@@ -132,6 +132,11 @@ PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
 PackInstallTask::~PackInstallTask()
 {
     m_progress_reporter.stop();
+    if (m_flame_key_task && m_flame_key_task->isRunning())
+    {
+        m_flame_key_task->disconnect(this);
+        m_flame_key_task->abort();
+    }
     disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
     if (m_copy_future.isRunning())
     {
@@ -141,23 +146,58 @@ PackInstallTask::~PackInstallTask()
 
 bool PackInstallTask::abort()
 {
+    requestAbort();
+    if (m_copy_future.isRunning())
+    {
+        return false;
+    }
+
+    QPointer<PackInstallTask> self(this);
     bool aborted = true;
 
-    if (m_net_job)
+    if (self && m_net_job)
     {
         aborted &= m_net_job->abort();
     }
-    if (m_mod_id_resolver_task)
+    if (self && m_flame_key_task)
+    {
+        aborted &= m_flame_key_task->abort();
+    }
+    if (self && m_mod_id_resolver_task)
     {
         aborted &= m_mod_id_resolver_task->abort();
     }
 
-    if (aborted)
+    if (self && isRunning() && aborted)
     {
         emitAborted();
     }
 
     return aborted;
+}
+
+Result<> PackInstallTask::applyPreCommitChanges()
+{
+    if (shouldOverride() && !m_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_files_to_remove);
+    }
+    return {};
+}
+
+void PackInstallTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
+                           QString::number(m_version.id), m_version.name);
+    target->setManagedPackSource({});
 }
 
 void PackInstallTask::executeTask()
@@ -239,6 +279,12 @@ void PackInstallTask::executeTask()
 void PackInstallTask::onManifestDownloadSucceeded()
 {
     auto job = std::move(m_net_job);
+    if (isAbortRequested())
+    {
+        job.reset();
+        emitAborted();
+        return;
+    }
     QByteArray response = job->takeResponse();
     job.reset();
 
@@ -343,7 +389,8 @@ void PackInstallTask::onOldManifestDownloadFinished()
     {
         return;
     }
-    if (job && job->getState() == Task::State::AbortedByUser)
+    if (isAbortRequested() ||
+        (job && job->getState() == Task::State::AbortedByUser))
     {
         emitAborted();
         return;
@@ -480,6 +527,65 @@ void PackInstallTask::resolveMods()
         return;
     }
 
+    if (m_install_policy.isHeadless())
+    {
+        m_pending_flame_manifest = std::move(manifest);
+        m_flame_key_task.reset(new ModPlatform::EnsureFlameKeyTask(
+            APPLICATION, m_install_policy.fetch_curseforge_key));
+        connect(m_flame_key_task.get(), &Task::status, this,
+                &PackInstallTask::setStatus);
+        connect(m_flame_key_task.get(), &Task::finished, this,
+                &PackInstallTask::onFlameKeyFinished);
+        m_flame_key_task->start();
+        return;
+    }
+
+    startFlameModResolution(manifest);
+}
+
+void PackInstallTask::onFlameKeyFinished()
+{
+    auto* task = m_flame_key_task.release();
+    if (task)
+    {
+        task->disconnect(this);
+        task->deleteLater();
+    }
+    if (!isRunning())
+    {
+        return;
+    }
+    if (isAbortRequested() ||
+        (task && task->getState() == Task::State::AbortedByUser))
+    {
+        m_pending_flame_manifest = {};
+        emitAborted();
+        return;
+    }
+    if (!task || !task->wasSuccessful())
+    {
+        m_pending_flame_manifest = {};
+        if (task && task->actionRequired().active())
+        {
+            setActionRequired(task->actionRequired());
+        }
+        if (task)
+        {
+            setAuthError(task->wasAuthError());
+            setNetworkError(task->wasNetworkError());
+        }
+        emitFailed(task ? task->failReason()
+                        : tr("No CurseForge API key is available."));
+        return;
+    }
+
+    Flame::Manifest manifest = std::move(m_pending_flame_manifest);
+    m_pending_flame_manifest = {};
+    startFlameModResolution(manifest);
+}
+
+void PackInstallTask::startFlameModResolution(const Flame::Manifest& manifest)
+{
     m_mod_id_resolver_task.reset(
         new Flame::FileResolvingTask(APPLICATION->network(), manifest));
 
@@ -503,10 +609,16 @@ void PackInstallTask::resolveMods()
 void PackInstallTask::onResolveModsSucceeded()
 {
     m_abortable = false;
+    if (isAbortRequested())
+    {
+        m_mod_id_resolver_task.reset();
+        emitAborted();
+        return;
+    }
 
     QString text;
     QList<QUrl> urls;
-    bool any_blocked = false;
+    QList<ModPlatform::BlockedModInfo> blocked;
 
     const Flame::Manifest results = m_mod_id_resolver_task->getResults();
     for (int index = 0; index < m_file_id_map.size(); ++index)
@@ -528,11 +640,13 @@ void PackInstallTask::onResolveModsSucceeded()
             {
                 type[0] = type[0].toUpper();
             }
+            blocked.append({local_file.name, results_file.websiteUrl,
+                            local_file.path.isEmpty() ? local_file.type
+                                                      : local_file.path});
             text += u"%1: %2 - <a href=\"%3\">%3</a><br/>"_s.arg(
                 type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
                 results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
-            any_blocked = true;
         }
         else
         {
@@ -541,9 +655,27 @@ void PackInstallTask::onResolveModsSucceeded()
     }
 
     m_mod_id_resolver_task.reset();
+    m_blocked_mods = blocked;
 
-    if (any_blocked)
+    if (!blocked.isEmpty())
     {
+        if (m_install_policy.isHeadless())
+        {
+            if (m_install_policy.allow_blocked_mods)
+            {
+                downloadPack();
+                return;
+            }
+            ModPlatform::ModpackActionRequired action;
+            action.kind = ModPlatform::ActionRequiredKind::BlockedMods;
+            action.message = tr(
+                "Modpack contains files blocked from third-party downloads.");
+            action.blocked_mods = std::move(blocked);
+            setActionRequired(std::move(action));
+            emitFailed(m_action_required.message);
+            return;
+        }
+
         qCDebug(lcModPlatform) << "Blocked files found, displaying file list";
 
         QPointer<PackInstallTask> self(this);
@@ -668,6 +800,11 @@ void PackInstallTask::downloadPack()
 void PackInstallTask::onModDownloadSucceeded()
 {
     m_net_job.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     install();
 }
 
@@ -701,7 +838,13 @@ void PackInstallTask::onFilesCopied()
 {
     m_progress_reporter.stop();
     disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
-    if (const auto res = m_copy_future.result(); !res)
+    const auto res = m_copy_future.result();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
+    if (!res)
     {
         emitFailed(res.error());
         return;
@@ -712,6 +855,11 @@ void PackInstallTask::onFilesCopied()
 
 void PackInstallTask::finishInstall()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     setStatus(tr("Installing modpack"));
     setProgressFormat(QString());
     Q_EMIT details(QString());
@@ -800,31 +948,41 @@ void PackInstallTask::finishInstall()
     {
         instance.setName(name());
         instance.setIconKey(m_instIcon);
+        instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id),
+                                m_pack.name, QString::number(m_version.id),
+                                m_version.name);
+        instance_settings->resumeSave();
     }
-    else if (!m_explicit_target)
+    else
     {
-        const QString old_version =
-            m_target_instance->getManagedPackVersionName();
-        if (!old_version.isEmpty() &&
-            m_target_instance->name().contains(old_version) &&
-            askForChangingInstanceName(m_parent, m_target_instance->name(),
-                                       name()) ==
-                InstanceNameChange::ShouldChange)
+        m_pending_rename = false;
+        if (!m_install_policy.isHeadless() && !m_explicit_target)
         {
-            instance.setName(name());
-            m_target_instance->setName(name());
+            const QString old_version =
+                m_target_instance->getManagedPackVersionName();
+            if (!old_version.isEmpty() &&
+                m_target_instance->name().contains(old_version))
+            {
+                QPointer<PackInstallTask> self(this);
+                const auto change = askForChangingInstanceName(
+                    m_parent, m_target_instance->name(), name());
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                if (isAbortRequested())
+                {
+                    emitAborted();
+                    return;
+                }
+                if (change == InstanceNameChange::ShouldChange)
+                {
+                    m_pending_rename = true;
+                }
+            }
         }
-    }
-    instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
-                            QString::number(m_version.id), m_version.name);
-    instance_settings->resumeSave();
-
-    if (m_target_instance)
-    {
-        if (!removeScheduledFiles(m_files_to_remove))
-        {
-            return;
-        }
+        m_pending_metadata_update = true;
+        QFile::remove(instance_config_path);
         setOverride(true);
     }
 
@@ -834,16 +992,19 @@ void PackInstallTask::finishInstall()
 void PackInstallTask::onManifestDownloadFailed(QString reason)
 {
     m_net_job.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 void PackInstallTask::onResolveModsFailed(QString reason)
 {
     m_mod_id_resolver_task.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 void PackInstallTask::onModDownloadFailed(QString reason)
 {
     m_net_job.reset();
+    setNetworkError(true);
     emitFailed(reason);
 }
 

@@ -454,7 +454,6 @@ struct ApplicationPrivate
     QString m_instance_id_to_launch;
     QString m_server_to_join;
     QString m_profile_to_use;
-    QUrl m_zip_to_import;
 
     QString m_active_theme_id;
     QString m_active_icon_theme;
@@ -467,6 +466,7 @@ struct ApplicationPrivate
     Cli::ExitCode m_exit_code = Cli::ExitCode::Success;
     bool m_headless = false;
     bool m_read_only = false;
+    bool m_holds_data_lock = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
     struct DeferredPeerAction
@@ -682,7 +682,8 @@ Application::Application(QtArgvSetup setup)
 #elif defined(Q_OS_MACOS)
         QDir foo(FS::pathCombine(app_bin_path, u"../.."_s));
         m_d->m_root_path = foo.absolutePath();
-        if (parsed.m_mode != Cli::ParseMode::Command)
+        if (parsed.m_mode != Cli::ParseMode::Command &&
+            parsed.m_import_path.isEmpty())
         {
             // on macOS, touch the root to force Finder to reload the .app
             // metadata (and fix any icon change issues)
@@ -700,14 +701,25 @@ Application::Application(QtArgvSetup setup)
         return;
     }
 
+    if (parsed.m_mode == Cli::ParseMode::Gui &&
+        !parsed.m_import_path.isEmpty() && parsed.m_launch_instance.isEmpty())
+    {
+        if (Cli::Command* import_cmd =
+                m_d->m_cli_registry->find(u"modpack"_s, u"import"_s))
+        {
+            parsed.m_mode = Cli::ParseMode::Command;
+            parsed.m_command = import_cmd;
+            parsed.m_command_args = {};
+            parsed.m_command_args.m_positional = {parsed.m_import_path};
+            parsed.m_command_args.m_from_legacy_flag = true;
+            initHeadlessCommand(parsed, data_path, original_cwd);
+            return;
+        }
+    }
+
     m_d->m_instance_id_to_launch = parsed.m_launch_instance;
     m_d->m_server_to_join = parsed.m_server;
     m_d->m_profile_to_use = parsed.m_profile;
-    if (!parsed.m_import_path.isEmpty())
-    {
-        m_d->m_zip_to_import = QUrl::fromUserInput(
-            parsed.m_import_path, original_cwd, QUrl::AssumeLocalFile);
-    }
 
     if (!FS::ensureFolderPathExists(data_path))
     {
@@ -769,14 +781,6 @@ Application::Application(QtArgvSetup setup)
             {
                 primary_msg.command = u"activate"_s;
                 messages.append(primary_msg.serialize());
-                if (!m_d->m_zip_to_import.isEmpty())
-                {
-                    ApplicationMessage import;
-                    import.command = u"import"_s;
-                    import.args.insert(u"path"_s,
-                                       m_d->m_zip_to_import.toString());
-                    messages.append(import.serialize());
-                }
             }
             else
             {
@@ -917,6 +921,7 @@ Application::Application(QtArgvSetup setup)
                 return;
             }
         }
+        m_d->m_holds_data_lock = true;
     }
 
     // TODO sjljeh: reorder startup phases for efficiency?
@@ -1161,6 +1166,7 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
         m_d->m_peer_instance->tryAcquireLockWithStatus();
     if (lock_status == LocalPeer::LockStatus::Acquired)
     {
+        m_d->m_holds_data_lock = true;
         m_d->m_cli_context.m_other_instance_running = false;
         return true;
     }
@@ -1175,7 +1181,7 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
         return false;
     }
 
-    if (!command->supportsForwarding())
+    if (!command->supportsForwarding(args))
     {
         m_d->m_cli_output->writeError(
             Cli::ExitCode::AlreadyRunning,
@@ -2102,12 +2108,6 @@ void Application::performMainStartupAction()
         showMainWindow();
         qCDebug(lcLauncher) << "<> Main window shown.";
     }
-    if (!m_d->m_zip_to_import.isEmpty())
-    {
-        qCDebug(lcLauncher)
-            << "<> Importing instance from zip:" << m_d->m_zip_to_import;
-        m_d->m_main_window->droppedURLs({m_d->m_zip_to_import});
-    }
     if (!m_d->m_pending_messages.isEmpty())
     {
         QTimer::singleShot(0, this, &Application::processPendingMessages);
@@ -2583,14 +2583,22 @@ ApplicationMessageReply Application::handlePeerMessage(
                 false, Cli::ExitCode::UsageError,
                 u"Import command requires a non-empty 'path' argument."_s);
         }
+        const QUrl import_url(path);
+        const QString display_path =
+            import_url.isValid() && !import_url.scheme().isEmpty() &&
+                    !import_url.isLocalFile()
+                ? import_url.toString(QUrl::RemoveUserInfo |
+                                      QUrl::RemoveQuery |
+                                      QUrl::RemoveFragment)
+                : path;
         ApplicationPrivate::DeferredPeerAction action;
         action.m_kind = ApplicationPrivate::DeferredPeerAction::Kind::Import;
-        action.m_import_url = QUrl(path);
+        action.m_import_url = import_url;
         m_d->m_deferred_peer_actions.append(std::move(action));
         QMetaObject::invokeMethod(this, &Application::processDeferredPeerActions,
                                   Qt::QueuedConnection);
         return makeReply(true, Cli::ExitCode::Success,
-                         u"Started import for '%1'."_s.arg(path));
+                         u"Started import for '%1'."_s.arg(display_path));
     }
     if (command == "launch"_L1)
     {
@@ -2927,6 +2935,11 @@ int Application::exitCode() const noexcept
 bool Application::isHeadless() const noexcept
 {
     return m_d->m_headless;
+}
+
+bool Application::holdsDataDirLock() const noexcept
+{
+    return m_d->m_holds_data_lock;
 }
 
 QString Application::customDataDir() const

@@ -133,7 +133,11 @@ void NetJob::startNext()
             {
                 const auto* action = qobject_cast<NetAction*>(task);
                 const QString label =
-                    action != nullptr ? action->url().toString() : QString();
+                    action != nullptr
+                        ? action->url().toString(QUrl::RemoveUserInfo |
+                                                 QUrl::RemoveQuery |
+                                                 QUrl::RemoveFragment)
+                        : QString();
                 const QString reason = task->failReason();
                 if (!label.isEmpty() && !reason.isEmpty())
                 {

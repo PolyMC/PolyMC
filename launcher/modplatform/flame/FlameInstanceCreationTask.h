@@ -46,6 +46,7 @@ public:
     ~FlameCreationTask() override;
 
     bool abort() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
 
     void startUpdate() override;
     void startCreation() override;
@@ -54,7 +55,11 @@ private:
     void stopSubtasks();
     [[nodiscard]] QString effectiveManagedPackID() const;
     bool promptForUntrustedMods();
+    void startFlameKeyCheck(bool for_update);
+    void startOldFilesResolution(const Flame::Manifest& old_pack);
     void onOldFilesResolved();
+    void startModIdResolution();
+    void onFlameKeyFinished();
     void onModIdsResolved();
     void setupDownloadJob();
     void reclassifyUnclassifiedDownloads();
@@ -65,12 +70,17 @@ private:
     QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_explicit_target = false;
+    bool m_flame_key_for_update = false;
+    bool m_pending_rename = false;
+    bool m_pending_metadata_update = false;
     QString m_managed_id;
     QString m_managed_version_id;
 
     Task::Ptr m_current_task;
+    unique_qobject_ptr<ModPlatform::EnsureFlameKeyTask> m_flame_key_task;
     unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
     Flame::Manifest m_pack;
+    Flame::Manifest m_pending_old_pack;
     QDir m_old_minecraft_dir;
 
     // Downloaded files whose project classId could not be resolved via API

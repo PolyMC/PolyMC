@@ -8,8 +8,23 @@
 
 InstanceCreationTask::InstanceCreationTask() = default;
 
-bool InstanceCreationTask::promptMissingIndexFile(QWidget* parent) const
+bool InstanceCreationTask::promptMissingIndexFile(QWidget* parent)
 {
+    if (m_install_policy.isHeadless())
+    {
+        if (m_install_policy.allow_missing_index)
+        {
+            return true;
+        }
+        ModPlatform::ModpackActionRequired action;
+        action.kind = ModPlatform::ActionRequiredKind::MissingIndexFile;
+        action.message = tr(
+            "No index file was found for the existing instance. Updating "
+            "without it may leave duplicate files behind.");
+        setActionRequired(std::move(action));
+        return false;
+    }
+
     auto* dialog = CustomMessageBox::selectable(
         parent, tr("No index file."),
         tr("We couldn't find a suitable index file for the older version. This "
@@ -33,7 +48,7 @@ void InstanceCreationTask::finishUpdate(Result<UpdateOutcome> outcome)
     }
 
     // When the user aborted in the update stage.
-    if (m_abort)
+    if (m_abort || isAbortRequested())
     {
         emitAborted();
         return;
@@ -57,6 +72,15 @@ void InstanceCreationTask::finishUpdate(Result<UpdateOutcome> outcome)
     startCreation();
 }
 
+Result<> InstanceCreationTask::applyPreCommitChanges()
+{
+    if (shouldOverride() && !m_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_files_to_remove);
+    }
+    return {};
+}
+
 void InstanceCreationTask::finishCreation(Result<> result)
 {
     if (!isRunning())
@@ -64,7 +88,7 @@ void InstanceCreationTask::finishCreation(Result<> result)
         return;
     }
 
-    if (m_abort)
+    if (m_abort || isAbortRequested())
     {
         emitAborted();
         return;
@@ -80,14 +104,6 @@ void InstanceCreationTask::finishCreation(Result<> result)
         emitFailed(result.error().isEmpty()
                        ? tr("Error while creating new instance.")
                        : result.error());
-        return;
-    }
-
-    // If this is set, it means we're updating an instance. So, we now need to
-    // remove the files scheduled to, and we'd better not let the user abort in
-    // the middle of it, since it'd put the instance in an invalid state.
-    if (shouldOverride() && !removeScheduledFiles(m_files_to_remove))
-    {
         return;
     }
 

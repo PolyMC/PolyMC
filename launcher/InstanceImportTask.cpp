@@ -171,6 +171,15 @@ InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent,
 InstanceImportTask::~InstanceImportTask()
 {
     m_progress_reporter.stop();
+    if (m_creation_task)
+    {
+        m_creation_task->disconnect(this);
+        if (m_creation_task->isRunning())
+        {
+            m_creation_task->abort();
+        }
+        delete m_creation_task.release();
+    }
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
     {
@@ -180,6 +189,11 @@ InstanceImportTask::~InstanceImportTask()
 
 bool InstanceImportTask::abort()
 {
+    requestAbort();
+    if (m_creation_task && m_creation_task->isRunning())
+    {
+        return m_creation_task->abort();
+    }
     if (!canAbort())
     {
         return false;
@@ -189,13 +203,43 @@ bool InstanceImportTask::abort()
     {
         return m_filesNetJob->abort();
     }
-    if (m_creation_task)
-    {
-        return m_creation_task->abort();
-    }
     m_extractFuture.cancel();
 
     return Task::abort();
+}
+
+Result<> InstanceImportTask::applyPreCommitChanges()
+{
+    if (m_creation_task)
+    {
+        return m_creation_task->applyPreCommitChanges();
+    }
+    if (shouldOverride() && !m_pending_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_pending_files_to_remove);
+    }
+    return {};
+}
+
+void InstanceImportTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (m_creation_task)
+    {
+        m_creation_task->applyPostCommitChanges(target);
+        return;
+    }
+    if (!target || !m_pending_multimc_metadata)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
+                           m_managed_multimc.name, m_managed_multimc.version_id,
+                           m_managed_multimc.version_id);
+    target->setManagedPackSource(m_managed_multimc.source);
 }
 
 void InstanceImportTask::executeTask()
@@ -246,12 +290,40 @@ void InstanceImportTask::executeTask()
 void InstanceImportTask::downloadSucceeded()
 {
     m_filesNetJob.reset();
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     processZipPack();
 }
 
 void InstanceImportTask::downloadFailed(QString reason)
 {
+    bool not_found = false;
+    if (m_filesNetJob)
+    {
+        for (const NetAction* action : m_filesNetJob->getFailedActions())
+        {
+            if (action &&
+                (action->httpStatusCode() == 404 ||
+                 action->httpStatusCode() == 410 ||
+                 action->networkError() == QNetworkReply::ContentNotFoundError))
+            {
+                not_found = true;
+                break;
+            }
+        }
+    }
     m_filesNetJob.reset();
+    if (not_found)
+    {
+        setNotFoundError(true);
+    }
+    else
+    {
+        setNetworkError(true);
+    }
     emitFailed(reason);
 }
 
@@ -366,6 +438,11 @@ void InstanceImportTask::extractFinished()
     }
     const Result<> extracted = m_extractFuture.result();
     m_extractFuture = {};
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     if (!extracted)
     {
         emitFailed(
@@ -401,11 +478,23 @@ void InstanceImportTask::extractAborted()
 
 void InstanceImportTask::onCreationTaskSucceeded()
 {
+    if (isAbortRequested())
+    {
+        m_creation_task.reset();
+        emitAborted();
+        return;
+    }
     const bool override_existing =
         m_creation_task ? m_creation_task->shouldOverride() : false;
     const QString target_id =
         m_creation_task ? m_creation_task->targetInstanceId() : QString();
-    m_creation_task.reset();
+    if (m_creation_task)
+    {
+        m_creation_task->disconnect(this);
+        m_action_required = m_creation_task->actionRequired();
+        m_blocked_mods = m_creation_task->blockedMods();
+        m_untrusted_mods = m_creation_task->untrustedMods();
+    }
     setOverride(override_existing);
     if (!target_id.isEmpty())
     {
@@ -416,12 +505,27 @@ void InstanceImportTask::onCreationTaskSucceeded()
 
 void InstanceImportTask::onCreationTaskFailed(QString reason)
 {
+    if (m_creation_task)
+    {
+        m_action_required = m_creation_task->actionRequired();
+        m_blocked_mods = m_creation_task->blockedMods();
+        m_untrusted_mods = m_creation_task->untrustedMods();
+        setNetworkError(m_creation_task->wasNetworkError());
+        setNotFoundError(m_creation_task->wasNotFoundError());
+        setAuthError(m_creation_task->wasAuthError());
+    }
     m_creation_task.reset();
     emitFailed(reason);
 }
 
 void InstanceImportTask::onCreationTaskAborted()
 {
+    if (m_creation_task)
+    {
+        m_action_required = m_creation_task->actionRequired();
+        m_blocked_mods = m_creation_task->blockedMods();
+        m_untrusted_mods = m_creation_task->untrustedMods();
+    }
     m_creation_task.reset();
     emitAborted();
 }
@@ -435,6 +539,7 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
     m_creation_task->setIcon(m_instIcon);
     m_creation_task->setGroup(m_instGroup);
     m_creation_task->setTargetInstanceId(m_target_instance_id);
+    m_creation_task->setInstallPolicy(m_install_policy);
 
     connect(m_creation_task.get(), &Task::succeeded, this,
             &InstanceImportTask::onCreationTaskSucceeded);
@@ -500,6 +605,11 @@ void InstanceImportTask::alignStagedGameDir()
 
 void InstanceImportTask::processTechnic()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     if (const auto res = Technic::processPack(
             m_globalSettings, name(), m_instIcon, m_stagingPath,
             m_technic_minecraft_version);
@@ -510,6 +620,11 @@ void InstanceImportTask::processTechnic()
     }
     if (!m_target_instance_id.isEmpty())
     {
+        if (!APPLICATION->instances()->getInstanceById(m_target_instance_id))
+        {
+            emitFailed(tr("Target instance no longer exists."));
+            return;
+        }
         alignStagedGameDir();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
         setOverride(true);
@@ -519,6 +634,11 @@ void InstanceImportTask::processTechnic()
 
 void InstanceImportTask::processMultiMC()
 {
+    if (isAbortRequested())
+    {
+        emitAborted();
+        return;
+    }
     const bool explicit_target = !m_target_instance_id.isEmpty();
     if (!explicit_target && !m_managed_multimc.type.isEmpty())
     {
@@ -563,37 +683,41 @@ void InstanceImportTask::processMultiMC()
             const QStringList old_files = Override::readOverrides(
                 u"pack-files"_s, FS::pathCombine(target->instanceRoot(),
                                                  m_managed_multimc.type));
-            QStringList files_to_remove;
+            m_pending_files_to_remove.clear();
             for (const QString& entry : old_files)
             {
                 if (entry == "instance.cfg"_L1 || entry == "mmc-pack.json"_L1)
                 {
                     continue;
                 }
-                InstanceTask::schedulePackFileRemoval(target->instanceRoot(),
-                                                      entry, files_to_remove,
-                                                      target->gameRoot());
-            }
-            if (!removeScheduledFiles(files_to_remove))
-            {
-                return;
+                InstanceTask::schedulePackFileRemoval(
+                    target->instanceRoot(), entry, m_pending_files_to_remove,
+                    target->gameRoot());
             }
 
             const QString old_version = target->getManagedPackVersionName();
-            if (!explicit_target && !old_version.isEmpty() &&
-                target->name().contains(old_version) &&
-                askForChangingInstanceName(m_parent, target->name(), name()) ==
-                    InstanceNameChange::ShouldChange)
+            m_pending_rename = false;
+            if (!m_install_policy.isHeadless() && !explicit_target &&
+                !old_version.isEmpty() && target->name().contains(old_version))
             {
-                target->setName(name());
+                QPointer<InstanceImportTask> self(this);
+                const auto change =
+                    askForChangingInstanceName(m_parent, target->name(), name());
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                if (isAbortRequested())
+                {
+                    emitAborted();
+                    return;
+                }
+                if (change == InstanceNameChange::ShouldChange)
+                {
+                    m_pending_rename = true;
+                }
             }
-
-            target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
-                                   m_managed_multimc.name,
-                                   m_managed_multimc.version_id,
-                                   m_managed_multimc.version_id);
-            target->setManagedPackSource(m_managed_multimc.source);
-            target->saveNow();
+            m_pending_multimc_metadata = true;
         }
 
         setOverride(true);

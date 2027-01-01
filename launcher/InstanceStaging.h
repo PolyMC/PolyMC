@@ -37,19 +37,35 @@ public:
 
     static QString createStagingPath(const QString& root);
     static bool destroyStagingPath(const QString& path);
+    static bool cleanupStagingRoot(const QString& root);
 
     bool abort() override;
     bool canAbort() const override;
     void cancelAndDestroyStaging();
 
-    [[nodiscard]] QString committedInstanceId() const
+    [[nodiscard]] bool isCommitting() const noexcept
+    {
+        return m_commit_started;
+    }
+
+    [[nodiscard]] const QString& committedInstanceId() const noexcept
     {
         return m_committed_id;
     }
 
+    [[nodiscard]] const ModPlatform::ModpackActionRequired& actionRequired()
+        const noexcept;
+    [[nodiscard]] const QList<ModPlatform::BlockedModInfo>& blockedMods()
+        const noexcept;
+    [[nodiscard]] const QList<ModPlatform::UntrustedModInfo>& untrustedMods()
+        const noexcept;
+    [[nodiscard]] bool wasNetworkError() const noexcept;
+    [[nodiscard]] bool wasNotFoundError() const noexcept;
+    [[nodiscard]] bool wasAuthError() const noexcept;
+    QStringList warnings() const override;
+
 protected:
     void executeTask() override;
-    QStringList warnings() const override;
 
 private Q_SLOTS:
     void childSucceeded();
@@ -70,6 +86,9 @@ private:
     QString m_group_name;
     QString m_committed_id;
     QTimer m_backoff_timer;
+    bool m_abort_requested = false;
+    bool m_commit_started = false;
     bool m_worlds_preserved = false;
+    bool m_pre_commit_done = false;
     bool m_cancelled = false;
 };

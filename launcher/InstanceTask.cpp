@@ -302,6 +302,11 @@ void InstanceTask::schedulePackFileRemoval(const QString& base_root,
 InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
     QWidget* parent, const QString& versionname) const
 {
+    if (m_install_policy.isHeadless())
+    {
+        return ExistingInstanceAction::CreateNew;
+    }
+
     const QString message =
         versionname.isEmpty()
             ? tr("One or more of your instances are from this same modpack. Do "
@@ -339,9 +344,18 @@ InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
     return ExistingInstanceAction::Cancel;
 }
 
-bool InstanceTask::removeScheduledFiles(const QStringList& files)
+Result<> InstanceTask::applyPreCommitChanges()
 {
-    setAbortable(false);
+    return {};
+}
+
+void InstanceTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    Q_UNUSED(target);
+}
+
+Result<> InstanceTask::removeScheduledFilesForCommit(const QStringList& files)
+{
     setStatus(tr("Removing old conflicting files"));
     setProgressFormat(QString());
     Q_EMIT details(QString());
@@ -349,32 +363,60 @@ bool InstanceTask::removeScheduledFiles(const QStringList& files)
 
     // Removed mods, by mods folder, to remove their metadata too
     QMap<QString, QStringList> removed_mods;
+    bool ok = true;
     for (const auto& path : files)
     {
         const QFileInfo file(path);
+        const bool is_link = file.isSymLink() || file.isJunction();
+        if (!file.exists() && !is_link)
+        {
+            continue;
+        }
+        if (!is_link && file.isDir())
+        {
+            qCWarning(lcLauncher)
+                << "Refusing to remove directory scheduled as pack file:"
+                << path;
+            continue;
+        }
+        qCDebug(lcLauncher) << "Removing" << path;
+        if (!FS::deletePath(path))
+        {
+            qCCritical(lcLauncher)
+                << "Couldn't remove the old conflicting files.";
+            ok = false;
+            break;
+        }
         if (file.dir().dirName() == "mods"_L1)
         {
             removed_mods[file.absolutePath()].append(
                 Resource::stripDisabledSuffix(file.fileName()));
-        }
-
-        if (!QFile::exists(path))
-        {
-            continue;
-        }
-        qCDebug(lcLauncher) << "Removing" << path;
-        if (!QFile::remove(path))
-        {
-            qCCritical(lcLauncher)
-                << "Couldn't remove the old conflicting files.";
-            emitFailed(tr("Failed to remove old conflicting files."));
-            return false;
         }
     }
 
     for (auto it = removed_mods.cbegin(); it != removed_mods.cend(); ++it)
     {
         ModpackMetadata::remove(QDir(it.key()), it.value());
+    }
+    if (!ok)
+    {
+        return Unexpected(tr("Failed to remove old conflicting files."));
+    }
+    return {};
+}
+
+bool InstanceTask::removeScheduledFiles(const QStringList& files)
+{
+    if (m_abort_requested)
+    {
+        emitAborted();
+        return false;
+    }
+    setAbortable(false);
+    if (const auto res = removeScheduledFilesForCommit(files); !res)
+    {
+        emitFailed(res.error());
+        return false;
     }
     return true;
 }

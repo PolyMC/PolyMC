@@ -22,6 +22,7 @@
 #include "cli/InfoCommand.h"
 #include "cli/InstanceCommands.h"
 #include "cli/LaunchCommands.h"
+#include "cli/ModpackCommands.h"
 #include "cli/ServerCommands.h"
 #include "cli/WorldCommands.h"
 
@@ -153,6 +154,7 @@ void registerBuiltinCommands(Registry& registry)
     registerInfoCommand(registry);
     registerInstanceCommands(registry);
     registerLaunchCommands(registry);
+    registerModpackCommands(registry);
     // Register additional command groups below (one line per group).
     registerAccountCommands(registry);
     registerContentCommands(registry);

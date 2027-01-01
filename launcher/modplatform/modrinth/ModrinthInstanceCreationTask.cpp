@@ -318,12 +318,13 @@ void ModrinthCreationTask::stopSubtasks()
 
 bool ModrinthCreationTask::abort()
 {
+    requestAbort();
+    m_abort = true;
     if (!canAbort())
     {
         return false;
     }
 
-    m_abort = true;
     stopSubtasks();
     return Task::abort();
 }
@@ -481,6 +482,11 @@ void ModrinthCreationTask::startUpdate()
     }
     else if (!promptMissingIndexFile(m_parent))
     {
+        if (m_install_policy.isHeadless())
+        {
+            emitFailed(m_action_required.message);
+            return;
+        }
         m_abort = true;
         emitAborted();
         return;
@@ -510,7 +516,9 @@ void ModrinthCreationTask::startCreation()
         FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
     if (!m_manifest_parsed)
     {
-        if (auto res = parseManifest(index_path, m_files, true, true); !res)
+        if (auto res = parseManifest(index_path, m_files, true,
+                                     !m_install_policy.isHeadless());
+            !res)
         {
             finishCreation(res.takeError());
             return;
@@ -519,6 +527,11 @@ void ModrinthCreationTask::startCreation()
 
     if (m_trusted_source && !confirmNonModrinthDownloads())
     {
+        if (m_install_policy.isHeadless())
+        {
+            finishCreation(Unexpected(m_action_required.message));
+            return;
+        }
         m_abort = true;
         emitAborted();
         return;
@@ -574,6 +587,11 @@ void ModrinthCreationTask::startCreation()
 
     if (!promptForUntrustedMods(minecraft_path))
     {
+        if (m_install_policy.isHeadless())
+        {
+            finishCreation(Unexpected(m_action_required.message));
+            return;
+        }
         m_abort = true;
         emitAborted();
         return;
@@ -710,7 +728,8 @@ void ModrinthCreationTask::onFilesJobFinished()
         return;
     }
 
-    if (m_abort || (job && job->getState() == Task::State::AbortedByUser))
+    if (m_abort || isAbortRequested() ||
+        (job && job->getState() == Task::State::AbortedByUser))
     {
         m_metadata_entries.clear();
         m_abort = true;
@@ -720,6 +739,10 @@ void ModrinthCreationTask::onFilesJobFinished()
 
     if (!job || !job->wasSuccessful())
     {
+        if (job && job->getState() == Task::State::Failed)
+        {
+            setNetworkError(true);
+        }
         m_metadata_entries.clear();
         finishCreation(Unexpected(job ? job->failReason() : QString()));
         return;
@@ -779,34 +802,66 @@ void ModrinthCreationTask::onMetadataFinished()
 
 void ModrinthCreationTask::finalizeCreation()
 {
-    // Update information of the already installed instance, if any.
+    if (m_abort || isAbortRequested())
+    {
+        m_abort = true;
+        emitAborted();
+        return;
+    }
+
+    // Prepare deferred metadata updates for the already installed instance, if
+    // any. Actual live instance.cfg mutations happen inside
+    // applyPostCommitChanges() after commit succeeds.
     if (m_instance)
     {
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
-        // one, we update the version string. NOTE: This needs to come before
-        // the setManagedPack call!
+        // one, we update the version string.
         const auto old_version = m_instance->getManagedPackVersionName();
-        if (!m_explicit_target && !old_version.isEmpty() &&
-            m_instance->name().contains(old_version))
+        m_pending_rename = false;
+        if (!m_install_policy.isHeadless() && !m_explicit_target &&
+            !old_version.isEmpty() && m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
-                InstanceNameChange::ShouldChange)
+            QPointer<ModrinthCreationTask> self(this);
+            const auto change = askForChangingInstanceName(
+                m_parent, m_instance->name(), name());
+            if (!self || !isRunning())
             {
-                m_instance->setName(name());
+                return;
+            }
+            if (m_abort || isAbortRequested())
+            {
+                m_abort = true;
+                emitAborted();
+                return;
+            }
+            if (change == InstanceNameChange::ShouldChange)
+            {
+                m_pending_rename = true;
             }
         }
 
-        m_instance->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
-                                   m_managed_name, effectiveManagedVersionID(),
-                                   effectiveManagedVersionName());
-        m_instance->setManagedPackSource(effectiveManagedPackSource());
-        m_instance->saveNow();
+        m_pending_metadata_update = true;
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation();
+}
+
+void ModrinthCreationTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
+                           m_managed_name, effectiveManagedVersionID(),
+                           effectiveManagedVersionName());
+    target->setManagedPackSource(effectiveManagedPackSource());
 }
 
 Result<> ModrinthCreationTask::parseManifest(
@@ -878,13 +933,15 @@ Result<> ModrinthCreationTask::parseManifest(
 bool ModrinthCreationTask::confirmNonModrinthDownloads()
 {
     auto settings = APPLICATION->settings();
-    if (settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool())
+    if (!m_install_policy.isHeadless() &&
+        settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool())
     {
         return true;
     }
 
     const auto source_hosts = sourceHosts();
     QStringList entries;
+    QList<ModPlatform::UntrustedModInfo> untrusted;
     for (const auto& file : m_files)
     {
         QStringList external_urls;
@@ -898,6 +955,7 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
         }
         if (!external_urls.isEmpty())
         {
+            untrusted.append({file.path, external_urls});
             entries.append(u"%1\n    %2"_s.arg(
                 file.path, external_urls.join(u"\n    "_s)));
         }
@@ -906,6 +964,23 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
     if (entries.isEmpty())
     {
         return true;
+    }
+
+    m_untrusted_mods = untrusted;
+
+    if (m_install_policy.isHeadless())
+    {
+        if (m_install_policy.allow_untrusted_mods)
+        {
+            return true;
+        }
+        ModPlatform::ModpackActionRequired action;
+        action.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
+        action.message =
+            tr("Modpack downloads files from outside Modrinth.");
+        action.untrusted_mods = std::move(untrusted);
+        setActionRequired(std::move(action));
+        return false;
     }
 
     auto title = tr("Mods from outside Modrinth");
@@ -972,33 +1047,61 @@ bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
     }
 
     QStringList untrusted_mods;
+    QList<ModPlatform::UntrustedModInfo> untrusted_details;
     const auto source_hosts = sourceHosts();
     for (const auto& file : m_files)
     {
+        QStringList external_urls;
         for (const auto& url : file.downloads)
         {
             if (!Modrinth::isModrinthCdnUrl(url) &&
                 !isSourceDownloadUrl(url, source_hosts))
             {
-                untrusted_mods.append(file.path);
-                break;
+                external_urls.append(url.toString());
             }
+        }
+        if (!external_urls.isEmpty())
+        {
+            untrusted_mods.append(file.path);
+            untrusted_details.append({file.path, std::move(external_urls)});
         }
     }
 
-    const QStringList bundled_mods =
-        UntrustedModsDialog::collectBundledMods(root);
+    const QString primary_game_dir = QFileInfo(root).fileName();
+    const QStringList bundled_mods = ModPlatform::collectBundledModsInStaging(
+        m_stagingPath,
+        primary_game_dir.isEmpty()
+            ? InstanceTask::gameDirName(m_instance.get(), u".minecraft")
+            : primary_game_dir);
     for (const QString& path : bundled_mods)
     {
         if (!untrusted_mods.contains(path))
         {
             untrusted_mods.append(path);
+            untrusted_details.append({path, {}});
         }
     }
 
     if (untrusted_mods.isEmpty())
     {
         return true;
+    }
+
+    m_untrusted_mods = untrusted_details;
+
+    if (m_install_policy.isHeadless())
+    {
+        if (m_install_policy.allow_untrusted_mods)
+        {
+            return true;
+        }
+        ModPlatform::ModpackActionRequired action;
+        action.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
+        action.message =
+            tr("Modpack contains untrusted external or bundled mods.");
+        action.untrusted_mods = std::move(untrusted_details);
+        setActionRequired(std::move(action));
+        return false;
     }
 
     UntrustedModsDialog dialog(untrusted_mods, m_parent);

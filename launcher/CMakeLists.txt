@@ -44,6 +44,7 @@ set(LAUNCHER_SOURCES
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
     cli/LaunchCommands.cpp
+    cli/ModpackCommands.cpp
     cli/Output.cpp
     cli/Parser.cpp
     cli/Registry.cpp
@@ -139,6 +140,7 @@ set(LAUNCHER_SOURCES
     modplatform/ftb/FTBPackManifest.cpp
     modplatform/gtnh/GtnhPack.cpp
     modplatform/helpers/HashUtils.cpp
+    modplatform/helpers/ModpackInstallPolicy.cpp
     modplatform/helpers/ModpackMetadata.cpp
     modplatform/helpers/NetworkModAPI.cpp
     modplatform/helpers/OverrideUtils.cpp

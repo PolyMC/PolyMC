@@ -57,6 +57,7 @@ struct ParsedCommandArgs
 {
     QStringList m_positional;
     QMap<QString, QStringList> m_options;
+    bool m_from_legacy_flag = false;
 
     [[nodiscard]] bool hasOption(const QString& name) const;
     [[nodiscard]] QString optionValue(const QString& name,
@@ -94,6 +95,8 @@ public:
         const ParsedCommandArgs& args) const noexcept;
     [[nodiscard]] virtual bool needsLauncherSubsystems() const noexcept;
     [[nodiscard]] virtual bool supportsForwarding() const noexcept;
+    [[nodiscard]] virtual bool supportsForwarding(
+        const ParsedCommandArgs& args) const noexcept;
 
     [[nodiscard]] virtual bool handleAlreadyRunning(const Context& context,
                                                     ExitCode& out_code);
