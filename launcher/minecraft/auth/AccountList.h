@@ -37,6 +37,7 @@
 
 #include "MinecraftAccount.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 
 #include <QObject>
 #include <QPointer>
@@ -44,10 +45,44 @@
 #include <QAbstractListModel>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QList>
 #include <QJsonObject>
 #include <QTimer>
 #include <cstdint>
+#include <optional>
+
+enum class AccountLookupError
+{
+    InvalidSelector,
+    NotFound,
+    Ambiguous,
+};
+
+struct AccountLookupFailure
+{
+    AccountLookupError kind = AccountLookupError::NotFound;
+    QString message;
+};
+
+struct AccountMatch
+{
+    int row = -1;
+    MinecraftAccountPtr account;
+};
+
+enum class AccountAddError
+{
+    InvalidUsername,
+    DrmBlocked,
+    SaveFailed,
+};
+
+struct AccountAddFailure
+{
+    AccountAddError kind = AccountAddError::InvalidUsername;
+    QString message;
+};
 
 /*!
  * List of available accounts.
@@ -90,10 +125,18 @@ public:
                          int role) override;
 
     void addAccount(const MinecraftAccountPtr account);
+    Result<MinecraftAccountPtr, AccountAddFailure> addOfflineAccount(
+        const QString& username, bool ignore_username_rules = false);
     void removeAccount(QModelIndex index);
+    bool removeAccountAt(int row);
     int findAccountByProfileId(const QString& id) const;
     MinecraftAccountPtr getAccountByProfileName(const QString& name) const;
     MinecraftAccountPtr getAccountByProfileId(const QString& id) const;
+    Result<AccountMatch, AccountLookupFailure> resolveAccount(
+        QStringView selector,
+        std::optional<AccountType> type_filter = std::nullopt,
+        std::optional<int> index_filter = std::nullopt) const;
+    static Result<AccountType> parseAccountType(QStringView value);
 
     // requesting a refresh pushes it to the front of the queue
     void requestRefresh(const QString& id);
@@ -118,18 +161,23 @@ public:
     bool loadList();
     bool loadV3(const QJsonObject& root);
     bool saveList();
+    [[nodiscard]] bool hasLoadError() const noexcept
+    {
+        return !m_load_error.isEmpty();
+    }
+    [[nodiscard]] const QString& loadError() const noexcept
+    {
+        return m_load_error;
+    }
+    bool lastSaveSucceeded() const noexcept
+    {
+        return m_last_save_ok;
+    }
 
     MinecraftAccountPtr defaultAccount() const;
     void setDefaultAccount(MinecraftAccountPtr account);
     bool anyAccountIsValid() const;
-    bool drmCheck() const
-    {
-#ifdef LAUNCHER_STRICT_DRM
-        return anyAccountIsValid();
-#else
-        return true;
-#endif
-    }
+    bool drmCheck() const;
 
     bool isActive() const;
 
@@ -207,4 +255,7 @@ protected:
      */
     bool m_autosave = false;
     bool m_read_only = false;
+    bool m_last_save_ok = true;
+    bool m_needs_damaged_backup = false;
+    QString m_load_error;
 };

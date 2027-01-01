@@ -5,6 +5,7 @@ set(LAUNCHER_SOURCES
     BaseVersionList.cpp
     Commandline.cpp
     DesktopServices.cpp
+    DesktopShortcut.cpp
     FileSystem.cpp
     GZip.cpp
     InstanceCopyTask.cpp
@@ -12,6 +13,7 @@ set(LAUNCHER_SOURCES
     InstanceGroups.cpp
     InstanceImportTask.cpp
     InstanceList.cpp
+    InstanceOperations.cpp
     InstancePageProvider.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
@@ -34,9 +36,11 @@ set(LAUNCHER_SOURCES
     SystemInformation.cpp
     Version.cpp
     VersionProxyModel.cpp
+    cli/AccountCommands.cpp
     cli/Command.cpp
     cli/ContentCommands.cpp
     cli/InfoCommand.cpp
+    cli/InstanceCommands.cpp
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
     cli/Output.cpp

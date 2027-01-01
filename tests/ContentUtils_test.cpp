@@ -338,7 +338,9 @@ private Q_SLOTS:
         QVERIFY(createTestWorld(saves, u"world-b"_s, u"My Survival"_s));
         QVERIFY(createTestWorld(saves, u"creative-1"_s, u"Build World"_s));
 
-        const auto worlds = WorldList::scanDirectory(saves);
+        const auto worlds_res = WorldList::scanDirectory(saves);
+        QVERIFY(bool(worlds_res));
+        const auto& worlds = worlds_res.value();
         QCOMPARE(worlds.size(), 3);
 
         // Exact folder name resolves even when display name is duplicated

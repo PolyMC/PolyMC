@@ -8,6 +8,7 @@
 
 #include "net/Request.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -233,9 +234,10 @@ QString FlameAPI::getProjectBySlugURL(const QString& slug,
 NetJob::Ptr FlameAPI::getProjectBySlug(const QString& slug,
                                        ResourceType type) const
 {
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Flame::GetProjectBySlug(%1)"_s.arg(slug),
-        APPLICATION ? APPLICATION->network() : nullptr);
+        app ? app->network() : nullptr);
     net_job->addNetAction(
         Net::Request::makeByteArray(QUrl(getProjectBySlugURL(slug, type))));
     return net_job;

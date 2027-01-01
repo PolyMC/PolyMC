@@ -30,7 +30,7 @@ class InstanceGroups
 {
 public:
     void load(const QString& root);
-    void save(const QString& root, const QSet<InstanceId>& present) const;
+    bool save(const QString& root, const QSet<InstanceId>& present) const;
     void clear();
 
     [[nodiscard]] bool isLoaded() const noexcept

@@ -42,6 +42,7 @@
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "modplatform/packwiz/Packwiz.h"
 #include "tasks/ConcurrentTask.h"
 
 #include <QDir>
@@ -111,14 +112,40 @@ InstancePtr resolveContentInstance(const Context& context,
                       : (context.m_app ? context.m_app->instances() : nullptr);
     const InstancePtr instance = Cli::resolveInstanceOrWriteError(
         list, raw_query, *context.m_output, error_code);
-    if (instance)
+    if (!instance)
     {
-        if (auto* profile = instance->getPackProfile())
-        {
-            (void)profile->ensureLoaded();
-        }
+        return nullptr;
+    }
+    if (!instance->isValid())
+    {
+        error_code = ExitCode::GeneralFailure;
+        context.m_output->writeError(
+            error_code,
+            u"Instance '%1' is invalid and cannot be used."_s.arg(
+                instance->id()));
+        return nullptr;
+    }
+    if (auto* profile = instance->getPackProfile())
+    {
+        (void)profile->ensureLoaded();
     }
     return instance;
+}
+
+bool isAsciiUnsignedInt(QStringView text) noexcept
+{
+    if (text.isEmpty())
+    {
+        return false;
+    }
+    for (const QChar ch : text)
+    {
+        if (ch < u'0' || ch > u'9')
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool hasFlameSupport(const Application* app) noexcept
@@ -470,25 +497,34 @@ std::optional<ResolvedFolder> resolveContentFolder(const ContentKindSpec& spec,
                                                    Output& output,
                                                    ExitCode& error_code)
 {
+    if (!instance || !instance->isValid())
+    {
+        error_code = ExitCode::GeneralFailure;
+        output.writeError(
+            error_code,
+            u"Instance is invalid and has no valid content folder."_s);
+        return std::nullopt;
+    }
+
     ResolvedFolder out;
     switch (spec.m_folder_kind)
     {
         case ResourceFolderModel::Kind::Mod:
             out.m_path = instance->modsRoot();
             out.m_indexed = isModMetadataEnabled(app);
-            return out;
+            break;
         case ResourceFolderModel::Kind::ResourcePack:
             out.m_path = instance->resourcePacksDir();
             out.m_indexed = true;
-            return out;
+            break;
         case ResourceFolderModel::Kind::TexturePack:
             out.m_path = instance->texturePacksDir();
             out.m_indexed = false;
-            return out;
+            break;
         case ResourceFolderModel::Kind::ShaderPack:
             out.m_path = instance->shaderPacksDir();
             out.m_indexed = true;
-            return out;
+            break;
         case ResourceFolderModel::Kind::DataPack:
         {
             const QString world_query = args.optionValue(u"world"_s).trimmed();
@@ -501,8 +537,25 @@ std::optional<ResolvedFolder> resolveContentFolder(const ContentKindSpec& spec,
                     "(data packs are stored per world)."_s);
                 return std::nullopt;
             }
-            const auto worlds = WorldList::scanDirectory(instance->worldDir());
-            const auto found = ModPlatform::findWorld(worlds, world_query);
+            const QString raw_world_dir = instance->worldDir();
+            if (raw_world_dir.isEmpty())
+            {
+                error_code = ExitCode::GeneralFailure;
+                output.writeError(
+                    error_code,
+                    u"Instance '%1' does not have a valid saves directory."_s
+                        .arg(instance->id()));
+                return std::nullopt;
+            }
+            const auto worlds_res = WorldList::scanDirectory(raw_world_dir);
+            if (!worlds_res)
+            {
+                error_code = ExitCode::GeneralFailure;
+                output.writeError(error_code, worlds_res.error());
+                return std::nullopt;
+            }
+            const auto found =
+                ModPlatform::findWorld(worlds_res.value(), world_query);
             if (!found.world)
             {
                 if (found.error_kind == ModPlatform::LookupError::Ambiguous)
@@ -524,15 +577,25 @@ std::optional<ResolvedFolder> resolveContentFolder(const ContentKindSpec& spec,
             out.m_path = FS::pathCombine(
                 found.world->container().absoluteFilePath(), u"datapacks"_s);
             out.m_indexed = true;
-            return out;
+            break;
         }
         case ResourceFolderModel::Kind::Generic:
-            break;
+            error_code = ExitCode::GeneralFailure;
+            output.writeError(error_code,
+                              u"Unsupported content folder kind."_s);
+            return std::nullopt;
     }
 
-    error_code = ExitCode::GeneralFailure;
-    output.writeError(error_code, u"Unsupported content folder kind."_s);
-    return std::nullopt;
+    if (out.m_path.isEmpty())
+    {
+        error_code = ExitCode::GeneralFailure;
+        output.writeError(
+            error_code,
+            u"Instance '%1' does not have a valid %2 directory."_s.arg(
+                instance->id(), QString(spec.m_singular)));
+        return std::nullopt;
+    }
+    return out;
 }
 
 QString resolveUserPath(const QString& original_cwd, const QString& raw_path)
@@ -732,13 +795,21 @@ bool validateDownloadTarget(const ResourceFolderModel& model,
         const QString& slug = task.getPack().slug;
         if (!slug.isEmpty())
         {
-            const QString index_name = slug.endsWith(".pw.toml"_L1)
-                                           ? slug
-                                           : slug + u".pw.toml"_s;
+            const QString index_name =
+                slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive)
+                    ? slug
+                    : slug + u".pw.toml"_s;
             const QDir index_dir = model.indexDir();
             const QString index_path = index_dir.absoluteFilePath(index_name);
-            if (!FS::isSafeFileName(index_name) ||
-                !FS::isPathInside(index_dir.absolutePath(), index_path, false))
+            bool index_ok =
+                FS::isSafeFileName(index_name) &&
+                FS::isPathInside(index_dir.absolutePath(), index_path, false);
+            if (index_ok && index_dir.exists())
+            {
+                index_ok = static_cast<bool>(
+                    Packwiz::getRealIndexName(index_dir, index_name, false));
+            }
+            if (!index_ok)
             {
                 error_out = u"Invalid metadata file name: %1"_s.arg(slug);
                 details_out = {
@@ -1265,8 +1336,11 @@ public:
         if (context.m_args.hasOption(u"offset"_s))
         {
             const QString raw = context.m_args.optionValue(u"offset"_s);
-            bool ok = false;
-            offset = raw.toInt(&ok);
+            bool ok = ContentDetail::isAsciiUnsignedInt(raw);
+            if (ok)
+            {
+                offset = raw.toInt(&ok, 10);
+            }
             if (!ok || offset < 0)
             {
                 return fail(
@@ -1280,8 +1354,11 @@ public:
         if (context.m_args.hasOption(u"limit"_s))
         {
             const QString raw = context.m_args.optionValue(u"limit"_s);
-            bool ok = false;
-            m_limit = raw.toInt(&ok);
+            bool ok = ContentDetail::isAsciiUnsignedInt(raw);
+            if (ok)
+            {
+                m_limit = raw.toInt(&ok, 10);
+            }
             if (!ok || m_limit < 1 || m_limit > 25)
             {
                 return fail(
@@ -1388,8 +1465,8 @@ private Q_SLOTS:
         }
 
         const auto& all_results = task->results();
-        const qsizetype count =
-            qMin(all_results.size(), static_cast<qsizetype>(m_limit));
+        const qsizetype limit = m_limit;
+        const qsizetype count = qMin(all_results.size(), limit);
 
         if (m_context.m_output->isJson())
         {
@@ -1531,6 +1608,11 @@ public:
     bool changesData() const noexcept override
     {
         return true;
+    }
+
+    bool changesData(const ParsedCommandArgs& args) const noexcept override
+    {
+        return !args.hasOption(u"dry-run"_s);
     }
 
     void start(const Context& context) override
@@ -1871,6 +1953,12 @@ private:
                     ExitCode::UsageError,
                     u"Not a valid resource file or directory: %1"_s.arg(raw));
             }
+            if (const auto target_res = ModDownloadTask::resolveTargetPath(
+                    m_model->dir(), info.fileName());
+                !target_res)
+            {
+                return fail(ExitCode::UsageError, target_res.error());
+            }
             files.append(info);
         }
 
@@ -2142,6 +2230,11 @@ public:
         return true;
     }
 
+    bool changesData(const ParsedCommandArgs& args) const noexcept override
+    {
+        return !args.hasOption(u"dry-run"_s);
+    }
+
     void start(const Context& context) override
     {
         m_options = {};
@@ -2211,12 +2304,24 @@ protected:
         return m_dry_run;
     }
 
+    bool allowWhileRunning() const noexcept override
+    {
+        return m_dry_run;
+    }
+
     void onModelReady() override
     {
         QList<Resource*> candidates;
         if (m_requested_items.isEmpty())
         {
-            candidates = m_model->allResources();
+            const auto all = m_model->allResources();
+            for (Resource* res : all)
+            {
+                if (res && res->status() != ModStatus::NotInstalled)
+                {
+                    candidates.append(res);
+                }
+            }
         }
         else
         {
@@ -2248,8 +2353,21 @@ protected:
 
         for (const Resource* res : candidates)
         {
-            if (res && res->metadata() &&
-                res->metadata()->provider == ModPlatform::Provider::FLAME &&
+            if (!res || res->status() == ModStatus::NotInstalled)
+            {
+                continue;
+            }
+            const auto meta = res->metadata();
+            if (!meta)
+            {
+                continue;
+            }
+            if (!m_options.include_locked && meta->hasDoUpdates() &&
+                meta->do_updates == "false"_L1)
+            {
+                continue;
+            }
+            if (meta->provider == ModPlatform::Provider::FLAME &&
                 !ContentDetail::hasFlameSupport(m_context.m_app))
             {
                 return fail(
@@ -2528,10 +2646,11 @@ private:
             failed_arr.append(obj);
         }
 
+        const qint64 checked_count = m_checked_count;
         QJsonObject root = baseResult();
         root.insert(u"dryRun"_s, m_dry_run);
         root.insert(u"applied"_s, applied);
-        root.insert(u"checkedCount"_s, static_cast<qint64>(m_checked_count));
+        root.insert(u"checkedCount"_s, checked_count);
         root.insert(u"updates"_s, updates_arr);
         root.insert(u"failed"_s, failed_arr);
         root.insert(u"skippedLocked"_s,
@@ -2676,6 +2795,11 @@ public:
     bool changesData() const noexcept override
     {
         return true;
+    }
+
+    bool changesData(const ParsedCommandArgs& args) const noexcept override
+    {
+        return !args.hasOption(u"dry-run"_s);
     }
 
     void start(const Context& context) override
@@ -2824,6 +2948,11 @@ public:
         return true;
     }
 
+    bool changesData(const ParsedCommandArgs& args) const noexcept override
+    {
+        return !args.hasOption(u"dry-run"_s);
+    }
+
     void start(const Context& context) override
     {
         m_queries = context.m_args.m_positional.mid(1);
@@ -2836,23 +2965,39 @@ public:
             }
         }
 
-        if (!context.m_args.hasOption(u"yes"_s))
-        {
-            return fail(context, ExitCode::UserActionNeeded,
-                        u"Removing %1 requires '--yes' to confirm."_s.arg(
-                            QString(m_spec.m_plural)));
-        }
-
+        m_confirmed = context.m_args.hasOption(u"yes"_s);
         beginLoadFolder(context);
     }
 
 protected:
+    bool readOnlyModel() const noexcept override
+    {
+        return !m_confirmed;
+    }
+
     void onModelReady() override
     {
         const auto rows = resolveItems(m_queries);
         if (!rows)
         {
             return;
+        }
+
+        if (!m_confirmed)
+        {
+            QJsonArray matched_json;
+            for (const int row : *rows)
+            {
+                const Resource* resource = m_model->at(row);
+                matched_json.append(ContentDetail::resourceToJson(
+                    m_context.m_app, *resource, m_spec.m_folder_kind));
+            }
+            QJsonObject details = baseResult();
+            details.insert(u"items"_s, matched_json);
+            return fail(ExitCode::UserActionNeeded,
+                        u"Removing %1 requires '--yes' to confirm."_s.arg(
+                            QString(m_spec.m_plural)),
+                        details);
         }
 
         QModelIndexList indexes;
@@ -2894,6 +3039,7 @@ protected:
 
 private:
     QStringList m_queries;
+    bool m_confirmed = false;
 };
 
 void registerContentCommands(Registry& registry, InstanceList* instances)

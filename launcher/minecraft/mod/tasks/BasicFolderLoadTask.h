@@ -88,7 +88,11 @@ public:
                 emitAborted();
                 return;
             }
-            if (entry.fileName() == QLatin1StringView(".index"))
+            const QString file_name = entry.fileName();
+            if (file_name.compare(QLatin1StringView(".index"),
+                                  Qt::CaseInsensitive) == 0 ||
+                file_name.startsWith(QLatin1StringView(".polymc-"),
+                                     Qt::CaseInsensitive))
             {
                 continue;
             }

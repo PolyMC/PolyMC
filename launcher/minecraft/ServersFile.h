@@ -67,7 +67,7 @@ struct ServersFile
 
     [[nodiscard]] static QString pathForGameRoot(const QString& game_root);
     [[nodiscard]] static Result<ServersFile> load(
-        const QString& filename) noexcept;
+        const QString& filename, bool* can_backup_reset = nullptr) noexcept;
     [[nodiscard]] static Result<> save(const QString& filename,
                                        const ServersFile& file) noexcept;
 };

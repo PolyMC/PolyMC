@@ -551,7 +551,7 @@ void ContentUpdateCheckTask::executeTask()
     QList<Resource*> needs_metadata;
     for (auto* candidate : std::as_const(m_candidates))
     {
-        if (!candidate)
+        if (!candidate || candidate->status() == ModStatus::NotInstalled)
         {
             continue;
         }
@@ -637,7 +637,7 @@ bool ContentUpdateCheckTask::isMultiStep() const
     bool needs_metadata = false;
     for (const auto* candidate : m_candidates)
     {
-        if (!candidate)
+        if (!candidate || candidate->status() == ModStatus::NotInstalled)
         {
             continue;
         }

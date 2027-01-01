@@ -44,6 +44,8 @@ namespace WorldDetail
 
 QJsonObject worldToJson(const World& world)
 {
+    const qint64 size_bytes = world.bytes();
+    const qint64 seed = world.seed();
     return QJsonObject{
         {u"folder"_s, world.folderName()},
         {u"name"_s, world.name()},
@@ -52,8 +54,8 @@ QJsonObject worldToJson(const World& world)
          world.lastPlayed().isValid()
              ? QJsonValue(world.lastPlayed().toUTC().toString(Qt::ISODate))
              : QJsonValue::Null},
-        {u"sizeBytes"_s, static_cast<qint64>(world.bytes())},
-        {u"seed"_s, static_cast<qint64>(world.seed())},
+        {u"sizeBytes"_s, size_bytes},
+        {u"seed"_s, seed},
         {u"valid"_s, true},
         {u"onDisk"_s, world.isOnFS()},
         {u"path"_s, world.container().absoluteFilePath()},
@@ -120,9 +122,37 @@ public:
             finish(error_code);
             return;
         }
+        if (!instance->isValid())
+        {
+            context.m_output->writeError(
+                ExitCode::GeneralFailure,
+                u"Instance '%1' is invalid and cannot be inspected."_s.arg(
+                    instance->id()));
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
 
-        const QString saves_dir = QDir(instance->worldDir()).absolutePath();
-        const QList<World> worlds = WorldList::scanDirectory(saves_dir);
+        const QString raw_world_dir = instance->worldDir();
+        if (raw_world_dir.isEmpty())
+        {
+            context.m_output->writeError(
+                ExitCode::GeneralFailure,
+                u"Instance '%1' does not have a valid saves directory."_s.arg(
+                    instance->id()));
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+
+        const QString saves_dir = QDir(raw_world_dir).absolutePath();
+        const auto worlds_res = WorldList::scanDirectory(saves_dir);
+        if (!worlds_res)
+        {
+            context.m_output->writeError(ExitCode::GeneralFailure,
+                                         worlds_res.error());
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
+        const QList<World>& worlds = worlds_res.value();
 
         if (context.m_output->isJson())
         {

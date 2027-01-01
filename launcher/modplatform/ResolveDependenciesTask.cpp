@@ -4,6 +4,7 @@
 #include "Logging.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -268,7 +269,9 @@ Result<ResolveDependenciesTask::Target> ResolveDependenciesTask::findTarget(
         }
         if (dependency.external_source == "curseforge"_L1)
         {
-            if (!(APPLICATION->capabilities() & Application::SupportsFlame))
+            const auto* app =
+                qobject_cast<Application*>(QCoreApplication::instance());
+            if (!app || !(app->capabilities() & Application::SupportsFlame))
             {
                 return Unexpected(
                     tr("Downloading from CurseForge requires an API key."));
@@ -546,7 +549,8 @@ void ResolveDependenciesTask::onVersionsFetched()
         for (const auto& candidate : std::as_const(m_active_pack.versions))
         {
             // The request can only filter by one loader, so check them here too
-            if (!candidate.mcVersion.contains(m_minecraft_version) ||
+            if ((!m_minecraft_version.isEmpty() &&
+                 !candidate.mcVersion.contains(m_minecraft_version)) ||
                 !FlameAPI::supportsLoaders(candidate, m_loaders))
             {
                 continue;
@@ -584,9 +588,12 @@ void ResolveDependenciesTask::onVersionsFetched()
         }
     }
 
-    finishCurrent(tr("No version is compatible with Minecraft %1 and this "
-                     "instance's mod loader.")
-                      .arg(m_minecraft_version));
+    finishCurrent(
+        m_minecraft_version.isEmpty()
+            ? tr("No compatible version was found for this instance.")
+            : tr("No version is compatible with Minecraft %1 and this "
+                 "instance's mod loader.")
+                  .arg(m_minecraft_version));
 }
 
 void ResolveDependenciesTask::finishCurrent(const QString& error)
@@ -626,21 +633,13 @@ void ResolveDependenciesTask::startJob(
 bool ResolveDependenciesTask::isCompatible(
     const ModPlatform::IndexedVersion& version) const
 {
-    if (!version.mcVersion.contains(m_minecraft_version) ||
-        version.downloadUrl.isEmpty())
+    if (version.downloadUrl.isEmpty())
     {
         return false;
     }
-
-    const auto loaders = ModrinthAPI::getModLoaderStrings(m_loaders);
-    for (const auto& loader : version.loaders)
-    {
-        if (loaders.contains(loader))
-        {
-            return true;
-        }
-    }
-    return false;
+    return ModPlatform::isVersionCompatible(
+        ModPlatform::Provider::MODRINTH, ModPlatform::Mod, version,
+        m_minecraft_version, m_loaders);
 }
 
 #include "moc_ResolveDependenciesTask.cpp"

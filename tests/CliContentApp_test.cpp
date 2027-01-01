@@ -26,6 +26,7 @@
 #include "modplatform/ContentTasks.h"
 #include "ui/dialogs/ModUpdateDialog.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -165,6 +166,12 @@ QByteArray httpResponse(const QByteArray& status,
     return out;
 }
 
+QString sha512Hex(QByteArrayView data)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(data, QCryptographicHash::Sha512).toHex());
+}
+
 QByteArray projectJson(const QString& id, const QString& slug,
                        const QString& title)
 {
@@ -263,7 +270,7 @@ private Q_SLOTS:
             return;
         }
         const QByteArray full_request = m_buffers.take(sock);
-        const int line_end = static_cast<int>(full_request.indexOf("\r\n"));
+        const qsizetype line_end = full_request.indexOf("\r\n");
         if (line_end <= 0)
         {
             return;
@@ -279,6 +286,10 @@ private Q_SLOTS:
         const QString base_url =
             u"http://127.0.0.1:%1"_s.arg(QString::number(m_port));
 
+        const QString good_sha512 = sha512Hex("GOOD-JAR-BYTES"_ba);
+        const QString evil_sha512 = sha512Hex("EVIL-JAR-BYTES"_ba);
+        const QString gone_sha512 = sha512Hex("GONE-JAR-BYTES"_ba);
+
         QByteArray resp;
         if (path == "/v2/project/evil"_L1)
         {
@@ -291,8 +302,7 @@ private Q_SLOTS:
                 "200 OK", "application/json",
                 versionJsonArray(u"EVIL1"_s, u"v-evil"_s, u"1.0.0"_s,
                                  u"../escape.jar"_s,
-                                 base_url + u"/files/evil.jar"_s,
-                                 u"0000"_s));
+                                 base_url + u"/files/evil.jar"_s, evil_sha512));
         }
         else if (path == "/v2/project/good"_L1)
         {
@@ -305,8 +315,7 @@ private Q_SLOTS:
                 "200 OK", "application/json",
                 versionJsonArray(u"GOOD1"_s, u"v-good"_s, u"1.0.0"_s,
                                  u"good.jar"_s,
-                                 base_url + u"/files/good.jar"_s,
-                                 u"1111"_s));
+                                 base_url + u"/files/good.jar"_s, good_sha512));
         }
         else if (path == "/v2/project/gone"_L1)
         {
@@ -319,8 +328,38 @@ private Q_SLOTS:
                 "200 OK", "application/json",
                 versionJsonArray(u"GONE1"_s, u"v-gone"_s, u"1.0.0"_s,
                                  u"gone.jar"_s,
-                                 base_url + u"/files/gone.jar"_s,
-                                 u"2222"_s));
+                                 base_url + u"/files/gone.jar"_s, gone_sha512));
+        }
+        else if (path == "/v2/project/PREREL"_L1)
+        {
+            resp = httpResponse(
+                "200 OK", "application/json",
+                projectJson(u"PREREL"_s, u"prerel"_s, u"PreRelDep"_s));
+        }
+        else if (path == "/v2/project/PREREL/version"_L1)
+        {
+            QJsonObject hashes;
+            hashes.insert(u"sha512"_s, good_sha512);
+            QJsonObject file;
+            file.insert(u"url"_s, QString(base_url + u"/files/good.jar"_s));
+            file.insert(u"filename"_s, u"prerel-dep.jar"_s);
+            file.insert(u"primary"_s, true);
+            file.insert(u"hashes"_s, hashes);
+
+            QJsonObject ver;
+            ver.insert(u"id"_s, u"v-prerel"_s);
+            ver.insert(u"project_id"_s, u"PREREL"_s);
+            ver.insert(u"name"_s, u"1.0.0"_s);
+            ver.insert(u"version_number"_s, u"1.0.0"_s);
+            ver.insert(u"version_type"_s, u"release"_s);
+            ver.insert(u"date_published"_s, u"2026-01-01T00:00:00Z"_s);
+            ver.insert(u"game_versions"_s, QJsonArray{u"1.21-pre2"_s});
+            ver.insert(u"loaders"_s, QJsonArray{u"fabric"_s});
+            ver.insert(u"files"_s, QJsonArray{file});
+            ver.insert(u"dependencies"_s, QJsonArray{});
+            resp = httpResponse(
+                "200 OK", "application/json",
+                QJsonDocument(QJsonArray{ver}).toJson(QJsonDocument::Compact));
         }
         else if (path == "/v2/version_files/update"_L1)
         {
@@ -337,8 +376,7 @@ private Q_SLOTS:
                               versionJsonArray(
                                   u"GOOD1"_s, u"v-good-2"_s, u"2.0.0"_s,
                                   u"good-2.0.jar"_s,
-                                  base_url + u"/files/good.jar"_s,
-                                  u"hash-good-new"_s))
+                                  base_url + u"/files/good.jar"_s, good_sha512))
                               .array()
                               .at(0)
                               .toObject();
@@ -349,8 +387,7 @@ private Q_SLOTS:
                               versionJsonArray(
                                   u"GONE1"_s, u"v-gone-2"_s, u"2.0.0"_s,
                                   u"gone-2.0.jar"_s,
-                                  base_url + u"/files/gone.jar"_s,
-                                  u"hash-gone-new"_s))
+                                  base_url + u"/files/gone.jar"_s, gone_sha512))
                               .array()
                               .at(0)
                               .toObject();
@@ -361,8 +398,7 @@ private Q_SLOTS:
                               versionJsonArray(
                                   u"EVIL1"_s, u"v-evil-2"_s, u"2.0.0"_s,
                                   u"../escape.jar"_s,
-                                  base_url + u"/files/evil.jar"_s,
-                                  u"hash-evil-new"_s))
+                                  base_url + u"/files/evil.jar"_s, evil_sha512))
                               .array()
                               .at(0)
                               .toObject();
@@ -373,8 +409,7 @@ private Q_SLOTS:
                               versionJsonArray(
                                   u"GOOD1"_s, u"v-good-2"_s, u"2.0.0"_s,
                                   u"good-2.0.jar"_s,
-                                  base_url + u"/files/good.jar"_s,
-                                  u"hash-good-new"_s))
+                                  base_url + u"/files/good.jar"_s, good_sha512))
                               .array()
                               .at(0)
                               .toObject();
@@ -1307,6 +1342,171 @@ bool test_updateFailsWhenNothingChecked(quint16 port)
     return true;
 }
 
+class DepCompatProbeCommand final : public Cli::Command
+{
+    Q_OBJECT
+public:
+    explicit DepCompatProbeCommand(quint16 port, bool* ok, QString* err)
+        : m_port(port), m_ok(ok), m_error(err)
+    {
+    }
+
+    QString group() const override
+    {
+        return u"probe-dep-compat"_s;
+    }
+    QString summary() const override
+    {
+        return u"Test ResolveDependenciesTask compatibility"_s;
+    }
+    bool changesData() const noexcept override
+    {
+        return false;
+    }
+
+    void start(const Cli::Context& /*context*/) override
+    {
+        ModPlatform::IndexedPack root_pack;
+        root_pack.addonId = u"ROOT1"_s;
+        root_pack.slug = u"root"_s;
+        root_pack.name = u"Root"_s;
+        root_pack.provider = ModPlatform::Provider::MODRINTH;
+        root_pack.apiUrl =
+            u"http://127.0.0.1:%1/v2"_s.arg(QString::number(m_port));
+
+        ModPlatform::IndexedVersion root_ver;
+        root_ver.addonId = u"ROOT1"_s;
+        root_ver.fileId = u"v1"_s;
+        ModPlatform::Dependency dep;
+        dep.addonId = u"PREREL"_s;
+        dep.type = ModPlatform::DependencyType::Required;
+        root_ver.dependencies.append(dep);
+
+        // Unspecified loader + Modrinth pre-release MC version mapping
+        // ("1.21 Pre-Release 2" -> "1.21-pre2") + empty mc_version fallback
+        m_task_prerel = makeUniqueQObjectPtr<ResolveDependenciesTask>(
+            QList<ResolveDependenciesTask::Selected>{{root_pack, root_ver}},
+            nullptr, QList<Mod*>{});
+        m_task_prerel->setTarget(u"1.21 Pre-Release 2"_s,
+                                 ModPlatform::Unspecified);
+        connect(m_task_prerel.get(), &Task::finished, this,
+                &DepCompatProbeCommand::onPrerelFinished);
+        m_task_prerel->start();
+    }
+
+private Q_SLOTS:
+    void onPrerelFinished()
+    {
+        if (!m_task_prerel->wasSuccessful() ||
+            m_task_prerel->resolved().size() != 1 ||
+            !m_task_prerel->unresolved().isEmpty())
+        {
+            *m_error = u"prerel/unspecified failed: resolved=%1 unresolved=%2"_s
+                           .arg(QString::number(m_task_prerel->resolved().size()),
+                                QString::number(
+                                    m_task_prerel->unresolved().size()));
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+
+        ModPlatform::IndexedPack root_pack;
+        root_pack.addonId = u"ROOT2"_s;
+        root_pack.slug = u"root2"_s;
+        root_pack.name = u"Root2"_s;
+        root_pack.provider = ModPlatform::Provider::MODRINTH;
+        root_pack.apiUrl =
+            u"http://127.0.0.1:%1/v2"_s.arg(QString::number(m_port));
+
+        ModPlatform::IndexedVersion root_ver;
+        root_ver.addonId = u"ROOT2"_s;
+        root_ver.fileId = u"v1"_s;
+        ModPlatform::Dependency dep;
+        dep.addonId = u"PREREL"_s;
+        dep.type = ModPlatform::DependencyType::Required;
+        root_ver.dependencies.append(dep);
+
+        // Empty mc_version + Unspecified loader must also resolve cleanly.
+        m_task_empty = makeUniqueQObjectPtr<ResolveDependenciesTask>(
+            QList<ResolveDependenciesTask::Selected>{{root_pack, root_ver}},
+            nullptr, QList<Mod*>{});
+        m_task_empty->setTarget(QString(), ModPlatform::Unspecified);
+        connect(m_task_empty.get(), &Task::finished, this,
+                &DepCompatProbeCommand::onEmptyFinished);
+        m_task_empty->start();
+    }
+
+    void onEmptyFinished()
+    {
+        if (!m_task_empty->wasSuccessful() ||
+            m_task_empty->resolved().size() != 1 ||
+            !m_task_empty->unresolved().isEmpty())
+        {
+            *m_error = u"empty mc_version failed: resolved=%1 unresolved=%2"_s
+                           .arg(QString::number(m_task_empty->resolved().size()),
+                                QString::number(
+                                    m_task_empty->unresolved().size()));
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+        *m_ok = true;
+        finish(Cli::ExitCode::Success);
+    }
+
+private:
+    quint16 m_port = 0;
+    bool* m_ok = nullptr;
+    QString* m_error = nullptr;
+    unique_qobject_ptr<ResolveDependenciesTask> m_task_prerel;
+    unique_qobject_ptr<ResolveDependenciesTask> m_task_empty;
+};
+
+bool test_resolveDependenciesUnspecifiedLoaderAndPrerelease(quint16 port)
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || !setupMockDataDir(tmp.path(), port))
+    {
+        return false;
+    }
+
+    bool ok = false;
+    QString err;
+    auto registry = std::make_unique<Cli::Registry>();
+    registry->addGroup(u"probe-dep-compat"_s, u"probe"_s);
+    registry->add(
+        std::make_unique<DepCompatProbeCommand>(port, &ok, &err));
+
+    const QString saved_cwd = QDir::currentPath();
+    ArgvBuilder argv(
+        {u"polymc"_s, u"-d"_s, tmp.path(), u"probe-dep-compat"_s});
+    int rc = -1;
+    {
+        Application app(argv.m_argc, argv.m_ptrs.data(), std::move(registry));
+        if (app.status() == Application::StartingUp ||
+            app.status() == Application::Initialized)
+        {
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+        }
+        else
+        {
+            rc = app.exitCode();
+        }
+    }
+    QDir::setCurrent(saved_cwd);
+
+    if (rc != 0 || !ok)
+    {
+        std::fprintf(stderr, "FAIL [depCompat]: rc=%d err=%s\n", rc,
+                     err.toUtf8().constData());
+        return false;
+    }
+    std::fprintf(stderr,
+                 "PASS [resolveDependenciesUnspecifiedLoaderAndPrerelease]\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int /*argc*/, char* /*argv*/[])
@@ -1343,6 +1543,10 @@ int main(int /*argc*/, char* /*argv*/[])
         ++failures;
     }
     if (!test_updateFailsWhenNothingChecked(port))
+    {
+        ++failures;
+    }
+    if (!test_resolveDependenciesUnspecifiedLoaderAndPrerelease(port))
     {
         ++failures;
     }

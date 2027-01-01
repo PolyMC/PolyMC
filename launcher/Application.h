@@ -158,6 +158,7 @@ public:
 
     [[nodiscard]] int exitCode() const noexcept;
     [[nodiscard]] bool isHeadless() const noexcept;
+    [[nodiscard]] QString customDataDir() const;
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
         const;
@@ -251,6 +252,9 @@ private Q_SLOTS:
     void onCliCommandFinished(Cli::ExitCode code);
 
 private:
+    struct QtArgvSetup;
+    explicit Application(QtArgvSetup setup);
+
     QString resolveDataPath(const QString& dirparam, QString& adjustedby) const;
     void initHeadlessCommand(Cli::ParseResult& parsed, const QString& datapath,
                              const QString& originalcwd);

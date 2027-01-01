@@ -65,7 +65,7 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AccountList.h"
 #include "icons/IconList.h"
-#include "Version.h"
+#include "InstanceOperations.h"
 #include "DesktopServices.h"
 #include "BaseVersionList.h"
 #include "ProblemProvider.h"
@@ -85,7 +85,6 @@ struct LoaderDescriptor
     const char* title;
     const char* empty_text;
     const char* error_text;
-    bool filter_by_minecraft;
 };
 
 constexpr LoaderDescriptor k_loaders[] = {
@@ -95,8 +94,7 @@ constexpr LoaderDescriptor k_loaders[] = {
          "No Forge versions are currently available for Minecraft %1"),
      QT_TRANSLATE_NOOP(
          "VersionPage",
-         "Couldn't load or download the Forge version lists!"),
-     true},
+         "Couldn't load or download the Forge version lists!")},
     {"net.neoforged.neoforge"_L1,
      QT_TRANSLATE_NOOP("VersionPage", "Select NeoForge version"),
      QT_TRANSLATE_NOOP(
@@ -104,8 +102,7 @@ constexpr LoaderDescriptor k_loaders[] = {
          "No NeoForge versions are currently available for Minecraft %1"),
      QT_TRANSLATE_NOOP(
          "VersionPage",
-         "Couldn't load or download the NeoForge version lists!"),
-     true},
+         "Couldn't load or download the NeoForge version lists!")},
     {"net.fabricmc.fabric-loader"_L1,
      QT_TRANSLATE_NOOP("VersionPage", "Select Fabric Loader version"),
      QT_TRANSLATE_NOOP(
@@ -113,8 +110,7 @@ constexpr LoaderDescriptor k_loaders[] = {
          "No Fabric Loader versions are currently available."),
      QT_TRANSLATE_NOOP(
          "VersionPage",
-         "Couldn't load or download the Fabric Loader version lists!"),
-     false},
+         "Couldn't load or download the Fabric Loader version lists!")},
     {"org.quiltmc.quilt-loader"_L1,
      QT_TRANSLATE_NOOP("VersionPage", "Select Quilt Loader version"),
      QT_TRANSLATE_NOOP(
@@ -122,8 +118,7 @@ constexpr LoaderDescriptor k_loaders[] = {
          "No Quilt Loader versions are currently available."),
      QT_TRANSLATE_NOOP(
          "VersionPage",
-         "Couldn't load or download the Quilt Loader version lists!"),
-     false},
+         "Couldn't load or download the Quilt Loader version lists!")},
     {"com.mumfrey.liteloader"_L1,
      QT_TRANSLATE_NOOP("VersionPage", "Select LiteLoader version"),
      QT_TRANSLATE_NOOP(
@@ -131,8 +126,7 @@ constexpr LoaderDescriptor k_loaders[] = {
          "No LiteLoader versions are currently available for Minecraft %1"),
      QT_TRANSLATE_NOOP(
          "VersionPage",
-         "Couldn't load or download the LiteLoader version lists!"),
-     true},
+         "Couldn't load or download the LiteLoader version lists!")},
 };
 
 const LoaderDescriptor* findLoaderDescriptor(const QString& uid)
@@ -370,18 +364,25 @@ void VersionPage::updateRunningStatus(bool running)
 
 void VersionPage::updateVersionControls()
 {
-    const auto minecraft_version =
-        Version(m_profile->getComponentVersion(u"net.minecraft"_s));
+    const QString minecraft_version =
+        m_profile->getComponentVersion(u"net.minecraft"_s);
 
     ui->actionInstall_Forge->setEnabled(controlsEnabled);
-    ui->actionInstall_NeoForge->setEnabled(
-        controlsEnabled && minecraft_version.supportsNeoForge());
-    ui->actionInstall_Fabric->setEnabled(
-        controlsEnabled && minecraft_version.supportsFabricOrQuilt());
-    ui->actionInstall_Quilt->setEnabled(
-        controlsEnabled && minecraft_version.supportsFabricOrQuilt());
-    ui->actionInstall_LiteLoader->setEnabled(
-        controlsEnabled && minecraft_version.supportsLiteLoader());
+
+    const std::pair<QAction*, QStringView> gated_loaders[] = {
+        {ui->actionInstall_NeoForge, u"net.neoforged.neoforge"},
+        {ui->actionInstall_Fabric, u"net.fabricmc.fabric-loader"},
+        {ui->actionInstall_Quilt, u"org.quiltmc.quilt-loader"},
+        {ui->actionInstall_LiteLoader, u"com.mumfrey.liteloader"},
+    };
+    for (const auto& [action, uid] : gated_loaders)
+    {
+        const auto* loader = InstanceOperations::findModLoader(uid);
+        const bool supported =
+            loader && InstanceOperations::isLoaderCompatibleWithMinecraft(
+                          *loader, minecraft_version);
+        action->setEnabled(controlsEnabled && supported);
+    }
 
     updateButtons();
 }
@@ -524,9 +525,8 @@ void VersionPage::onActionChangeVersionTriggered()
         return;
     }
     const auto uid = version_list->uid();
-    if (uid == "net.minecraftforge"_L1 ||
-        uid == "net.neoforged.neoforge"_L1 ||
-        uid == "com.mumfrey.liteloader"_L1)
+    if (const auto* loader = InstanceOperations::findModLoader(uid);
+        loader && loader->filter_by_minecraft && findLoaderDescriptor(uid))
     {
         installLoader(uid);
         return;
@@ -617,7 +617,8 @@ void VersionPage::onInstallLoaderTriggered()
 void VersionPage::installLoader(const QString& uid)
 {
     const LoaderDescriptor* desc = findLoaderDescriptor(uid);
-    if (!desc)
+    const auto* loader = InstanceOperations::findModLoader(uid);
+    if (!desc || !loader)
     {
         return;
     }
@@ -626,7 +627,7 @@ void VersionPage::installLoader(const QString& uid)
     VersionSelectDialog version_dialog(
         version_list.get(),
         QCoreApplication::translate("VersionPage", desc->title), this);
-    if (desc->filter_by_minecraft)
+    if (loader->filter_by_minecraft)
     {
         const QString mc_version =
             m_profile->getComponentVersion(u"net.minecraft"_s);
