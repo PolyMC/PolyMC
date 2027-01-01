@@ -1192,6 +1192,91 @@ private Q_SLOTS:
         }
 #endif
     }
+
+    void testIconAndDecorationRoleUnderPlainQApplication()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        InstancePtr inst = makeTestInstance(temp_dir.path());
+        const QString servers_path =
+            FS::pathCombine(inst->gameRoot(), u"servers.dat"_s);
+        QVERIFY(bool(FS::write(
+            servers_path, makeServersDatBytes({{u"Test"_s, u"1.2.3.4"_s}}))));
+
+        ServersPage page(inst);
+        page.openedImpl();
+
+        // Under plain QApplication (not PolyMC's Application subclass), both
+        // icon() and Qt::DecorationRole must return a null QIcon safely without
+        // downcasting QCoreApplication::instance() to Application*.
+        QVERIFY(page.icon().isNull());
+        const PageControls c = findControls(page);
+        QCOMPARE(c.view->model()->rowCount(), 1);
+        const QVariant deco =
+            c.view->model()->data(c.view->model()->index(0, 0), Qt::DecorationRole);
+        QVERIFY(deco.value<QIcon>().isNull());
+        page.closedImpl();
+    }
+
+    void testApplyFlushesAndHandlesSaveFailureCancelAndDiscard()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        InstancePtr inst = makeTestInstance(temp_dir.path());
+        const QString servers_path =
+            FS::pathCombine(inst->gameRoot(), u"servers.dat"_s);
+        QVERIFY(bool(FS::write(
+            servers_path,
+            makeServersDatBytes({{u"Initial"_s, u"initial.example"_s}}))));
+
+        ServersPage page(inst);
+        page.show();
+        page.openedImpl();
+        const PageControls c = findControls(page);
+        QCOMPARE(c.view->model()->rowCount(), 1);
+
+        // 1. Clean edit flushed synchronously by apply().
+        c.action_add->trigger();
+        QCOMPARE(c.view->model()->rowCount(), 2);
+        QVERIFY(page.apply());
+        QVERIFY(c.error_banner->isHidden());
+
+        // 2. Replace servers.dat with a directory so saving fails.
+        QVERIFY(QFile::remove(servers_path));
+        QVERIFY(FS::ensureFolderPathExists(servers_path));
+        QVERIFY(bool(FS::write(FS::pathCombine(servers_path, u"blocker"_s),
+                               QByteArray("x"))));
+
+        c.action_add->trigger();
+        QCOMPARE(c.view->model()->rowCount(), 3);
+
+        // 2a. User clicks Cancel: apply() returns false, keeping edits & banner.
+        {
+            MessageBoxResponder responder(
+                QList<QMessageBox::StandardButton>{QMessageBox::Cancel});
+            QTimer::singleShot(0, &responder, &MessageBoxResponder::respond);
+            QVERIFY(!page.apply());
+            QCOMPARE(responder.handledCount(), 1);
+            QCOMPARE(responder.iconAt(0), QMessageBox::Warning);
+            QCOMPARE(c.view->model()->rowCount(), 3);
+            QVERIFY(!c.error_banner->isHidden());
+        }
+
+        // Restore valid servers.dat with 1 server on disk, then trigger Discard
+        // on a failing save (still blocked first -> wait: keep blocker so save
+        // fails, then Discard reloads and clears phantom 3-row state).
+        {
+            MessageBoxResponder responder(
+                QList<QMessageBox::StandardButton>{QMessageBox::Discard});
+            QTimer::singleShot(0, &responder, &MessageBoxResponder::respond);
+            QVERIFY(page.apply());
+            QCOMPARE(responder.handledCount(), 1);
+            // Reloading against the directory blocker resets phantom edits.
+            QCOMPARE(c.view->model()->rowCount(), 0);
+        }
+
+        page.closedImpl();
+    }
 };
 
 int main(int argc, char* argv[])

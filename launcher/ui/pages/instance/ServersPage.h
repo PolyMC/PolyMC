@@ -68,6 +68,7 @@ public:
 
     void openedImpl() override;
     void closedImpl() override;
+    bool apply() override;
 
     QWidget* asWidget() override
     {

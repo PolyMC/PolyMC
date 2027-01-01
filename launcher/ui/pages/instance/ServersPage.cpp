@@ -95,8 +95,8 @@ using namespace Qt::StringLiterals;
 
 QIcon ServersPage::icon() const
 {
-    return APPLICATION ? APPLICATION->getThemedIcon(u"unknown_server"_s)
-                       : QIcon();
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    return app ? app->getThemedIcon(u"unknown_server"_s) : QIcon();
 }
 
 namespace
@@ -1253,10 +1253,10 @@ public:
                         {
                             return icon;
                         }
-                        if (APPLICATION)
+                        if (auto* app = qobject_cast<Application*>(
+                                QCoreApplication::instance()))
                         {
-                            return APPLICATION->getThemedIcon(
-                                u"unknown_server"_s);
+                            return app->getThemedIcon(u"unknown_server"_s);
                         }
                         return QIcon();
                     }
@@ -1478,6 +1478,13 @@ public:
         }
     }
 
+    void discardPendingSave()
+    {
+        cancelSave();
+        m_saveError.clear();
+        load();
+    }
+
     void pingServer(int row)
     {
         if (row < 0 || row >= m_servers.size())
@@ -1530,7 +1537,8 @@ public Q_SLOTS:
     {
         const QFileInfo info(serversPath());
         const bool target_exists = info.exists();
-        const bool entry_exists = target_exists || info.isSymLink();
+        const bool entry_exists =
+            target_exists || info.isSymLink() || info.isJunction();
         const qint64 mtime =
             target_exists ? info.lastModified().toMSecsSinceEpoch() : -1;
         const qint64 size = target_exists ? info.size() : -1;
@@ -1702,7 +1710,8 @@ private:
     {
         const QFileInfo info(serversPath());
         const bool target_exists = info.exists();
-        m_servers_dat_exists = target_exists || info.isSymLink();
+        m_servers_dat_exists =
+            target_exists || info.isSymLink() || info.isJunction();
         m_servers_dat_mtime = target_exists
                                   ? info.lastModified().toMSecsSinceEpoch()
                                   : -1;
@@ -2027,6 +2036,33 @@ void ServersPage::closedImpl()
 {
     m_model->saveNow();
     m_model->unobserve();
+}
+
+bool ServersPage::apply()
+{
+    m_model->saveNow();
+    if (!m_model->hasSaveError())
+    {
+        return true;
+    }
+
+    const QPointer<ServersPage> self(this);
+    const auto reply = QMessageBox::warning(
+        this, tr("Failed to Save servers.dat"),
+        tr("Could not save servers.dat:\n%1\n\nDo you want to discard your "
+           "unsaved changes and continue anyway?")
+            .arg(m_model->saveError()),
+        QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (!self)
+    {
+        return false;
+    }
+    if (reply == QMessageBox::Discard)
+    {
+        m_model->discardPendingSave();
+        return true;
+    }
+    return false;
 }
 
 void ServersPage::onReloadClicked()
