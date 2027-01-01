@@ -71,6 +71,17 @@ public:
             }
         }
 
+        [[nodiscard]] bool unlock()
+        {
+            if (!m_locked)
+            {
+                return true;
+            }
+            const bool ok = m_locked->resumeSave();
+            m_locked.reset();
+            return ok;
+        }
+
     private:
         SettingsObjectPtr m_locked;
     };
@@ -106,14 +117,15 @@ public:
 
     [[nodiscard]] QVariant get(const QString& id) const;
     [[nodiscard]] QVariant getStored(const QString& id) const;
+    [[nodiscard]] bool hasStoredValue(const QString& id) const;
     [[nodiscard]] QVariant defaultValue(const QString& id) const;
     bool set(const QString& id, const QVariant& value);
-    void reset(const QString& id);
+    bool reset(const QString& id);
     [[nodiscard]] bool contains(const QString& id) const;
 
     bool reload();
     void suspendSave();
-    void resumeSave();
+    bool resumeSave();
     void setReadOnly(bool readonly) noexcept
     {
         m_read_only = readonly;
@@ -146,9 +158,9 @@ private:
 
     [[nodiscard]] bool isGateOpen(const Entry& entry) const;
     [[nodiscard]] QVariant retrieveOwnValue(const Entry& entry) const;
-    void writeOwnValue(const Entry& entry, const QVariant& value);
-    void removeOwnKeys(const Entry& entry);
-    void doSave();
+    bool writeOwnValue(const Entry& entry, const QVariant& value);
+    bool removeOwnKeys(const Entry& entry);
+    bool doSave();
 
     INIFile m_ini;
     QString m_file_path;

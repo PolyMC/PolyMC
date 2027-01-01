@@ -59,6 +59,7 @@ public:
 
     void executeTask() override;
     bool abort() override;
+    bool requestGracefulStop() override;
     void proceed() override;
     bool canAbort() const override
     {

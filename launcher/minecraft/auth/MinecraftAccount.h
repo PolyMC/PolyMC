@@ -38,11 +38,13 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringView>
 #include <QJsonObject>
 #include <QPixmap>
 
 #include "AuthSession.h"
 #include "AccountData.h"
+#include "Result.h"
 
 #include <cstddef>
 #include <memory>
@@ -74,6 +76,9 @@ public: /* construction */
     static MinecraftAccountPtr createBlankMSA();
 
     static MinecraftAccountPtr createOffline(const QString& username);
+
+    static Result<> validateOfflineUsername(QStringView username,
+                                            bool ignore_rules = false);
 
     static MinecraftAccountPtr loadFromJsonV3(const QJsonObject& json);
 

@@ -54,14 +54,13 @@ public: /* methods */
     static ApplicationId fromTraditionalApp();
     // ID based on a path with all the application data (no two instances with the same data path should run)
     static ApplicationId fromPath(const QString & dataPath);
-    static ApplicationId fromPathAndVersion(const QString & dataPath, const QString & version);
     // custom ID
     static ApplicationId fromCustomId(const QString & id);
     // custom ID, based on a raw string previously acquired from 'toString'
     static ApplicationId fromRawString(const QString & id);
 
 
-    QString toString()
+    QString toString() const
     {
         return m_id;
     }
@@ -76,11 +75,27 @@ private: /* data */
     QString m_id;
 };
 
+enum class LocalPeerRequestStatus
+{
+    Ok,
+    NotConnected,
+    TimedOut,
+    PeerClosed,
+    Failed,
+};
+
 class LocalPeer : public QObject
 {
     Q_OBJECT
 
 public:
+    enum class LockStatus
+    {
+        Acquired,
+        AlreadyLocked,
+        Error,
+    };
+
     enum class SendStatus
     {
         Delivered,
@@ -94,11 +109,19 @@ public:
     bool isClient();
     bool isOtherInstanceRunning();
     bool tryAcquireLock();
+    LockStatus tryAcquireLockWithStatus();
     SendStatus sendMessageWithStatus(const QByteArray &message, int timeout);
+    LocalPeerRequestStatus sendRequestToExisting(const QByteArray &message,
+                                                 QByteArray &reply,
+                                                 int timeout);
     ApplicationId applicationId() const;
+    QString socketPath() const;
+    QString lockPath() const;
+
+    void dispatchRequest(const QByteArray &message, QByteArray &reply);
 
 Q_SIGNALS:
-    void messageReceived(const QByteArray &message);
+    void requestReceived(const QByteArray &message, QByteArray *reply);
 
 protected Q_SLOTS:
     void receiveConnection();

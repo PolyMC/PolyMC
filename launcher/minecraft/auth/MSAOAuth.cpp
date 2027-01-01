@@ -44,6 +44,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVariant>
 
 #include <algorithm>
@@ -105,6 +106,22 @@ QJsonObject parseMsaJsonObject(const QByteArray& data)
     return doc.object();
 }
 
+bool isTransientMsaNetworkError(QNetworkReply::NetworkError net_error,
+                                const QVariant& status_attr)
+{
+    const int http_status = status_attr.isValid() ? status_attr.toInt() : 0;
+    if (http_status <= 0 || (http_status >= 500 && http_status < 600))
+    {
+        return true;
+    }
+    return (net_error >= QNetworkReply::ConnectionRefusedError &&
+            net_error <= QNetworkReply::UnknownNetworkError) ||
+           (net_error >= QNetworkReply::ProxyConnectionRefusedError &&
+            net_error <= QNetworkReply::UnknownProxyError) ||
+           (net_error >= QNetworkReply::InternalServerError &&
+            net_error <= QNetworkReply::UnknownServerError);
+}
+
 int parseMsaPositiveInt(const QJsonObject& obj, QLatin1StringView key, bool* ok)
 {
     const QJsonValue value = obj.value(key);
@@ -144,10 +161,20 @@ void storeMsaTokens(Token& target, const QJsonObject& obj,
 
 }  // namespace
 
-MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent)
-    : QObject(parent), m_data(std::move(data))
+MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent,
+                   QNetworkAccessManager* network, QString client_id)
+    : QObject(parent),
+      m_data(std::move(data)),
+      m_network(network),
+      m_client_id(std::move(client_id))
 {
-    m_client_id = APPLICATION->getMSAClientID();
+    if (m_client_id.isEmpty())
+    {
+        if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+        {
+            m_client_id = app->getMSAClientID();
+        }
+    }
 
     m_expiration_timer.setTimerType(Qt::VeryCoarseTimer);
     m_expiration_timer.setSingleShot(true);
@@ -171,6 +198,27 @@ MSAOAuth::~MSAOAuth() noexcept
         m_reply->deleteLater();
         m_reply.clear();
     }
+}
+
+QUrl MSAOAuth::buildVerificationUrl(const QUrl& uri, const QString& code)
+{
+    QUrl result = uri;
+    const QString host = result.host();
+    if (!code.isEmpty() &&
+        result.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0 &&
+        result.port() == -1 && result.userInfo().isEmpty() &&
+        (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
+         host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
+        result.path() == "/link"_L1)
+    {
+        QUrlQuery query(result);
+        if (!query.hasQueryItem(u"otc"_s))
+        {
+            query.addQueryItem(u"otc"_s, code);
+            result.setQuery(query);
+        }
+    }
+    return result;
 }
 
 void MSAOAuth::abort()
@@ -214,8 +262,7 @@ void MSAOAuth::startRefresh()
         return;
     }
 
-    qCDebug(lcAuth) << "MSAOAuth: refreshing token ending in ..."
-                    << m_data->msaToken.refresh_token.right(7);
+    qCDebug(lcAuth) << "MSAOAuth: refreshing token";
 
     const QByteArray payload = encodeForm(
         {{"client_id"_ba, m_client_id.toUtf8()},
@@ -233,14 +280,18 @@ void MSAOAuth::postForm(const QUrl& url, const QByteArray& payload,
     request.setTransferTimeout(k_msa_request_timeout_ms);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       "application/x-www-form-urlencoded"_ba);
-    const QString user_agent = APPLICATION->getUserAgent();
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    const QString user_agent = app ? app->getUserAgent() : QString();
     if (!user_agent.isEmpty())
     {
         request.setHeader(QNetworkRequest::UserAgentHeader,
                           user_agent.toUtf8());
     }
 
-    QNetworkReply* reply = APPLICATION->network()->post(request, payload);
+    QNetworkAccessManager* net =
+        m_network != nullptr ? m_network : (app ? app->network() : nullptr);
+    Q_ASSERT(net != nullptr);
+    QNetworkReply* reply = net->post(request, payload);
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, slot, Qt::QueuedConnection);
 }
@@ -295,7 +346,16 @@ void MSAOAuth::onDeviceCodeFinished()
                           << reply->errorString()
                           << obj.value("error"_L1).toString()
                           << obj.value("error_description"_L1).toString();
-        failHard(tr("Microsoft user authentication failed."));
+        if (isTransientMsaNetworkError(
+                reply->error(),
+                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)))
+        {
+            failOffline(tr("Microsoft user authentication failed."));
+        }
+        else
+        {
+            failHard(tr("Microsoft user authentication failed."));
+        }
         return;
     }
 
@@ -312,8 +372,13 @@ void MSAOAuth::onDeviceCodeFinished()
     const int expires_in =
         parseMsaPositiveInt(obj, "expires_in"_L1, &has_expires);
 
-    if (device_code.isEmpty() || user_code.isEmpty() ||
-        !verification_uri.isValid() || verification_uri.isEmpty() ||
+    const bool verification_uri_ok =
+        verification_uri.isValid() && !verification_uri.isEmpty() &&
+        verification_uri.scheme().compare("https"_L1, Qt::CaseInsensitive) ==
+            0 &&
+        !verification_uri.host().isEmpty();
+
+    if (device_code.isEmpty() || user_code.isEmpty() || !verification_uri_ok ||
         !has_expires)
     {
         qCWarning(lcAuth) << "MSAOAuth: invalid device authorization response:"
@@ -374,6 +439,19 @@ void MSAOAuth::onPollReplyFinished()
         m_poll_interval = qBound(k_msa_min_poll_interval_s, m_poll_interval * 2,
                                  k_msa_max_poll_interval_s);
         m_poll_timer.start(m_poll_interval * 1000);
+        return;
+    }
+
+    if (net_error != QNetworkReply::NoError &&
+        isTransientMsaNetworkError(
+            net_error,
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)))
+    {
+        stopPolling();
+        qCWarning(lcAuth) << "MSAOAuth: token poll network error:" << net_error
+                          << "-" << reply->errorString();
+        failOffline(
+            tr("Microsoft user authentication ended with a network error."));
         return;
     }
 

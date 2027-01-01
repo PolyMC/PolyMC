@@ -36,6 +36,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QObject>
 #include <QPointer>
@@ -52,8 +53,12 @@ class MSAOAuth final : public QObject
     Q_DISABLE_COPY_MOVE(MSAOAuth)
 
 public:
-    explicit MSAOAuth(AccountDataPtr data, QObject* parent = nullptr);
+    explicit MSAOAuth(AccountDataPtr data, QObject* parent = nullptr,
+                      QNetworkAccessManager* network = nullptr,
+                      QString client_id = {});
     ~MSAOAuth() noexcept override;
+
+    static QUrl buildVerificationUrl(const QUrl& uri, const QString& code);
 
     void startLogin();
     void startRefresh();
@@ -83,6 +88,7 @@ private:
     void failOffline(const QString& message);
 
     AccountDataPtr m_data;
+    QNetworkAccessManager* m_network = nullptr;
     QString m_client_id;
     QString m_device_code;
     QTimer m_expiration_timer;

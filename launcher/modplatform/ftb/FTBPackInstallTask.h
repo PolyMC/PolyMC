@@ -74,6 +74,8 @@ public:
         return m_abortable;
     }
     bool abort() override;
+    [[nodiscard]] Result<> applyPreCommitChanges() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
 
 protected:
     void executeTask() override;
@@ -118,6 +120,8 @@ private:
     Version m_version;
 
     bool m_explicit_target = false;
+    bool m_pending_rename = false;
+    bool m_pending_metadata_update = false;
     InstancePtr m_target_instance;
     QStringList m_files_to_remove;
 

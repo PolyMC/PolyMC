@@ -86,6 +86,11 @@ public Q_SLOTS:
     void kill();
 
     /**
+     * @brief ask the process to exit cleanly via QProcess::terminate()
+     */
+    void terminate();
+
+    /**
      * @brief pause the process, or resume it again
      */
     bool suspend();
@@ -109,6 +114,9 @@ private:
     State m_state = NotRunning;
     int m_exit_code = 0;
     bool m_is_aborting = false;
+#if defined(Q_OS_UNIX)
+    bool m_termination_requested = false;
+#endif
     bool m_is_detachable = false;
     ProcessSuspender m_suspender;
 };

@@ -30,6 +30,8 @@ class InstanceList;
 namespace Cli
 {
 
+class Output;
+
 struct InstanceLookupError
 {
     ExitCode m_code = ExitCode::NotFound;
@@ -39,5 +41,9 @@ struct InstanceLookupError
 
 [[nodiscard]] Expected<InstancePtr, InstanceLookupError> resolveInstance(
     const InstanceList* list, QStringView id_or_name);
+
+[[nodiscard]] InstancePtr resolveInstanceOrWriteError(
+    const InstanceList* list, QStringView id_or_name, Output& output,
+    ExitCode& error_code);
 
 }  // namespace Cli

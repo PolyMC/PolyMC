@@ -17,8 +17,9 @@ void SequentialTask::startNext()
 
     if (m_last_failed)
     {
-        emitFailed(tr("One of the tasks failed!"));
-        qCWarning(lcTask) << m_last_failed->failReason();
+        const QString reason = m_last_failed->failReason();
+        qCWarning(lcTask) << reason;
+        emitFailed(reason.isEmpty() ? tr("One of the tasks failed!") : reason);
         return;
     }
 

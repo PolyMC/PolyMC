@@ -5,6 +5,7 @@
 #include <QStringView>
 #include <utility>
 
+#include "Result.h"
 #include "modplatform/helpers/ModpackInstallPolicy.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
@@ -148,6 +149,15 @@ public:
         return m_abort_requested;
     }
 
+    // Invoked by InstanceList::commitStagedInstance() during the
+    // non-cancelable commit phase (after world preservation succeeds and
+    // before merging staged files into the destination).
+    [[nodiscard]] virtual Result<> applyPreCommitChanges();
+
+    // Invoked by InstanceList::commitStagedInstance() after staged files have
+    // been merged and the existing instance reloaded its settings from disk.
+    virtual void applyPostCommitChanges(MinecraftInstance* target);
+
     [[nodiscard]] static QString gameDirName(
         const MinecraftInstance* instance,
         QStringView default_name = u"minecraft");
@@ -155,9 +165,12 @@ public:
                                    const QString& staging_path);
     [[nodiscard]] static bool hasPackFile(const QString& game_root,
                                           QStringView relative_path);
-    static void schedulePackFileRemoval(const QString& game_root,
+    [[nodiscard]] static bool isProtectedWorldPath(const QString& game_root,
+                                                   const QString& path);
+    static void schedulePackFileRemoval(const QString& base_root,
                                         QStringView relative_path,
-                                        QStringList& out);
+                                        QStringList& out,
+                                        const QString& game_root = QString());
 
 protected:
     enum class ExistingInstanceAction
@@ -195,6 +208,8 @@ protected:
         m_auth_error = is_auth_error;
     }
 
+    [[nodiscard]] Result<> removeScheduledFilesForCommit(
+        const QStringList& files);
     bool removeScheduledFiles(const QStringList& files);
 
 protected: /* data */

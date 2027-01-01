@@ -68,6 +68,8 @@ public:
     ~InstanceImportTask() override;
 
     bool abort() override;
+    [[nodiscard]] Result<> applyPreCommitChanges() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
     // The Modrinth source, project, and optional API version ID a Modrinth
     // pack is installed from
     void setModrinthSource(Modrinth::Source source, QString project,
@@ -161,5 +163,8 @@ private: /* data */
     bool m_trusted_source = false;
     bool m_force_technic = false;
     QString m_technic_minecraft_version;
+    QStringList m_pending_files_to_remove;
+    bool m_pending_rename = false;
+    bool m_pending_multimc_metadata = false;
     unique_qobject_ptr<InstanceCreationTask> m_creation_task;
 };

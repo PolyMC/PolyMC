@@ -50,8 +50,6 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QTextStream>
-#include <QStandardPaths>
 #include <QDateTime>
 #include <QItemSelectionModel>
 #include <QStringList>
@@ -112,6 +110,7 @@
 #include "ui/dialogs/ExportInstanceDialog.h"
 #include "ui/dialogs/UpdateModpackDialog.h"
 
+#include "DesktopShortcut.h"
 #include "InstanceCopyTask.h"
 
 #include "MMCTime.h"
@@ -119,40 +118,6 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
-
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
-// For .lnk creation
-#include <windows.h>
-#include <shobjidl.h>
-
-// https://stackoverflow.com/a/63443879
-HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut,
-                   const LPCWSTR& description, const LPCWSTR& arguments)
-{
-    IShellLinkW* shell_link = nullptr;
-    HRESULT result = CoCreateInstance(CLSID_ShellLink, nullptr,
-                                      CLSCTX_INPROC_SERVER, IID_IShellLinkW,
-                                      IID_PPV_ARGS_Helper(&shell_link));
-    if (SUCCEEDED(result))
-    {
-        IPersistFile* persist_file = nullptr;
-        shell_link->SetPath(target);
-        shell_link->SetArguments(arguments);
-        shell_link->SetDescription(description);
-
-        result = shell_link->QueryInterface(
-            IID_IPersistFile, IID_PPV_ARGS_Helper(&persist_file));
-        if (SUCCEEDED(result))
-        {
-            result = persist_file->Save(shortcut, TRUE);
-            persist_file->Release();
-        }
-        shell_link->Release();
-    }
-    return result;
-}
-
-#endif
 
 namespace
 {
@@ -201,20 +166,6 @@ void configureToolBarButtons(QToolBar* toolbar)
         }
     }
 }
-#if !defined(WIN32) && !defined(_WIN32) && !defined(__WIN32__) && \
-    !defined(__NT__)
-QString quoteDesktopExecArg(QString arg)
-{
-    arg.replace(u'\r', u' ');
-    arg.replace(u'\n', u' ');
-    arg.replace(u'\\', u"\\\\\\\\"_s);
-    arg.replace(u'"', u"\\\\\""_s);
-    arg.replace(u'`', u"\\\\`"_s);
-    arg.replace(u'$', u"\\\\$"_s);
-    arg.replace(u'%', u"%%"_s);
-    return u"\""_s + arg + u"\""_s;
-}
-#endif
 }  // namespace
 
 // WHY: to hold the pre-translation strings together with the T pointer, so it
@@ -2293,74 +2244,16 @@ void MainWindow::onActionCreateShortcutTriggered()
         return;
     }
 
-    const QString desktop =
-        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
-    const QString executable_path = APPLICATION->applicationFilePath();
-    const InstanceId instance_id = m_selectedInstance->id();
-    const QString name = m_selectedInstance->name();
-    QString safe_name = FS::removeInvalidFilenameChars(name);
-    safe_name.replace(QStringLiteral(".."), QStringLiteral("_"));
-    if (safe_name.isEmpty())
+    DesktopShortcut::Options options;
+    options.executable_path = APPLICATION->applicationFilePath();
+    options.data_dir = APPLICATION->customDataDir();
+    options.is_flatpak = APPLICATION->isFlatpak();
+    if (const auto res = DesktopShortcut::create(*m_selectedInstance, options);
+        !res)
     {
-        safe_name = QStringLiteral("Instance");
+        qCWarning(lcLauncher) << "Failed to create desktop shortcut:"
+                              << res.error();
     }
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
-    QString escaped_instance_id = instance_id;
-    escaped_instance_id.replace(u'"', QStringLiteral("\\\""));
-    QString shortcut_name =
-        FS::removeInvalidFilenameChars(tr("Launch %1").arg(safe_name));
-    shortcut_name.replace(QStringLiteral(".."), QStringLiteral("_"));
-    if (shortcut_name.isEmpty())
-    {
-        shortcut_name = QStringLiteral("Launch %1").arg(safe_name);
-    }
-    const QString shortcut_path = QDir::toNativeSeparators(
-        FS::pathCombine(desktop, shortcut_name + QStringLiteral(".lnk")));
-    createLink(
-        QDir::toNativeSeparators(executable_path).toStdWString().c_str(),
-        shortcut_path.toStdWString().c_str(),
-        tr("Launch instance %1").arg(name).toStdWString().c_str(),
-        QStringLiteral("-l \"%1\"")
-            .arg(escaped_instance_id)
-            .toStdWString()
-            .c_str());
-#else
-    QString safe_instance_id = FS::removeInvalidFilenameChars(instance_id);
-    safe_instance_id.replace(".."_L1, "_"_L1);
-    if (safe_instance_id.isEmpty())
-    {
-        safe_instance_id = safe_name;
-    }
-    const QString exec_command =
-        APPLICATION->isFlatpak()
-            ? QStringLiteral("flatpak run org.polymc.PolyMC")
-            : quoteDesktopExecArg(executable_path);
-    QString desktop_name = name;
-    desktop_name.replace(u'\r', u' ').replace(u'\n', u' ');
-    QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
-    if (icon_name.endsWith(".desktop"_L1))
-    {
-        icon_name.chop(8);
-    }
-
-    QFile shortcut_file(FS::pathCombine(
-        desktop, QStringLiteral("Launch %1.desktop").arg(safe_instance_id)));
-    if (shortcut_file.open(QFile::WriteOnly | QFile::Truncate))
-    {
-        QTextStream out(&shortcut_file);
-        out << "[Desktop Entry]\n"
-            << "Type=Application\n"
-            << "Name=" << desktop_name << "\n"
-            << "Icon=" << icon_name << "\n"
-            << "Exec=" << exec_command << " -l "
-            << quoteDesktopExecArg(instance_id) << " %U\n"
-            << "Terminal=false\n";
-        out.flush();
-        shortcut_file.setPermissions(shortcut_file.permissions() |
-                                     QFileDevice::ExeOwner);
-    }
-    shortcut_file.close();
-#endif
 }
 
 void MainWindow::deleteGroup()
@@ -2937,6 +2830,22 @@ void MainWindow::checkInstancePathForProblems()
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
+}
+
+void MainWindow::checkAccountLoadProblems()
+{
+    const AccountList* accounts = APPLICATION->accounts();
+    if (!accounts || !accounts->hasLoadError())
+    {
+        return;
+    }
+    CustomMessageBox::selectable(
+        this, tr("Account list warning"),
+        tr("%1\n\nThe old account file is kept as accounts-damaged.json (or "
+           "with a number) when accounts are saved.")
+            .arg(accounts->loadError()),
+        QMessageBox::Warning)
+        ->open();
 }
 
 void MainWindow::updateStatusCenter()

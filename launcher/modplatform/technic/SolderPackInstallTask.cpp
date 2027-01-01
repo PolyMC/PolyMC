@@ -294,12 +294,12 @@ void Technic::SolderPackInstallTask::extractFinished()
         emitFailed(tr("Failed to extract modpack: %1").arg(res.error()));
         return;
     }
-    if (const auto res = Technic::processPack(
+    if (const auto process_res = Technic::processPack(
             m_globalSettings, name(), m_instIcon, m_stagingPath,
             m_minecraftVersion);
-        !res)
+        !process_res)
     {
-        emitFailed(res.error());
+        emitFailed(process_res.error());
         return;
     }
     emitSucceeded();
