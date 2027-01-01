@@ -46,6 +46,7 @@ public:
     ~FlameCreationTask() override;
 
     bool abort() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
 
     void startUpdate() override;
     void startCreation() override;
@@ -70,6 +71,8 @@ private:
     bool m_trusted_source = false;
     bool m_explicit_target = false;
     bool m_flame_key_for_update = false;
+    bool m_pending_rename = false;
+    bool m_pending_metadata_update = false;
     QString m_managed_id;
     QString m_managed_version_id;
 

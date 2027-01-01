@@ -682,7 +682,8 @@ Application::Application(QtArgvSetup setup)
 #elif defined(Q_OS_MACOS)
         QDir foo(FS::pathCombine(app_bin_path, u"../.."_s));
         m_d->m_root_path = foo.absolutePath();
-        if (parsed.m_mode != Cli::ParseMode::Command)
+        if (parsed.m_mode != Cli::ParseMode::Command &&
+            parsed.m_import_path.isEmpty())
         {
             // on macOS, touch the root to force Finder to reload the .app
             // metadata (and fix any icon change issues)
@@ -1180,7 +1181,7 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
         return false;
     }
 
-    if (!command->supportsForwarding())
+    if (!command->supportsForwarding(args))
     {
         m_d->m_cli_output->writeError(
             Cli::ExitCode::AlreadyRunning,

@@ -213,7 +213,11 @@ Expected<ResolvedSource, SourceError> resolveImportSource(
                     ExitCode::UsageError,
                     u"Invalid modpack URL: '%1'."_s.arg(trimmed)});
             }
-            if (input.endsWith("?client=y"_L1))
+            const QString host = url.host().toLower();
+            const bool is_curseforge =
+                host == "curseforge.com"_L1 ||
+                host.endsWith(".curseforge.com"_L1);
+            if (is_curseforge && input.endsWith("?client=y"_L1))
             {
                 input.chop(9);
                 input.append(u"/file"_s);
@@ -224,7 +228,9 @@ Expected<ResolvedSource, SourceError> resolveImportSource(
             {
                 default_name = u"Imported Modpack"_s;
             }
-            return ResolvedSource{url, url.toString(), default_name};
+            const QString sanitized_display =
+                url.toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
+            return ResolvedSource{url, sanitized_display, default_name};
         }
         if (scheme == "file"_L1)
         {
@@ -486,6 +492,16 @@ public:
         };
     }
 
+    bool supportsForwarding() const noexcept override
+    {
+        return true;
+    }
+
+    bool supportsForwarding(const ParsedCommandArgs& args) const noexcept override
+    {
+        return args.m_from_legacy_flag;
+    }
+
     std::optional<ApplicationMessage> buildForwardMessage(
         const Context& context) const override
     {
@@ -705,6 +721,13 @@ public:
         }
 
         const InstancePtr target = inst_res.value();
+        if (!target->isValid())
+        {
+            failError(ExitCode::GeneralFailure,
+                      u"Cannot update invalid instance '%1'."_s.arg(
+                          target->id()));
+            return;
+        }
         if (target->isRunning())
         {
             failError(ExitCode::GeneralFailure,

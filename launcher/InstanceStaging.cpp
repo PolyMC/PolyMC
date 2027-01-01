@@ -305,7 +305,7 @@ void InstanceStaging::cancelAndDestroyStaging()
 
 void InstanceStaging::executeTask()
 {
-    if (m_staging_path.isEmpty())
+    if (m_staging_path.isEmpty() || !m_child)
     {
         emitFailed(
             tr("Failed to create a temporary folder for the instance in "
@@ -317,50 +317,52 @@ void InstanceStaging::executeTask()
 
 QStringList InstanceStaging::warnings() const
 {
-    return m_child->warnings();
+    return m_child ? m_child->warnings() : QStringList();
 }
 
 const ModPlatform::ModpackActionRequired& InstanceStaging::actionRequired()
     const noexcept
 {
-    return m_child->actionRequired();
+    static const ModPlatform::ModpackActionRequired k_empty;
+    return m_child ? m_child->actionRequired() : k_empty;
 }
 
 const QList<ModPlatform::BlockedModInfo>& InstanceStaging::blockedMods()
     const noexcept
 {
-    return m_child->blockedMods();
+    static const QList<ModPlatform::BlockedModInfo> k_empty;
+    return m_child ? m_child->blockedMods() : k_empty;
 }
 
 const QList<ModPlatform::UntrustedModInfo>& InstanceStaging::untrustedMods()
     const noexcept
 {
-    return m_child->untrustedMods();
+    static const QList<ModPlatform::UntrustedModInfo> k_empty;
+    return m_child ? m_child->untrustedMods() : k_empty;
 }
 
 bool InstanceStaging::wasNetworkError() const noexcept
 {
-    return m_child->wasNetworkError();
+    return m_child && m_child->wasNetworkError();
 }
 
 bool InstanceStaging::wasNotFoundError() const noexcept
 {
-    return m_child->wasNotFoundError();
+    return m_child && m_child->wasNotFoundError();
 }
 
 bool InstanceStaging::wasAuthError() const noexcept
 {
-    return m_child->wasAuthError();
+    return m_child && m_child->wasAuthError();
 }
 
 void InstanceStaging::childSucceeded()
 {
-    if (m_cancelled)
+    if (m_cancelled || !m_child)
     {
         return;
     }
-    if ((m_abort_requested || (m_child && m_child->isAbortRequested())) &&
-        !m_commit_started)
+    if ((m_abort_requested || m_child->isAbortRequested()) && !m_commit_started)
     {
         m_backoff_timer.stop();
         m_parent->destroyStagingPath(m_staging_path);
@@ -376,11 +378,12 @@ void InstanceStaging::childSucceeded()
     m_backoff = qMin(next_backoff, k_max_backoff);
     bool permanent_failure = false;
     bool group_saved = true;
+    QString commit_error;
     if (m_parent->commitStagedInstance(
             m_staging_path, m_instance_name, m_group_name,
             m_child->shouldOverride(), m_child->targetInstanceId(),
             &permanent_failure, &m_worlds_preserved, &m_committed_id,
-            &group_saved))
+            &group_saved, m_child.get(), &m_pre_commit_done, &commit_error))
     {
         if (!group_saved)
         {
@@ -402,8 +405,10 @@ void InstanceStaging::childSucceeded()
     {
         m_parent->destroyStagingPath(m_staging_path);
         emitFailed(
-            tr("Failed to commit instance because existing worlds could not "
-               "be safely preserved."));
+            !commit_error.isEmpty()
+                ? commit_error
+                : tr("Failed to commit instance because existing worlds could "
+                     "not be safely preserved."));
         return;
     }
 
@@ -411,8 +416,10 @@ void InstanceStaging::childSucceeded()
     {
         m_parent->destroyStagingPath(m_staging_path);
         emitFailed(
-            tr("Failed to commit instance, even after multiple retries. It "
-               "is being blocked by something."));
+            !commit_error.isEmpty()
+                ? commit_error
+                : tr("Failed to commit instance, even after multiple retries. "
+                     "It is being blocked by something."));
         return;
     }
 

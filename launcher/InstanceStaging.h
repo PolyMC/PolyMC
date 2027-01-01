@@ -89,5 +89,6 @@ private:
     bool m_abort_requested = false;
     bool m_commit_started = false;
     bool m_worlds_preserved = false;
+    bool m_pre_commit_done = false;
     bool m_cancelled = false;
 };

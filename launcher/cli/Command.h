@@ -95,6 +95,8 @@ public:
         const ParsedCommandArgs& args) const noexcept;
     [[nodiscard]] virtual bool needsLauncherSubsystems() const noexcept;
     [[nodiscard]] virtual bool supportsForwarding() const noexcept;
+    [[nodiscard]] virtual bool supportsForwarding(
+        const ParsedCommandArgs& args) const noexcept;
 
     [[nodiscard]] virtual bool handleAlreadyRunning(const Context& context,
                                                     ExitCode& out_code);

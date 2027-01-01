@@ -344,14 +344,18 @@ InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
     return ExistingInstanceAction::Cancel;
 }
 
-bool InstanceTask::removeScheduledFiles(const QStringList& files)
+Result<> InstanceTask::applyPreCommitChanges()
 {
-    if (m_abort_requested)
-    {
-        emitAborted();
-        return false;
-    }
-    setAbortable(false);
+    return {};
+}
+
+void InstanceTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    Q_UNUSED(target);
+}
+
+Result<> InstanceTask::removeScheduledFilesForCommit(const QStringList& files)
+{
     setStatus(tr("Removing old conflicting files"));
     setProgressFormat(QString());
     Q_EMIT details(QString());
@@ -359,16 +363,11 @@ bool InstanceTask::removeScheduledFiles(const QStringList& files)
 
     // Removed mods, by mods folder, to remove their metadata too
     QMap<QString, QStringList> removed_mods;
+    bool ok = true;
     for (const auto& path : files)
     {
         const QFileInfo file(path);
-        if (file.dir().dirName() == "mods"_L1)
-        {
-            removed_mods[file.absolutePath()].append(
-                Resource::stripDisabledSuffix(file.fileName()));
-        }
-
-        if (!QFile::exists(path))
+        if (!file.exists() && !file.isSymLink())
         {
             continue;
         }
@@ -377,14 +376,39 @@ bool InstanceTask::removeScheduledFiles(const QStringList& files)
         {
             qCCritical(lcLauncher)
                 << "Couldn't remove the old conflicting files.";
-            emitFailed(tr("Failed to remove old conflicting files."));
-            return false;
+            ok = false;
+            break;
+        }
+        if (file.dir().dirName() == "mods"_L1)
+        {
+            removed_mods[file.absolutePath()].append(
+                Resource::stripDisabledSuffix(file.fileName()));
         }
     }
 
     for (auto it = removed_mods.cbegin(); it != removed_mods.cend(); ++it)
     {
         ModpackMetadata::remove(QDir(it.key()), it.value());
+    }
+    if (!ok)
+    {
+        return Unexpected(tr("Failed to remove old conflicting files."));
+    }
+    return {};
+}
+
+bool InstanceTask::removeScheduledFiles(const QStringList& files)
+{
+    if (m_abort_requested)
+    {
+        emitAborted();
+        return false;
+    }
+    setAbortable(false);
+    if (const auto res = removeScheduledFilesForCommit(files); !res)
+    {
+        emitFailed(res.error());
+        return false;
     }
     return true;
 }

@@ -4945,8 +4945,6 @@ bool test_dynamicChangesDataDryRunAllowsConcurrentPeer()
     return true;
 }
 
-}  // namespace
-
 bool createZipWithEntries(const QString& path,
                           const QVector<QPair<QString, QByteArray>>& entries)
 {
@@ -7771,15 +7769,25 @@ private Q_SLOTS:
                     }
                     else if (id == 99999)
                     {
-                        data.append(
+                        const QByteArray expected_sha1 =
+                            QCryptographicHash::hash(
+                                QByteArrayLiteral("new-mod-bytes"),
+                                QCryptographicHash::Sha1)
+                                .toHex();
+                        QJsonObject file_obj =
                             QJsonDocument::fromJson(
                                 QByteArrayLiteral(
                                     "{\"id\":99999,\"modId\":54321,"
                                     "\"fileName\":\"newmod.jar\","
                                     "\"downloadUrl\":\"https://edge.forgecdn.net/files/99/999/newmod.jar\","
-                                    "\"fileLength\":13,"
-                                    "\"hashes\":[{\"value\":\"2222222222222222222222222222222222222222\",\"algo\":1}]}"))
-                                .object());
+                                    "\"fileLength\":13}"))
+                                .object();
+                        QJsonObject hash_obj;
+                        hash_obj.insert(u"value"_s,
+                                        QString::fromLatin1(expected_sha1));
+                        hash_obj.insert(u"algo"_s, 1);
+                        file_obj.insert(u"hashes"_s, QJsonArray{hash_obj});
+                        data.append(file_obj);
                     }
                 }
                 QJsonObject resp;

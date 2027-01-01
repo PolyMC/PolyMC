@@ -86,6 +86,12 @@ bool Command::supportsForwarding() const noexcept
     return false;
 }
 
+bool Command::supportsForwarding(const ParsedCommandArgs& args) const noexcept
+{
+    Q_UNUSED(args);
+    return supportsForwarding();
+}
+
 bool Command::handleAlreadyRunning(const Context& context, ExitCode& out_code)
 {
     Q_UNUSED(context);

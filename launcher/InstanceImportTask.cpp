@@ -181,7 +181,7 @@ InstanceImportTask::~InstanceImportTask()
 bool InstanceImportTask::abort()
 {
     requestAbort();
-    if (m_creation_task)
+    if (m_creation_task && m_creation_task->isRunning())
     {
         return m_creation_task->abort();
     }
@@ -197,6 +197,41 @@ bool InstanceImportTask::abort()
     m_extractFuture.cancel();
 
     return Task::abort();
+}
+
+Result<> InstanceImportTask::applyPreCommitChanges()
+{
+    if (m_creation_task)
+    {
+        return m_creation_task->applyPreCommitChanges();
+    }
+    if (shouldOverride() && !m_pending_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_pending_files_to_remove);
+    }
+    return {};
+}
+
+void InstanceImportTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (m_creation_task)
+    {
+        m_creation_task->applyPostCommitChanges(target);
+        return;
+    }
+    if (!target || !m_pending_multimc_metadata)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
+                           m_managed_multimc.name, m_managed_multimc.version_id,
+                           m_managed_multimc.version_id);
+    target->setManagedPackSource(m_managed_multimc.source);
+    target->saveNow();
 }
 
 void InstanceImportTask::executeTask()
@@ -447,11 +482,11 @@ void InstanceImportTask::onCreationTaskSucceeded()
         m_creation_task ? m_creation_task->targetInstanceId() : QString();
     if (m_creation_task)
     {
+        m_creation_task->disconnect(this);
         m_action_required = m_creation_task->actionRequired();
         m_blocked_mods = m_creation_task->blockedMods();
         m_untrusted_mods = m_creation_task->untrustedMods();
     }
-    m_creation_task.reset();
     setOverride(override_existing);
     if (!target_id.isEmpty())
     {
@@ -635,37 +670,41 @@ void InstanceImportTask::processMultiMC()
             const QStringList old_files = Override::readOverrides(
                 u"pack-files"_s, FS::pathCombine(target->instanceRoot(),
                                                  m_managed_multimc.type));
-            QStringList files_to_remove;
+            m_pending_files_to_remove.clear();
             for (const QString& entry : old_files)
             {
                 if (entry == "instance.cfg"_L1 || entry == "mmc-pack.json"_L1)
                 {
                     continue;
                 }
-                InstanceTask::schedulePackFileRemoval(target->instanceRoot(),
-                                                      entry, files_to_remove,
-                                                      target->gameRoot());
-            }
-            if (!removeScheduledFiles(files_to_remove))
-            {
-                return;
+                InstanceTask::schedulePackFileRemoval(
+                    target->instanceRoot(), entry, m_pending_files_to_remove,
+                    target->gameRoot());
             }
 
             const QString old_version = target->getManagedPackVersionName();
+            m_pending_rename = false;
             if (!m_install_policy.isHeadless() && !explicit_target &&
-                !old_version.isEmpty() && target->name().contains(old_version) &&
-                askForChangingInstanceName(m_parent, target->name(), name()) ==
-                    InstanceNameChange::ShouldChange)
+                !old_version.isEmpty() && target->name().contains(old_version))
             {
-                target->setName(name());
+                QPointer<InstanceImportTask> self(this);
+                const auto change =
+                    askForChangingInstanceName(m_parent, target->name(), name());
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                if (isAbortRequested())
+                {
+                    emitAborted();
+                    return;
+                }
+                if (change == InstanceNameChange::ShouldChange)
+                {
+                    m_pending_rename = true;
+                }
             }
-
-            target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
-                                   m_managed_multimc.name,
-                                   m_managed_multimc.version_id,
-                                   m_managed_multimc.version_id);
-            target->setManagedPackSource(m_managed_multimc.source);
-            target->saveNow();
+            m_pending_multimc_metadata = true;
         }
 
         setOverride(true);

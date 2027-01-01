@@ -21,6 +21,8 @@ public:
     InstanceCreationTask();
     virtual ~InstanceCreationTask() = default;
 
+    [[nodiscard]] Result<> applyPreCommitChanges() override;
+
 protected:
     void executeTask() final override;
 

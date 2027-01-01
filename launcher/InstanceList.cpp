@@ -1378,11 +1378,17 @@ bool InstanceList::commitStagedInstance(const QString& path,
                                         const QString& group, bool overwrite,
                                         const QString& target, bool* permanent,
                                         bool* preserved, QString* committed_id,
-                                        bool* group_saved)
+                                        bool* group_saved, InstanceTask* task,
+                                        bool* pre_commit_done,
+                                        QString* error_out)
 {
     if (permanent != nullptr)
     {
         *permanent = false;
+    }
+    if (error_out != nullptr)
+    {
+        error_out->clear();
     }
     QString instance_id;
     if (!target.isEmpty())
@@ -1440,6 +1446,26 @@ bool InstanceList::commitStagedInstance(const QString& path,
                     *preserved = true;
                 }
             }
+            if (task != nullptr &&
+                (pre_commit_done == nullptr || !*pre_commit_done))
+            {
+                if (const auto res = task->applyPreCommitChanges(); !res)
+                {
+                    if (error_out != nullptr)
+                    {
+                        *error_out = res.error();
+                    }
+                    qCWarning(lcLauncher)
+                        << "Failed to apply pre-commit changes while "
+                           "overriding"
+                        << path << "to" << destination << ":" << res.error();
+                    return false;
+                }
+                if (pre_commit_done != nullptr)
+                {
+                    *pre_commit_done = true;
+                }
+            }
             if (!FS::mergeFolders(destination, path))
             {
                 qCWarning(lcLauncher)
@@ -1450,6 +1476,10 @@ bool InstanceList::commitStagedInstance(const QString& path,
             if (auto existing = getInstanceById(instance_id))
             {
                 existing->reloadSettings();
+                if (task != nullptr)
+                {
+                    task->applyPostCommitChanges(existing.get());
+                }
                 if (auto* profile = existing->getPackProfile())
                 {
                     if (const auto res = profile->reload(Net::Mode::Offline);

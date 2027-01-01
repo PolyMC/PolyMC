@@ -438,6 +438,13 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
         return result;
     }
 
+    if (has_import && result.m_import_path.trimmed().isEmpty())
+    {
+        result.m_mode = ParseMode::UsageError;
+        result.m_message = u"Option '--import' cannot be empty."_s;
+        return result;
+    }
+
     if (has_import && has_launch)
     {
         result.m_mode = ParseMode::UsageError;
