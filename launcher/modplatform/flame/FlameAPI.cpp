@@ -8,6 +8,7 @@
 
 #include "net/Request.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -219,6 +220,27 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons) const
     QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
 
     return NetJob::Ptr(net_job);
+}
+
+QString FlameAPI::getProjectBySlugURL(const QString& slug,
+                                      ResourceType type) const
+{
+    return u"https://api.curseforge.com/v1/mods/search?"
+           "gameId=432&classId=%1&slug=%2"_s
+        .arg(QString::number(getClassId(type)),
+             QString::fromUtf8(QUrl::toPercentEncoding(slug)));
+}
+
+NetJob::Ptr FlameAPI::getProjectBySlug(const QString& slug,
+                                       ResourceType type) const
+{
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    auto net_job = makeUniqueQObjectPtr<NetJob>(
+        u"Flame::GetProjectBySlug(%1)"_s.arg(slug),
+        app ? app->network() : nullptr);
+    net_job->addNetAction(
+        Net::Request::makeByteArray(QUrl(getProjectBySlugURL(slug, type))));
+    return net_job;
 }
 
 NetJob::Ptr FlameAPI::searchModpacks(const QString& query) const

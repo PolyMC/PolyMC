@@ -106,6 +106,8 @@ private Q_SLOTS:
         QTest::newRow("spaces only") << u"   "_s;
         QTest::newRow("internal space") << u"play example.com"_s;
         QTest::newRow("newline") << u"play.example.com\nfoo"_s;
+        QTest::newRow("c1 control") << u"play.example.com\u009b31m"_s;
+        QTest::newRow("line separator") << u"play.example.com\u2028foo"_s;
         QTest::newRow("empty host with port") << u":25565"_s;
         QTest::newRow("empty port") << u"example.com:"_s;
         QTest::newRow("port zero") << u"example.com:0"_s;

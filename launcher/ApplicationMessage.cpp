@@ -51,7 +51,8 @@ bool isValidCommandName(QStringView command) noexcept
     }
     for (const QChar ch : command)
     {
-        if (ch.unicode() <= 0x20 || ch.unicode() == 0x7f || ch.isSpace())
+        const char16_t code = ch.unicode();
+        if (code <= 0x20 || (code >= 0x7f && code <= 0x9f) || ch.isSpace())
         {
             return false;
         }
@@ -211,6 +212,10 @@ Result<> ApplicationMessageReply::parse(const QByteArray& input) noexcept
 
 Cli::ExitCode ApplicationMessageReply::cliExitCode() const noexcept
 {
+    if (!ok && exit_code == 0)
+    {
+        return Cli::ExitCode::GeneralFailure;
+    }
     if (exit_code >= 0 &&
         exit_code <= Cli::toInt(Cli::ExitCode::UserActionNeeded))
     {

@@ -132,14 +132,14 @@ public:
     [[nodiscard]] QString instanceConfigFolder() const;
 
     [[nodiscard]] QString name() const;
-    void setName(const QString& value);
+    bool setName(const QString& value);
     [[nodiscard]] QString windowTitle() const;
 
     [[nodiscard]] QString iconKey() const;
-    void setIconKey(const QString& value);
+    bool setIconKey(const QString& value);
 
     [[nodiscard]] QString notes() const;
-    void setNotes(const QString& value);
+    bool setNotes(const QString& value);
 
     [[nodiscard]] QString getPreLaunchCommand();
     [[nodiscard]] QString getPostExitCommand();

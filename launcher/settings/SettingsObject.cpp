@@ -143,12 +143,11 @@ QVariant SettingsObject::retrieveOwnValue(const Entry& entry) const
     return {};
 }
 
-void SettingsObject::writeOwnValue(const Entry& entry, const QVariant& value)
+bool SettingsObject::writeOwnValue(const Entry& entry, const QVariant& value)
 {
     if (!value.isValid())
     {
-        removeOwnKeys(entry);
-        return;
+        return removeOwnKeys(entry);
     }
 
     const QString& primary_key = entry.m_keys.first();
@@ -168,11 +167,12 @@ void SettingsObject::writeOwnValue(const Entry& entry, const QVariant& value)
     }
     if (changed)
     {
-        doSave();
+        return doSave();
     }
+    return true;
 }
 
-void SettingsObject::removeOwnKeys(const Entry& entry)
+bool SettingsObject::removeOwnKeys(const Entry& entry)
 {
     bool changed = false;
     for (const QString& key : entry.m_keys)
@@ -184,24 +184,23 @@ void SettingsObject::removeOwnKeys(const Entry& entry)
     }
     if (changed)
     {
-        doSave();
+        return doSave();
     }
+    return true;
 }
 
-void SettingsObject::doSave()
+bool SettingsObject::doSave()
 {
     if (m_read_only)
     {
-        return;
+        return true;
     }
     if (m_suspend_save_count > 0)
     {
         m_do_save = true;
+        return true;
     }
-    else
-    {
-        m_ini.saveFile(m_file_path);
-    }
+    return m_ini.saveFile(m_file_path);
 }
 
 QVariant SettingsObject::get(const QString& id) const
@@ -244,6 +243,16 @@ QVariant SettingsObject::getStored(const QString& id) const
     return get(id);
 }
 
+bool SettingsObject::hasStoredValue(const QString& id) const
+{
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
+    {
+        return false;
+    }
+    return retrieveOwnValue(it.value()).isValid();
+}
+
 QVariant SettingsObject::defaultValue(const QString& id) const
 {
     const auto it = m_entries.constFind(id);
@@ -277,26 +286,26 @@ bool SettingsObject::set(const QString& id, const QVariant& value)
     {
         return entry.m_parent->set(id, value);
     }
-    writeOwnValue(entry, value);
+    const bool saved = writeOwnValue(entry, value);
     Q_EMIT settingChanged(id, value);
-    return true;
+    return saved;
 }
 
-void SettingsObject::reset(const QString& id)
+bool SettingsObject::reset(const QString& id)
 {
     const auto it = m_entries.constFind(id);
     if (it == m_entries.constEnd())
     {
-        return;
+        return false;
     }
     const Entry& entry = it.value();
     if (entry.m_mode == Mode::Passthrough && !isGateOpen(entry))
     {
-        entry.m_parent->reset(id);
-        return;
+        return entry.m_parent->reset(id);
     }
-    removeOwnKeys(entry);
+    const bool saved = removeOwnKeys(entry);
     Q_EMIT settingReset(id);
+    return saved;
 }
 
 bool SettingsObject::contains(const QString& id) const
@@ -323,7 +332,7 @@ void SettingsObject::suspendSave()
     ++m_suspend_save_count;
 }
 
-void SettingsObject::resumeSave()
+bool SettingsObject::resumeSave()
 {
     if (m_suspend_save_count > 0)
     {
@@ -332,8 +341,13 @@ void SettingsObject::resumeSave()
     if (m_suspend_save_count == 0 && m_do_save)
     {
         m_do_save = false;
-        m_ini.saveFile(m_file_path);
+        if (m_read_only)
+        {
+            return true;
+        }
+        return m_ini.saveFile(m_file_path);
     }
+    return true;
 }
 
 #include "moc_SettingsObject.cpp"

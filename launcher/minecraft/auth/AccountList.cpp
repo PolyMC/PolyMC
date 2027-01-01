@@ -63,6 +63,131 @@ enum AccountListVersion
     MojangMSA = 3
 };
 
+namespace
+{
+
+QString accountListDescribeAmbiguous(QStringView selector,
+                                     const QList<AccountMatch>& matches)
+{
+    QStringList descriptions;
+    descriptions.reserve(matches.size());
+    for (const auto& match : matches)
+    {
+        const AccountData* data = match.account->accountData();
+        const QString name = data->minecraftProfile.name.isEmpty()
+                                 ? match.account->accountDisplayString()
+                                 : data->minecraftProfile.name;
+        QStringList details;
+        details.append(match.account->typeString());
+        if (data->type == AccountType::AuthlibInjector &&
+            !data->authlibInjectorBaseUrl.isEmpty())
+        {
+            details.append(data->authlibInjectorBaseUrl);
+        }
+        const QString id = match.account->profileId();
+        if (!id.isEmpty())
+        {
+            details.append(id);
+        }
+        descriptions.append(u"#%1 %2 (%3)"_s.arg(match.row).arg(
+            name, details.join(u", "_s)));
+    }
+    return AccountList::tr(
+               "Account '%1' is ambiguous and matches multiple accounts: %2. "
+               "Specify the profile ID, --type, or --index.")
+        .arg(selector.toString(), descriptions.join(u", "_s));
+}
+
+Result<AccountMatch, AccountLookupFailure> accountListSelectMatch(
+    QStringView selector, const QList<AccountMatch>& matches,
+    std::optional<int> index_filter)
+{
+    if (index_filter)
+    {
+        for (const auto& match : matches)
+        {
+            if (match.row == *index_filter)
+            {
+                return match;
+            }
+        }
+        return Unexpected(AccountLookupFailure{
+            AccountLookupError::NotFound,
+            AccountList::tr("Account '%1' has no match at index %2.")
+                .arg(selector.toString())
+                .arg(*index_filter),
+        });
+    }
+    if (matches.size() == 1)
+    {
+        return matches.first();
+    }
+    return Unexpected(AccountLookupFailure{
+        AccountLookupError::Ambiguous,
+        accountListDescribeAmbiguous(selector, matches),
+    });
+}
+
+std::optional<QString> backupDamagedListFile(const QString& list_path)
+{
+    const QFileInfo src_info(list_path);
+    if (!src_info.exists() && !src_info.isSymLink() && !src_info.isJunction())
+    {
+        return QString();
+    }
+
+    const QDir dir = src_info.dir();
+    const QString base = src_info.completeBaseName();
+    const QString suffix = src_info.suffix();
+    const QString ext = suffix.isEmpty() ? QString() : u"."_s + suffix;
+
+    QString candidate;
+    for (int index = 0;; ++index)
+    {
+        const QString name =
+            index == 0 ? u"%1-damaged%2"_s.arg(base, ext)
+                       : u"%1-damaged-%2%3"_s.arg(base).arg(index).arg(ext);
+        candidate = dir.filePath(name);
+        const QFileInfo dst_info(candidate);
+        if (!dst_info.exists() && !dst_info.isSymLink() &&
+            !dst_info.isJunction())
+        {
+            break;
+        }
+    }
+
+    if (!QFile::rename(list_path, candidate))
+    {
+        qCWarning(lcAuth) << "Failed to rename damaged account list"
+                          << list_path << "to" << candidate;
+        return std::nullopt;
+    }
+
+    const QFileInfo backup_info(candidate);
+    if (!backup_info.isDir() && !backup_info.isSymLink() &&
+        !backup_info.isJunction())
+    {
+        constexpr QFileDevice::Permissions k_group_other =
+            QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+            QFileDevice::ExeGroup | QFileDevice::ReadOther |
+            QFileDevice::WriteOther | QFileDevice::ExeOther;
+        const QFileDevice::Permissions current_perms =
+            QFile::permissions(candidate);
+        const QFileDevice::Permissions restricted_perms =
+            current_perms & ~k_group_other;
+        if (restricted_perms != current_perms)
+        {
+            QFile::setPermissions(candidate, restricted_perms);
+        }
+    }
+
+    qCWarning(lcAuth) << "Renamed damaged account list" << list_path << "to"
+                      << candidate;
+    return candidate;
+}
+
+}  // namespace
+
 AccountList::AccountList(QObject* parent) : QAbstractListModel(parent)
 {
     m_refreshTimer = new QTimer(this);
@@ -112,6 +237,106 @@ MinecraftAccountPtr AccountList::getAccountByProfileId(const QString& id) const
         return nullptr;
     }
     return at(row);
+}
+
+Result<AccountType> AccountList::parseAccountType(QStringView value)
+{
+    const QStringView trimmed = value.trimmed();
+    if (trimmed.compare("msa"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("microsoft"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::MSA;
+    }
+    if (trimmed.compare("offline"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::Offline;
+    }
+    if (trimmed.compare("authlib-injector"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::AuthlibInjector;
+    }
+    return Unexpected(
+        tr("Invalid account type '%1'. Expected 'msa', 'offline', or "
+           "'authlib-injector'.")
+            .arg(trimmed.toString()));
+}
+
+Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
+    QStringView selector, std::optional<AccountType> type_filter,
+    std::optional<int> index_filter) const
+{
+    const QStringView trimmed = selector.trimmed();
+    if (trimmed.isEmpty())
+    {
+        return Unexpected(AccountLookupFailure{
+            AccountLookupError::InvalidSelector,
+            tr("Account identifier cannot be empty."),
+        });
+    }
+
+    QList<AccountMatch> candidates;
+    candidates.reserve(m_accounts.size());
+    for (int i = 0; i < count(); ++i)
+    {
+        const MinecraftAccountPtr& account = m_accounts.at(i);
+        if (type_filter && account->accountData()->type != *type_filter)
+        {
+            continue;
+        }
+        candidates.append(AccountMatch{i, account});
+    }
+
+    QString stripped_selector = trimmed.toString();
+    stripped_selector.remove(u'-');
+    QList<AccountMatch> id_matches;
+    QList<AccountMatch> name_matches;
+
+    for (const auto& candidate : std::as_const(candidates))
+    {
+        const QString profile_id = candidate.account->profileId();
+        if (!profile_id.isEmpty())
+        {
+            QString stripped_id = profile_id;
+            stripped_id.remove(u'-');
+            if (profile_id == trimmed ||
+                (!stripped_selector.isEmpty() &&
+                 stripped_id.compare(stripped_selector, Qt::CaseInsensitive) ==
+                     0))
+            {
+                id_matches.append(candidate);
+            }
+        }
+
+        const QString profile_name =
+            candidate.account->accountData()->minecraftProfile.name;
+        bool matched_name =
+            !profile_name.isEmpty() &&
+            profile_name.compare(trimmed, Qt::CaseInsensitive) == 0;
+        if (!matched_name && !candidate.account->isOffline())
+        {
+            const QString display = candidate.account->accountDisplayString();
+            matched_name = !display.isEmpty() &&
+                           display.compare(trimmed, Qt::CaseInsensitive) == 0;
+        }
+        if (matched_name)
+        {
+            name_matches.append(candidate);
+        }
+    }
+
+    if (!id_matches.isEmpty())
+    {
+        return accountListSelectMatch(trimmed, id_matches, index_filter);
+    }
+    if (!name_matches.isEmpty())
+    {
+        return accountListSelectMatch(trimmed, name_matches, index_filter);
+    }
+
+    return Unexpected(AccountLookupFailure{
+        AccountLookupError::NotFound,
+        tr("Account '%1' not found.").arg(trimmed.toString()),
+    });
 }
 
 const MinecraftAccountPtr AccountList::at(int i) const
@@ -217,35 +442,119 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
     onListChanged();
 }
 
+Result<MinecraftAccountPtr, AccountAddFailure> AccountList::addOfflineAccount(
+    const QString& username, bool ignore_username_rules)
+{
+    const Result<> validation =
+        MinecraftAccount::validateOfflineUsername(username,
+                                                  ignore_username_rules);
+    if (!validation)
+    {
+        return Unexpected(AccountAddFailure{
+            AccountAddError::InvalidUsername,
+            validation.error(),
+        });
+    }
+
+    if (!drmCheck())
+    {
+        return Unexpected(AccountAddFailure{
+            AccountAddError::DrmBlocked,
+            tr("You must add a Microsoft account that owns Minecraft before "
+               "you can add an offline account."),
+        });
+    }
+
+    const MinecraftAccountPtr account =
+        MinecraftAccount::createOffline(username);
+    if (AccountTask* task = account->loginOffline())
+    {
+        task->start();
+    }
+
+    const int existing_row = findMatchingAccount(account);
+    const MinecraftAccountPtr replaced_account =
+        (existing_row >= 0) ? m_accounts[existing_row] : nullptr;
+    const MinecraftAccountPtr previous_default = m_defaultAccount;
+
+    const bool saved_autosave = m_autosave;
+    m_autosave = false;
+    addAccount(account);
+    if (count() == 1 && m_defaultAccount != account)
+    {
+        setDefaultAccount(account);
+    }
+    m_autosave = saved_autosave;
+
+    if (m_autosave && !saveList())
+    {
+        m_autosave = false;
+        if (replaced_account)
+        {
+            addAccount(replaced_account);
+        }
+        else
+        {
+            const int idx = findMatchingAccount(account);
+            if (idx >= 0)
+            {
+                removeAccountAt(idx);
+            }
+        }
+        if (m_defaultAccount != previous_default)
+        {
+            setDefaultAccount(previous_default);
+        }
+        m_autosave = saved_autosave;
+        m_last_save_ok = false;
+        return Unexpected(AccountAddFailure{
+            AccountAddError::SaveFailed,
+            tr("Failed to save the account list."),
+        });
+    }
+
+    return account;
+}
+
 void AccountList::removeAccount(QModelIndex index)
 {
-    const int row = index.row();
-    if (index.isValid() && row >= 0 && row < m_accounts.size())
+    if (index.isValid())
     {
-        const auto account = m_accounts[row];
-        const bool default_changed = (account == m_defaultAccount);
-        if (default_changed)
-        {
-            m_defaultAccount = nullptr;
-        }
-        const bool was_active = account->isActive();
-        account->disconnect(this);
-
-        beginRemoveRows(QModelIndex(), row, row);
-        m_accounts.removeAt(row);
-        endRemoveRows();
-
-        if (was_active)
-        {
-            Q_EMIT listActivityChanged();
-            endActivity();
-        }
-        onListChanged();
-        if (default_changed)
-        {
-            Q_EMIT defaultAccountChanged();
-        }
+        removeAccountAt(index.row());
     }
+}
+
+bool AccountList::removeAccountAt(int row)
+{
+    if (row < 0 || row >= m_accounts.size())
+    {
+        return false;
+    }
+
+    const auto account = m_accounts[row];
+    const bool default_changed = (account == m_defaultAccount);
+    if (default_changed)
+    {
+        m_defaultAccount = nullptr;
+    }
+    const bool was_active = account->isActive();
+    account->disconnect(this);
+
+    beginRemoveRows(QModelIndex(), row, row);
+    m_accounts.removeAt(row);
+    endRemoveRows();
+
+    if (was_active)
+    {
+        Q_EMIT listActivityChanged();
+        endActivity();
+    }
+    onListChanged();
+    if (default_changed)
+    {
+        Q_EMIT defaultAccountChanged();
+    }
+    return true;
 }
 
 MinecraftAccountPtr AccountList::defaultAccount() const
@@ -308,7 +617,20 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr account)
             }
             onDefaultAccountChanged();
         }
+        else
+        {
+            m_last_save_ok = true;
+        }
     }
+}
+
+bool AccountList::drmCheck() const
+{
+#ifdef LAUNCHER_STRICT_DRM
+    return anyAccountIsValid();
+#else
+    return true;
+#endif
 }
 
 void AccountList::accountChanged()
@@ -549,6 +871,8 @@ bool AccountList::setData(const QModelIndex& index, const QVariant& value,
 
 bool AccountList::loadList()
 {
+    m_load_error.clear();
+    m_needs_damaged_backup = false;
     if (m_listFilePath.isEmpty())
     {
         qCCritical(lcAuth) << "Can't load Mojang account list. No file path given and "
@@ -556,15 +880,22 @@ bool AccountList::loadList()
         return false;
     }
 
-    QFile file(m_listFilePath);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::ReadOnly))
+    const QFileInfo file_info(m_listFilePath);
+    if (!file_info.exists() && !file_info.isSymLink() &&
+        !file_info.isJunction())
     {
-        qCCritical(lcAuth) << u"Failed to read the account list file (%1)."_s
-                           .arg(m_listFilePath)
-                           .toUtf8();
+        qCDebug(lcAuth) << "Account list file does not exist yet:"
+                        << m_listFilePath;
+        return false;
+    }
+
+    QFile file(m_listFilePath);
+    if (file_info.isDir() || !file.open(QIODevice::ReadOnly))
+    {
+        m_load_error =
+            tr("Failed to read account list file '%1'.").arg(m_listFilePath);
+        m_needs_damaged_backup = true;
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
@@ -579,17 +910,23 @@ bool AccountList::loadList()
     // Fail if the JSON is invalid.
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcAuth) << u"Failed to parse account list file: %1 at offset %2"_s
-                           .arg(parse_error.errorString(),
-                                QString::number(parse_error.offset))
-                           .toUtf8();
+        m_load_error = tr("Failed to parse account list file '%1': %2 at "
+                          "offset %3.")
+                           .arg(m_listFilePath, parse_error.errorString(),
+                                QString::number(parse_error.offset));
+        m_needs_damaged_backup = true;
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
     // Make sure the root is an object.
     if (!json_document.isObject())
     {
-        qCCritical(lcAuth) << "Invalid account list JSON: Root should be an object.";
+        m_load_error =
+            tr("Invalid account list file '%1': root should be a JSON object.")
+                .arg(m_listFilePath);
+        m_needs_damaged_backup = true;
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
@@ -607,29 +944,13 @@ bool AccountList::loadList()
         break;
         default:
         {
-            if (m_read_only)
-            {
-                qCWarning(lcAuth)
-                    << "Unknown format version when loading account list"
-                    << m_listFilePath;
-                return false;
-            }
-            const QString new_name =
-                QFileInfo(m_listFilePath).dir().filePath(u"accounts-old.json"_s);
-            qCWarning(lcAuth) << "Unknown format version when loading account list. "
-                          "Existing one will be renamed to"
-                       << new_name;
-            // Attempt to rename the old version.
-            if (QFile::exists(new_name) && !QFile::remove(new_name))
-            {
-                qCWarning(lcAuth) << "Failed to remove existing backup account list"
-                           << new_name;
-            }
-            if (!file.rename(new_name))
-            {
-                qCWarning(lcAuth) << "Failed to rename account list" << m_listFilePath
-                           << "to" << new_name << ":" << file.errorString();
-            }
+            m_load_error =
+                tr("Unsupported account list format version in '%1'.")
+                    .arg(m_listFilePath);
+            m_needs_damaged_backup = true;
+            qCWarning(lcAuth)
+                << "Unknown format version when loading account list"
+                << m_listFilePath;
             return false;
         }
     }
@@ -637,10 +958,30 @@ bool AccountList::loadList()
 
 bool AccountList::loadV3(const QJsonObject& root)
 {
+    m_load_error.clear();
+    m_needs_damaged_backup = false;
     beginResetModel();
+    if (root.contains("accounts"_L1) && !root.value("accounts"_L1).isArray())
+    {
+        endResetModel();
+        m_load_error =
+            tr("Invalid account list file '%1': 'accounts' must be an array.")
+                .arg(m_listFilePath);
+        m_needs_damaged_backup = true;
+        qCCritical(lcAuth) << m_load_error.toUtf8();
+        return false;
+    }
+
+    int failed_entries = 0;
     const QJsonArray accounts = root.value("accounts"_L1).toArray();
     for (const QJsonValue& account_value : accounts)
     {
+        if (!account_value.isObject())
+        {
+            qCWarning(lcAuth) << "Failed to load an account.";
+            ++failed_entries;
+            continue;
+        }
         const QJsonObject account_object = account_value.toObject();
         const MinecraftAccountPtr account =
             MinecraftAccount::loadFromJsonV3(account_object);
@@ -663,14 +1004,24 @@ bool AccountList::loadV3(const QJsonObject& root)
         else
         {
             qCWarning(lcAuth) << "Failed to load an account.";
+            ++failed_entries;
         }
     }
     endResetModel();
+    if (failed_entries > 0)
+    {
+        m_load_error = tr("Failed to load %1 account(s) from '%2'.")
+                           .arg(failed_entries)
+                           .arg(m_listFilePath);
+        m_needs_damaged_backup = true;
+        return false;
+    }
     return true;
 }
 
 bool AccountList::saveList()
 {
+    m_last_save_ok = false;
     if (m_read_only)
     {
         return false;
@@ -681,11 +1032,20 @@ bool AccountList::saveList()
                        "no default set.";
         return false;
     }
-
     // make sure the parent folder exists
     if (!FS::ensureFilePathExists(m_listFilePath))
     {
         return false;
+    }
+
+    std::optional<QString> backup_path;
+    if (m_needs_damaged_backup)
+    {
+        backup_path = backupDamagedListFile(m_listFilePath);
+        if (!backup_path)
+        {
+            return false;
+        }
     }
 
     // make sure the file wasn't overwritten with a folder before (fixes a bug)
@@ -733,10 +1093,21 @@ bool AccountList::saveList()
         res)
     {
         qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
+        m_needs_damaged_backup = false;
+        m_last_save_ok = true;
         return true;
     }
     else
     {
+        if (backup_path && !backup_path->isEmpty())
+        {
+            if (!QFile::rename(*backup_path, m_listFilePath))
+            {
+                qCCritical(lcAuth)
+                    << "Failed to restore damaged account list from"
+                    << *backup_path << "to" << m_listFilePath;
+            }
+        }
         qCCritical(lcAuth) << "Failed to write the account list file:"
                            << res.error();
         return false;

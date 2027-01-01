@@ -788,9 +788,13 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     auto process = LaunchTask::create(instance.shared_from_this());
     auto* process_ptr = process.get();
 
-    APPLICATION->icons()->saveIcon(
-        instance.iconKey(), FS::pathCombine(instance.gameRoot(), u"icon.png"_s),
-        "PNG");
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+        app && app->icons())
+    {
+        app->icons()->saveIcon(
+            instance.iconKey(),
+            FS::pathCombine(instance.gameRoot(), u"icon.png"_s), "PNG");
+    }
 
     // print a header
     process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(

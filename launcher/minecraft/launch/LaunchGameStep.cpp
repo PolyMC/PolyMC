@@ -38,6 +38,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <memory>
@@ -285,12 +286,23 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
             return;
         }
         case LoggedProcess::Running:
+        {
+            const QPointer<LaunchGameStep> self(this);
+            const QPointer<LaunchTask> parent(m_parent);
             Q_EMIT logLine(
                 u"Minecraft process ID: %1\n\n"_s.arg(m_process.processId()),
                 MessageLevel::Launcher);
-            m_parent->setPid(m_process.processId());
-            m_parent->markGameLaunched();
-            m_parent->instance()->setLastLaunch();
+            if (!self || !parent || isFinished())
+            {
+                return;
+            }
+            parent->setPid(m_process.processId());
+            parent->instance()->setLastLaunch();
+            parent->markGameLaunched();
+            if (!self || !parent || isFinished() || parent->wasAborted())
+            {
+                return;
+            }
             if (m_mode == Mode::LauncherPart)
             {
                 m_process.write(m_launch_script.toUtf8());
@@ -298,6 +310,7 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
                 Q_EMIT readyForLaunch();
             }
             return;
+        }
         default:
             break;
     }

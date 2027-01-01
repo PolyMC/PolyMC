@@ -386,10 +386,11 @@ QString MinecraftInstance::name() const
     return m_settings->get(u"name"_s).toString();
 }
 
-void MinecraftInstance::setName(const QString& value)
+bool MinecraftInstance::setName(const QString& value)
 {
-    m_settings->set(u"name"_s, value);
+    const bool saved = m_settings->set(u"name"_s, value);
     Q_EMIT propertiesChanged(this);
+    return saved;
 }
 
 QString MinecraftInstance::windowTitle() const
@@ -404,10 +405,11 @@ QString MinecraftInstance::iconKey() const
     return m_settings->get(u"iconKey"_s).toString();
 }
 
-void MinecraftInstance::setIconKey(const QString& value)
+bool MinecraftInstance::setIconKey(const QString& value)
 {
-    m_settings->set(u"iconKey"_s, value);
+    const bool saved = m_settings->set(u"iconKey"_s, value);
     Q_EMIT propertiesChanged(this);
+    return saved;
 }
 
 QString MinecraftInstance::notes() const
@@ -415,9 +417,9 @@ QString MinecraftInstance::notes() const
     return m_settings->get(u"notes"_s).toString();
 }
 
-void MinecraftInstance::setNotes(const QString& value)
+bool MinecraftInstance::setNotes(const QString& value)
 {
-    m_settings->set(u"notes"_s, value);
+    return m_settings->set(u"notes"_s, value);
 }
 
 QString MinecraftInstance::getPreLaunchCommand()
@@ -917,8 +919,10 @@ ResourceFolderModel* MinecraftInstance::loaderModList() const
     {
         const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
+        const bool read_only = m_settings && m_settings->isReadOnly();
         m_loader_mod_list = std::make_unique<ResourceFolderModel>(
-            modsRoot(), ResourceFolderModel::Kind::Mod, is_indexed);
+            modsRoot(), ResourceFolderModel::Kind::Mod, is_indexed, nullptr,
+            read_only);
         m_loader_mod_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_loader_mod_list.get(),
@@ -933,8 +937,10 @@ ResourceFolderModel* MinecraftInstance::coreModList() const
     {
         const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
+        const bool read_only = m_settings && m_settings->isReadOnly();
         m_core_mod_list = std::make_unique<ResourceFolderModel>(
-            coreModsDir(), ResourceFolderModel::Kind::Mod, is_indexed);
+            coreModsDir(), ResourceFolderModel::Kind::Mod, is_indexed, nullptr,
+            read_only);
         m_core_mod_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_core_mod_list.get(),
@@ -947,8 +953,10 @@ ResourceFolderModel* MinecraftInstance::resourcePackList() const
 {
     if (!m_resource_pack_list)
     {
+        const bool read_only = m_settings && m_settings->isReadOnly();
         m_resource_pack_list = std::make_unique<ResourceFolderModel>(
-            resourcePacksDir(), ResourceFolderModel::Kind::ResourcePack, true);
+            resourcePacksDir(), ResourceFolderModel::Kind::ResourcePack, true,
+            nullptr, read_only);
         m_resource_pack_list->enableAdding(true);
         m_resource_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
@@ -962,8 +970,10 @@ ResourceFolderModel* MinecraftInstance::texturePackList() const
 {
     if (!m_texture_pack_list)
     {
+        const bool read_only = m_settings && m_settings->isReadOnly();
         m_texture_pack_list = std::make_unique<ResourceFolderModel>(
-            texturePacksDir(), ResourceFolderModel::Kind::TexturePack);
+            texturePacksDir(), ResourceFolderModel::Kind::TexturePack, false,
+            nullptr, read_only);
         m_texture_pack_list->enableAdding(true);
         m_texture_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
@@ -977,8 +987,10 @@ ResourceFolderModel* MinecraftInstance::shaderPackList() const
 {
     if (!m_shader_pack_list)
     {
+        const bool read_only = m_settings && m_settings->isReadOnly();
         m_shader_pack_list = std::make_unique<ResourceFolderModel>(
-            shaderPacksDir(), ResourceFolderModel::Kind::ShaderPack, true);
+            shaderPacksDir(), ResourceFolderModel::Kind::ShaderPack, true,
+            nullptr, read_only);
         m_shader_pack_list->enableAdding(true);
         m_shader_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
@@ -992,7 +1004,8 @@ WorldList* MinecraftInstance::worldList() const
 {
     if (!m_world_list)
     {
-        m_world_list = std::make_unique<WorldList>(worldDir());
+        const bool read_only = m_settings && m_settings->isReadOnly();
+        m_world_list = std::make_unique<WorldList>(worldDir(), read_only);
     }
     return m_world_list.get();
 }

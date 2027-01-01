@@ -229,6 +229,8 @@ private Q_SLOTS:
             << QByteArray("{\"command\":\"launch now\"}");
         QTest::newRow("control char command")
             << QByteArray("{\"command\":\"kill\\n\"}");
+        QTest::newRow("c1 control char command")
+            << QByteArray("{\"command\":\"kill\xc2\x9b\"}");
         QTest::newRow("numeric command") << QByteArray("{\"command\":42}");
         QTest::newRow("unknown top-level key")
             << QByteArray("{\"command\":\"activate\",\"extra\":1}");
@@ -275,6 +277,13 @@ private Q_SLOTS:
         QCOMPARE(minimal.ok, true);
         QCOMPARE(minimal.exit_code, 0);
         QVERIFY(minimal.message.isEmpty());
+        QCOMPARE(minimal.cliExitCode(), Cli::ExitCode::Success);
+
+        // ok=false with exitCode=0 must map to GeneralFailure, never Success.
+        ApplicationMessageReply failed_zero;
+        failed_zero.ok = false;
+        failed_zero.exit_code = 0;
+        QCOMPARE(failed_zero.cliExitCode(), Cli::ExitCode::GeneralFailure);
     }
 
     void test_applicationMessageReplyInvalid_data()
@@ -397,7 +406,7 @@ private Q_SLOTS:
                 QDataStream ds(&oversized, QIODevice::WriteOnly);
                 ds << static_cast<quint32>(64 * 1024 * 1024);
 
-                RawSocketWriteThread raw(app_id.toString(), oversized);
+                RawSocketWriteThread raw(server_peer.socketPath(), oversized);
                 raw.start();
                 QTRY_VERIFY_WITH_TIMEOUT(raw.isFinished(), 2000);
                 QVERIFY(raw.wait());
@@ -787,16 +796,19 @@ private Q_SLOTS:
         const QString unique_id =
             u"launch-cli-perm-%1"_s.arg(QCoreApplication::applicationPid());
         ApplicationId app_id = ApplicationId::fromCustomId(unique_id);
-        const QString sock_path =
-            QDir::cleanPath(QDir::tempPath()) + u'/' + app_id.toString();
+        QString sock_path;
+        {
+            LocalPeer path_probe(nullptr, app_id);
+            sock_path = path_probe.socketPath();
+        }
 
         // Simulate an older PolyMC build leaving behind a stale socket file
         // with group-writable permissions (0775) under umask 0002.
         UmaskGuard umask_guard(0002);
-        QLocalServer::removeServer(app_id.toString());
+        QLocalServer::removeServer(sock_path);
         {
             QLocalServer stale_server;
-            QVERIFY(stale_server.listen(app_id.toString()));
+            QVERIFY(stale_server.listen(sock_path));
             const QByteArray encoded = QFile::encodeName(sock_path);
             QCOMPARE(::chmod(encoded.constData(), 0775), 0);
             // Leave a stale socket file on disk with old 0775 permissions.
