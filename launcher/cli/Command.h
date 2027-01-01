@@ -91,8 +91,13 @@ public:
     [[nodiscard]] virtual QList<OptionSpec> options() const;
 
     [[nodiscard]] virtual bool changesData() const noexcept = 0;
+    [[nodiscard]] virtual bool changesData(
+        const ParsedCommandArgs& args) const noexcept;
     [[nodiscard]] virtual bool needsLauncherSubsystems() const noexcept;
+    [[nodiscard]] virtual bool supportsForwarding() const noexcept;
 
+    [[nodiscard]] virtual bool handleAlreadyRunning(const Context& context,
+                                                    ExitCode& out_code);
     [[nodiscard]] virtual std::optional<ApplicationMessage> buildForwardMessage(
         const Context& context) const;
     virtual void onForwarded(const Context& context,

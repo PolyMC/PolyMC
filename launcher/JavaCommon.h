@@ -1,5 +1,6 @@
 #pragma once
 #include "QObjectPtr.h"
+#include "Result.h"
 #include <java/JavaChecker.h>
 
 #include <QObject>
@@ -12,6 +13,7 @@
  */
 namespace JavaCommon
 {
+[[nodiscard]] Result<> validateJVMArgs(const QString& args);
 bool checkJVMArgs(const QString& args, QWidget* parent);
 
 // Show a dialog saying that the Java binary was usable

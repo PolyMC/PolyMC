@@ -155,9 +155,12 @@ public:
                                    const QString& staging_path);
     [[nodiscard]] static bool hasPackFile(const QString& game_root,
                                           QStringView relative_path);
-    static void schedulePackFileRemoval(const QString& game_root,
+    [[nodiscard]] static bool isProtectedWorldPath(const QString& game_root,
+                                                   const QString& path);
+    static void schedulePackFileRemoval(const QString& base_root,
                                         QStringView relative_path,
-                                        QStringList& out);
+                                        QStringList& out,
+                                        const QString& game_root = QString());
 
 protected:
     enum class ExistingInstanceAction

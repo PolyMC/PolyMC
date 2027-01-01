@@ -254,7 +254,8 @@ void ModrinthCheckUpdate::checkNextSource()
     const auto& batch = m_pending_sources.first();
     auto job = ModrinthAPI(batch.source)
                    .latestVersions(batch.mappings.keys(), m_hash_format,
-                                   m_game_versions, m_loaders);
+                                   m_game_versions, m_loaders,
+                                   m_resource_type);
 
     setStatus(
         tr("Waiting for API response from %1").arg(batch.source.displayName()));

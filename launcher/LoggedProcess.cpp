@@ -39,6 +39,11 @@
 #include <QChar>
 #include <QDebug>
 
+#if defined(Q_OS_UNIX)
+#include <signal.h>
+#include <sys/types.h>
+#endif
+
 using namespace Qt::StringLiterals;
 
 LoggedProcess::LoggedProcess(QObject* parent) : QProcess(parent)
@@ -128,8 +133,17 @@ void LoggedProcess::on_exit(int code, QProcess::ExitStatus status)
     m_out_leftover.clear();
     m_err_leftover.clear();
 
+    bool is_aborted = m_is_aborting;
+#if defined(Q_OS_UNIX)
+    if (m_termination_requested && status == QProcess::CrashExit &&
+        code == SIGTERM)
+    {
+        is_aborted = true;
+    }
+    m_termination_requested = false;
+#endif
     // based on state, send signals
-    if (!m_is_aborting)
+    if (!is_aborted)
     {
         if (status == QProcess::NormalExit)
         {
@@ -186,6 +200,28 @@ void LoggedProcess::kill()
     {
         Q_EMIT suspendStateChanged();
     }
+}
+
+void LoggedProcess::terminate()
+{
+#if defined(Q_OS_UNIX)
+    m_termination_requested = true;
+#endif
+    QProcess::terminate();
+    if (m_suspender.resume())
+    {
+        Q_EMIT suspendStateChanged();
+    }
+#if defined(Q_OS_UNIX)
+    else if (m_suspender.isAttached())
+    {
+        m_suspender.wake();
+    }
+    else if (const qint64 pid = processId(); pid > 0)
+    {
+        ::kill(static_cast<pid_t>(pid), SIGCONT);
+    }
+#endif
 }
 
 bool LoggedProcess::canSuspend() const

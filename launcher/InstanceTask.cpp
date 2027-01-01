@@ -19,6 +19,94 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+bool isSavesPathSegment(QStringView segment) noexcept
+{
+#ifdef Q_OS_WIN
+    while (segment.endsWith(u' ') || segment.endsWith(u'.'))
+    {
+        segment.chop(1);
+    }
+#endif
+    return segment.compare("saves"_L1, Qt::CaseInsensitive) == 0;
+}
+
+bool isGameDirPathSegment(QStringView segment, QStringView extra_name) noexcept
+{
+#ifdef Q_OS_WIN
+    while (segment.endsWith(u' ') || segment.endsWith(u'.'))
+    {
+        segment.chop(1);
+    }
+#endif
+    if (segment.compare(".minecraft"_L1, Qt::CaseInsensitive) == 0 ||
+        segment.compare("minecraft"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return true;
+    }
+    return !extra_name.isEmpty() &&
+           segment.compare(extra_name, Qt::CaseInsensitive) == 0;
+}
+
+bool isRelativePathUnderSaves(QStringView relative_path) noexcept
+{
+    const QString cleaned = FS::cleanRelativePath(relative_path);
+    if (cleaned.isEmpty())
+    {
+        return false;
+    }
+    const QStringView view(cleaned);
+    const qsizetype slash = view.indexOf(u'/');
+    const QStringView first = slash < 0 ? view : view.first(slash);
+    return isSavesPathSegment(first);
+}
+
+bool isRelativePathUnderInstanceSaves(QStringView relative_path,
+                                      QStringView game_dir_name) noexcept
+{
+    const QString cleaned = FS::cleanRelativePath(relative_path);
+    if (cleaned.isEmpty())
+    {
+        return false;
+    }
+    const QStringView view(cleaned);
+    const qsizetype first_slash = view.indexOf(u'/');
+    if (first_slash < 0)
+    {
+        return false;
+    }
+    const QStringView first = view.first(first_slash);
+    if (!isGameDirPathSegment(first, game_dir_name))
+    {
+        return false;
+    }
+    const QStringView rest = view.sliced(first_slash + 1);
+    const qsizetype second_slash = rest.indexOf(u'/');
+    const QStringView second =
+        second_slash < 0 ? rest : rest.first(second_slash);
+    return isSavesPathSegment(second);
+}
+
+bool isLexicallyUnderSaves(const QString& root, const QString& candidate)
+{
+    if (root.isEmpty() || candidate.isEmpty())
+    {
+        return false;
+    }
+    const QString clean_root =
+        QDir::cleanPath(QFileInfo(root).absoluteFilePath());
+    const QString clean_candidate =
+        QDir::cleanPath(QFileInfo(candidate).absoluteFilePath());
+    if (clean_root.isEmpty() || clean_candidate.isEmpty())
+    {
+        return false;
+    }
+    const QString rel = QDir(clean_root).relativeFilePath(clean_candidate);
+    return isRelativePathUnderSaves(rel);
+}
+}  // namespace
+
 InstanceNameChange askForChangingInstanceName(QWidget* parent,
                                               const QString& previous,
                                               const QString& updated)
@@ -128,23 +216,79 @@ bool InstanceTask::hasPackFile(const QString& game_root,
     return resolved && QFileInfo::exists(*resolved);
 }
 
-void InstanceTask::schedulePackFileRemoval(const QString& game_root,
+bool InstanceTask::isProtectedWorldPath(const QString& game_root,
+                                        const QString& path)
+{
+    if (game_root.isEmpty() || path.isEmpty())
+    {
+        return false;
+    }
+
+    const QString saves_dir = FS::pathCombine(game_root, u"saves"_s);
+    if (FS::isPathInside(saves_dir, path, true))
+    {
+        return true;
+    }
+    if (isLexicallyUnderSaves(game_root, path))
+    {
+        return true;
+    }
+    const QString canon_game_root = QFileInfo(game_root).canonicalFilePath();
+    const QString canon_path = QFileInfo(path).canonicalFilePath();
+    return !canon_game_root.isEmpty() && !canon_path.isEmpty() &&
+           isLexicallyUnderSaves(canon_game_root, canon_path);
+}
+
+void InstanceTask::schedulePackFileRemoval(const QString& base_root,
                                            QStringView relative_path,
-                                           QStringList& out)
+                                           QStringList& out,
+                                           const QString& game_root)
 {
     if (relative_path.isEmpty())
     {
         return;
     }
 
+    const QString effective_game_root =
+        game_root.isEmpty() ? base_root : game_root;
+    const bool same_root =
+        game_root.isEmpty() ||
+        QDir::cleanPath(QFileInfo(base_root).absoluteFilePath()) ==
+            QDir::cleanPath(QFileInfo(game_root).absoluteFilePath());
+    if (same_root)
+    {
+        if (isRelativePathUnderSaves(relative_path))
+        {
+            qCDebug(lcLauncher)
+                << "Preserving world path from removal:" << relative_path;
+            return;
+        }
+    }
+    else
+    {
+        const QString game_dir_name = QFileInfo(game_root).fileName();
+        if (isRelativePathUnderInstanceSaves(relative_path, game_dir_name))
+        {
+            qCDebug(lcLauncher)
+                << "Preserving world path from removal:" << relative_path;
+            return;
+        }
+    }
+
     const QString alternate = Resource::toggleDisabledSuffix(relative_path);
     for (const QStringView candidate : {relative_path, QStringView(alternate)})
     {
-        const auto resolved = FS::resolvePathInside(game_root, candidate);
+        const auto resolved = FS::resolvePathInside(base_root, candidate);
         if (!resolved)
         {
             qCWarning(lcLauncher)
                 << "Refusing to schedule unsafe path for removal:" << candidate;
+            continue;
+        }
+        if (isProtectedWorldPath(effective_game_root, *resolved))
+        {
+            qCDebug(lcLauncher)
+                << "Preserving world path from removal:" << candidate;
             continue;
         }
         if (QFileInfo::exists(*resolved))

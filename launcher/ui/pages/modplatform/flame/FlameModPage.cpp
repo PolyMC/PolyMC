@@ -34,6 +34,7 @@
  */
 
 #include "FlameModPage.h"
+#include "modplatform/ContentUtils.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "ui_ModPage.h"
 
@@ -69,34 +70,9 @@ bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& version,
                                    QString minecraft,
                                    ModAPI::ModLoaderTypes loaders) const
 {
-    if (version.downloadUrl.isEmpty())
-    {
-        return false;
-    }
-
-    if (!minecraft.isEmpty() && !version.mcVersion.contains(minecraft))
-    {
-        return false;
-    }
-
-    if (m_resourceType == ModAPI::Mod && loaders != ModAPI::Unspecified &&
-        !version.loaders.isEmpty())
-    {
-        const auto loader_strings = FlameAPI::getModLoaderStrings(loaders);
-        if (!loader_strings.isEmpty())
-        {
-            for (const auto& remote_loader : std::as_const(version.loaders))
-            {
-                if (loader_strings.contains(remote_loader))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-
-    return true;
+    return ModPlatform::isVersionCompatible(ModPlatform::Provider::FLAME,
+                                            m_resourceType, version, minecraft,
+                                            loaders);
 }
 
 bool FlameModPage::optedOut(ModPlatform::IndexedVersion& version) const

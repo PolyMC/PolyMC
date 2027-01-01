@@ -347,10 +347,13 @@ Result<> verifyJavaInstall(LaunchTask& task)
     return Unexpected(u"Incompatible Java major version"_s);
 }
 
-Result<> quitAfterGameStop(LaunchTask&)
+Result<> quitAfterGameStop(LaunchTask& task)
 {
-    QMetaObject::invokeMethod(APPLICATION, &QCoreApplication::quit,
-                              Qt::QueuedConnection);
+    if (!task.isHeadless())
+    {
+        QMetaObject::invokeMethod(APPLICATION, &QCoreApplication::quit,
+                                  Qt::QueuedConnection);
+    }
     return {};
 }
 

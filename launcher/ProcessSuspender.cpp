@@ -401,3 +401,16 @@ bool ProcessSuspender::resume()
     m_suspended = false;
     return true;
 }
+
+bool ProcessSuspender::wake()
+{
+#if defined(Q_OS_UNIX)
+    if (!isAttached() || m_suspended)
+    {
+        return false;
+    }
+    return sendSignal(m_process, false);
+#else
+    return false;
+#endif
+}

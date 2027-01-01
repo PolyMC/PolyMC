@@ -643,7 +643,8 @@ void InstanceImportTask::processMultiMC()
                     continue;
                 }
                 InstanceTask::schedulePackFileRemoval(target->instanceRoot(),
-                                                      entry, files_to_remove);
+                                                      entry, files_to_remove,
+                                                      target->gameRoot());
             }
             if (!removeScheduledFiles(files_to_remove))
             {

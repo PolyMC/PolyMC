@@ -35,13 +35,10 @@
 
 #include <QFileInfo>
 #include <QFileDialog>
-#include <QFile>
 #include <QMessageBox>
 #include <QMimeDatabase>
 #include <QPixmap>
-#include <QRegularExpression>
 #include <QString>
-#include <QUrl>
 #include <QVariant>
 
 #include <FileSystem.h>
@@ -70,37 +67,10 @@ void SkinUploadDialog::onButtonBoxAccepted()
     {
         if (!input.isEmpty())
         {
-            static const QRegularExpression url_prefix_matcher(
-                QRegularExpression::anchoredPattern(u"([a-z]+)://.+"_s));
-            QString file_name;
-            // it has an URL prefix -> it is an URL
-            if (url_prefix_matcher.matchView(input).hasMatch())
+            const auto skin_data = ProfileServiceAction::loadSkinFile(input);
+            if (!skin_data)
             {
-                const QUrl file_url(input);
-                if (!file_url.isValid())
-                {
-                    message = tr(
-                        "You cannot use an invalid URL for uploading skins.");
-                    break;
-                }
-                // local?
-                if (!file_url.isLocalFile())
-                {
-                    message =
-                        tr("Using remote URLs for setting skins is not "
-                           "implemented yet.");
-                    break;
-                }
-                file_name = file_url.toLocalFile();
-            }
-            else
-            {
-                // just assume it's a path then
-                file_name = input;
-            }
-            if (!QFile::exists(file_name))
-            {
-                message = tr("Skin file does not exist!");
+                message = skin_data.error().message;
                 break;
             }
             ProfileServiceAction::SkinModel model =
@@ -112,12 +82,6 @@ void SkinUploadDialog::onButtonBoxAccepted()
             else if (ui->alexBtn->isChecked())
             {
                 model = ProfileServiceAction::SkinModel::Alex;
-            }
-            const auto skin_data = FS::read(file_name);
-            if (!skin_data)
-            {
-                message = tr("Skin file could not be read!");
-                break;
             }
             skin_upload.addTask(ProfileServiceAction::uploadSkin(
                 m_acct->accessToken(), skin_data.value(), model));

@@ -18,7 +18,10 @@
 #include "cli/InstanceLookup.h"
 
 #include "InstanceList.h"
+#include "cli/Output.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QList>
 
 using namespace Qt::StringLiterals;
@@ -103,6 +106,27 @@ Expected<InstancePtr, InstanceLookupError> resolveInstance(
     return Unexpected(InstanceLookupError{
         ExitCode::NotFound,
         u"Instance '%1' not found."_s.arg(id_or_name.toString()), {}});
+}
+
+InstancePtr resolveInstanceOrWriteError(const InstanceList* list,
+                                        QStringView id_or_name, Output& output,
+                                        ExitCode& error_code)
+{
+    const auto lookup = resolveInstance(list, id_or_name);
+    if (lookup)
+    {
+        return lookup.value();
+    }
+    QJsonObject details;
+    if (!lookup.error().m_matching_ids.isEmpty())
+    {
+        details.insert(
+            u"matchingIds"_s,
+            QJsonArray::fromStringList(lookup.error().m_matching_ids));
+    }
+    error_code = lookup.error().m_code;
+    output.writeError(error_code, lookup.error().m_message, details);
+    return nullptr;
 }
 
 }  // namespace Cli

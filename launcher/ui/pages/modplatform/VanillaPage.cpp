@@ -46,7 +46,7 @@
 
 #include "Application.h"
 #include "BaseVersionList.h"
-#include "Version.h"
+#include "InstanceOperations.h"
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
@@ -202,31 +202,35 @@ void VanillaPage::loaderFilterChanged()
     }
     else if (ui->fabricFilter->isChecked())
     {
-        if (Version(minecraft_version).supportsFabricOrQuilt())
-        {  // Fabric/Quilt supported
+        m_selectedLoader = u"net.fabricmc.fabric-loader"_s;
+        const auto* loader = InstanceOperations::findModLoader(m_selectedLoader);
+        if (loader && InstanceOperations::isLoaderCompatibleWithMinecraft(
+                          *loader, minecraft_version))
+        {
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);
         }
         else
-        {  // Fabric/Quilt unsupported
+        {
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u"AAA"_s);  // clear list
         }
-        m_selectedLoader = u"net.fabricmc.fabric-loader"_s;
     }
     else if (ui->quiltFilter->isChecked())
     {
-        if (Version(minecraft_version).supportsFabricOrQuilt())
-        {  // Fabric/Quilt supported
+        m_selectedLoader = u"org.quiltmc.quilt-loader"_s;
+        const auto* loader = InstanceOperations::findModLoader(m_selectedLoader);
+        if (loader && InstanceOperations::isLoaderCompatibleWithMinecraft(
+                          *loader, minecraft_version))
+        {
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);
         }
         else
-        {  // Fabric/Quilt unsupported
+        {
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u"AAA"_s);  // clear list
         }
-        m_selectedLoader = u"org.quiltmc.quilt-loader"_s;
     }
     else if (ui->liteLoaderFilter->isChecked())
     {

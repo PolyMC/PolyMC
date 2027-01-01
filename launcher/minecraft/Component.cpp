@@ -37,7 +37,11 @@
 #include <meta/Index.h>
 #include "Component.h"
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonParseError>
 #include <QDebug>
 #include <set>
 
@@ -51,6 +55,68 @@
 #include "Application.h"
 
 #include <assert.h>
+
+namespace
+{
+Meta::Index* currentMetaIndex() noexcept
+{
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    return app ? app->metadataIndex() : nullptr;
+}
+
+VersionFilePtr createErrorVersionFile(const QString& id, const QString& error)
+{
+    auto error_file = std::make_shared<VersionFile>();
+    error_file->uid = error_file->name = id;
+    error_file->addProblem(ProblemSeverity::Error, error);
+    return error_file;
+}
+
+VersionFilePtr parseCustomPatchFile(const QFileInfo& info)
+{
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QFile::ReadOnly))
+    {
+        return createErrorVersionFile(
+            info.completeBaseName(),
+            QObject::tr("Unable to open the version file %1: %2.")
+                .arg(info.fileName(), file.errorString()));
+    }
+    QJsonParseError error;
+    const QByteArray data = file.readAll();
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &error);
+    file.close();
+    if (error.error != QJsonParseError::NoError)
+    {
+        int line = 1;
+        int column = 0;
+        for (int i = 0; i < error.offset; ++i)
+        {
+            if (data[i] == '\n')
+            {
+                ++line;
+                column = 0;
+                continue;
+            }
+            ++column;
+        }
+        return createErrorVersionFile(
+            info.completeBaseName(),
+            QObject::tr("Unable to process the version file %1: %2 at line %3 "
+                        "column %4.")
+                .arg(info.fileName(), error.errorString())
+                .arg(line)
+                .arg(column));
+    }
+    auto res = OneSixVersionFormat::versionFileFromJson(
+        doc, info.absoluteFilePath(), false);
+    if (!res)
+    {
+        return createErrorVersionFile(info.completeBaseName(), res.error());
+    }
+    return std::move(res).value();
+}
+}  // namespace
 
 Component::Component(PackProfile* parent, const QString& uid)
 {
@@ -109,14 +175,18 @@ std::shared_ptr<class VersionFile> Component::getVersionFile() const
 
 std::shared_ptr<class Meta::VersionList> Component::getVersionList() const
 {
-    const auto index = APPLICATION->metadataIndex();
-    if (!index->isLoaded())
+    auto* meta = currentMetaIndex();
+    if (!meta)
     {
-        index->load(Net::Mode::Offline);
+        return nullptr;
     }
-    if (index->hasUid(m_uid))
+    if (!meta->isLoaded())
     {
-        return index->get(m_uid);
+        meta->load(Net::Mode::Offline);
+    }
+    if (meta->hasUid(m_uid))
+    {
+        return meta->get(m_uid);
     }
     return nullptr;
 }
@@ -127,6 +197,10 @@ QString Component::getID() const
 }
 QString Component::getName() const
 {
+    if (m_file && !m_file->name.isEmpty())
+    {
+        return m_file->name;
+    }
     if (!m_cachedName.isEmpty())
     {
         return m_cachedName;
@@ -135,6 +209,10 @@ QString Component::getName() const
 }
 QString Component::getVersion() const
 {
+    if (m_file && !m_file->version.isEmpty())
+    {
+        return m_file->version;
+    }
     return m_cachedVersion;
 }
 QString Component::getFilename() const
@@ -192,7 +270,8 @@ bool Component::isRemovable() const
 }
 bool Component::isRevertible() const
 {
-    return isCustom() && APPLICATION->metadataIndex()->hasUid(m_uid);
+    auto* meta = currentMetaIndex();
+    return isCustom() && meta && meta->hasUid(m_uid);
 }
 bool Component::isMoveable() const
 {
@@ -263,9 +342,9 @@ void Component::setVersion(const QString& version)
             // we don't have a file, therefore we are loaded with metadata
             m_cachedVersion = version;
             // see if the meta version is loaded
-            const auto meta_version =
-                APPLICATION->metadataIndex()->get(m_uid, version);
-            if (meta_version->isLoaded())
+            auto* meta = currentMetaIndex();
+            const auto meta_version = meta ? meta->get(m_uid, version) : nullptr;
+            if (meta_version && meta_version->isLoaded())
             {
                 // if yes, we can continue with that.
                 m_metaVersion = meta_version;
@@ -329,13 +408,19 @@ bool Component::revert()
     {
         // file gone...
         m_file.reset();
+        m_cachedVersion = m_version;
+        m_cachedName.clear();
+        m_cachedRequires.clear();
+        m_cachedConflicts.clear();
+        m_cachedVolatile = false;
 
         // check local cache for metadata...
-        const auto version =
-            APPLICATION->metadataIndex()->get(m_uid, m_version);
-        if (version->isLoaded())
+        auto* meta = currentMetaIndex();
+        const auto version = meta ? meta->get(m_uid, m_version) : nullptr;
+        if (version && version->isLoaded())
         {
             m_metaVersion = version;
+            updateCachedData();
         }
         else
         {
@@ -345,6 +430,33 @@ bool Component::revert()
         Q_EMIT dataChanged();
     }
     return result;
+}
+
+bool Component::loadLocalPatch(bool allow_write_uid_fix)
+{
+    const QString custom_patch_filename = getFilename();
+    if (custom_patch_filename.isEmpty() || !QFile::exists(custom_patch_filename))
+    {
+        return false;
+    }
+    auto file = parseCustomPatchFile(QFileInfo(custom_patch_filename));
+    if (file->uid != m_uid)
+    {
+        file->uid = m_uid;
+        if (allow_write_uid_fix)
+        {
+            if (const auto res = FS::write(
+                    custom_patch_filename,
+                    OneSixVersionFormat::versionFileToJson(file).toJson());
+                !res)
+            {
+                qCWarning(lcMinecraft) << res.error();
+            }
+        }
+    }
+    m_file = std::move(file);
+    m_loaded = true;
+    return true;
 }
 
 namespace

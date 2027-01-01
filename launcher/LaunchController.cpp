@@ -45,6 +45,7 @@
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/ProfileSetupDialog.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDialog>
 #include <QHash>
@@ -183,22 +184,487 @@ private:
 };
 }  // namespace
 
+namespace LaunchControllerDetail
+{
+enum class MatchField
+{
+    ProfileId,
+    ProfileName,
+    DisplayString,
+};
+
+struct UniqueMatchResult
+{
+    MinecraftAccountPtr account;
+    int count = 0;
+};
+
+UniqueMatchResult findAccountsByField(const AccountList& accounts,
+                                      const QString& target, MatchField field)
+{
+    UniqueMatchResult result;
+    for (int i = 0; i < accounts.count(); ++i)
+    {
+        const MinecraftAccountPtr account = accounts.at(i);
+        bool matches = false;
+        switch (field)
+        {
+            case MatchField::ProfileId:
+                matches = !account->profileId().isEmpty() &&
+                          account->profileId() == target;
+                break;
+            case MatchField::ProfileName:
+                matches = account->profileName() == target;
+                break;
+            case MatchField::DisplayString:
+                matches = !account->isOffline() &&
+                          account->accountDisplayString() == target;
+                break;
+        }
+        if (matches)
+        {
+            if (result.count == 0)
+            {
+                result.account = account;
+            }
+            ++result.count;
+        }
+    }
+    return result;
+}
+}  // namespace LaunchControllerDetail
+
 LaunchController::LaunchController(QObject* parent) : Task(parent)
 {
 }
 
+LaunchController::~LaunchController()
+{
+    if (m_accountRefreshTask)
+    {
+        disconnect(m_accountRefreshTask.data(), nullptr, this, nullptr);
+    }
+}
+
+Result<> LaunchController::validateOfflinePlayerName(QStringView name)
+{
+    if (name.trimmed().isEmpty())
+    {
+        return Unexpected(tr("Offline player name cannot be empty."));
+    }
+    for (const QChar ch : name)
+    {
+        const char16_t code = ch.unicode();
+        if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code == 0x2028 ||
+            code == 0x2029)
+        {
+            return Unexpected(
+                tr("Offline player name cannot contain control characters."));
+        }
+    }
+    return {};
+}
+
+Result<MinecraftAccountPtr, LaunchController::AccountLookupFailure>
+LaunchController::resolveAccount(const AccountList& accounts,
+                                 QStringView identifier)
+{
+    using namespace LaunchControllerDetail;
+
+    const QString target = identifier.toString();
+    if (target.isEmpty())
+    {
+        return Unexpected(AccountLookupFailure{
+            AccountLookupError::NotFound,
+            tr("Account identifier cannot be empty.")});
+    }
+
+    const MatchField fields[] = {
+        MatchField::ProfileId,
+        MatchField::ProfileName,
+        MatchField::DisplayString,
+    };
+    for (const MatchField field : fields)
+    {
+        const auto match = findAccountsByField(accounts, target, field);
+        if (match.count == 1)
+        {
+            return match.account;
+        }
+        if (match.count > 1)
+        {
+            const QString msg =
+                field == MatchField::ProfileId
+                    ? tr("Account \"%1\" matches %2 accounts.")
+                          .arg(target)
+                          .arg(match.count)
+                    : tr("Account \"%1\" matches %2 accounts; specify the "
+                         "profile ID instead.")
+                          .arg(target)
+                          .arg(match.count);
+            return Unexpected(
+                AccountLookupFailure{AccountLookupError::Ambiguous, msg});
+        }
+    }
+
+    return Unexpected(AccountLookupFailure{
+        AccountLookupError::NotFound,
+        tr("Account \"%1\" was not found.").arg(target)});
+}
+
+namespace LaunchControllerDetail
+{
+constexpr const char* k_demo_unsupported_error = QT_TRANSLATE_NOOP(
+    "LaunchController",
+    "This instance does not support demo mode (requires Minecraft 1.3.1 or "
+    "newer).");
+}  // namespace LaunchControllerDetail
+
+LaunchController::LoginDecision LaunchController::evaluateLogin(
+    const MinecraftAccountPtr& account, bool online, bool demo,
+    bool supports_demo, const QString& offline_player_name, bool interactive,
+    const QString& refresh_error, bool refresh_attempted)
+{
+    LoginDecision decision;
+    if (!account)
+    {
+        decision.failure_kind = FailureKind::Authentication;
+        decision.error = tr("No account selected for launch.");
+        return decision;
+    }
+
+    if (demo && !supports_demo)
+    {
+        decision.failure_kind = FailureKind::Launch;
+        decision.error = tr(LaunchControllerDetail::k_demo_unsupported_error);
+        return decision;
+    }
+
+    if (!offline_player_name.isEmpty())
+    {
+        if (online)
+        {
+            decision.failure_kind = FailureKind::Launch;
+            decision.error =
+                tr("Offline player name can only be used in offline or demo "
+                   "mode.");
+            return decision;
+        }
+        if (const auto res = validateOfflinePlayerName(offline_player_name);
+            !res)
+        {
+            decision.failure_kind = FailureKind::Launch;
+            decision.error = res.error();
+            return decision;
+        }
+    }
+
+    auto session = std::make_shared<AuthSession>();
+    session->wants_online = online;
+    session->demo = demo;
+    account->fillSession(session);
+
+    // Launch immediately in true offline mode
+    if (account->isOffline())
+    {
+        if (!online && !offline_player_name.isEmpty())
+        {
+            session->MakeOffline(offline_player_name);
+        }
+        decision.action = LoginDecision::Action::Ready;
+        decision.session = std::move(session);
+        return decision;
+    }
+
+    switch (account->accountState())
+    {
+        case AccountState::Offline:
+        {
+            if (!interactive && online)
+            {
+                if (!refresh_attempted)
+                {
+                    decision.action = LoginDecision::Action::NeedsRefresh;
+                    return decision;
+                }
+                decision.failure_kind = FailureKind::Network;
+                decision.error =
+                    refresh_error.isEmpty()
+                        ? tr("Account is offline and cannot launch in online "
+                             "mode.")
+                        : refresh_error;
+                return decision;
+            }
+            session->wants_online = false;
+            [[fallthrough]];
+        }
+        case AccountState::Online:
+        {
+            if (account->ownsMinecraft())
+            {
+                if (!account->hasProfile())
+                {
+                    if (interactive)
+                    {
+                        decision.action =
+                            LoginDecision::Action::NeedsProfileSetup;
+                        decision.session = std::move(session);
+                        return decision;
+                    }
+                    decision.failure_kind = FailureKind::UserActionNeeded;
+                    decision.error =
+                        tr("This account has no Minecraft profile set up yet. "
+                           "Complete profile setup before launching.");
+                    return decision;
+                }
+                if (!interactive && !session->wants_online)
+                {
+                    const QString used_name = offline_player_name.isEmpty()
+                                                  ? session->player_name
+                                                  : offline_player_name;
+                    if (used_name.isEmpty())
+                    {
+                        decision.failure_kind = FailureKind::UserActionNeeded;
+                        decision.error =
+                            tr("An offline player name is required for this "
+                               "account.");
+                        return decision;
+                    }
+                    session->MakeOffline(used_name);
+                }
+                decision.action = LoginDecision::Action::Ready;
+                decision.session = std::move(session);
+                return decision;
+            }
+
+            if (!interactive && demo)
+            {
+                session->MakeDemo();
+                if (!session->wants_online)
+                {
+                    const QString used_name = offline_player_name.isEmpty()
+                                                  ? u"Player"_s
+                                                  : offline_player_name;
+                    session->MakeOffline(used_name);
+                }
+                decision.action = LoginDecision::Action::Ready;
+                decision.session = std::move(session);
+                return decision;
+            }
+
+            if (interactive)
+            {
+                decision.action = LoginDecision::Action::NeedsDemoConfirmation;
+                decision.session = std::move(session);
+                return decision;
+            }
+
+            decision.failure_kind = FailureKind::Authentication;
+            decision.error =
+                supports_demo
+                    ? tr("This account does not own Minecraft. Purchase the "
+                         "game to play, or use demo mode to play the demo.")
+                    : tr("This account does not own Minecraft. Purchase the "
+                         "game to play.");
+            return decision;
+        }
+        case AccountState::Errored:
+        case AccountState::Unchecked:
+        case AccountState::Queued:
+        case AccountState::Working:
+        {
+            if (!interactive && refresh_attempted)
+            {
+                decision.failure_kind = FailureKind::Authentication;
+                decision.error =
+                    refresh_error.isEmpty()
+                        ? tr("Failed to refresh account session.")
+                        : refresh_error;
+                return decision;
+            }
+            decision.action = LoginDecision::Action::NeedsRefresh;
+            return decision;
+        }
+        case AccountState::Expired:
+        {
+            decision.failure_kind = FailureKind::Authentication;
+            decision.dialog_title = tr("Account refresh failed");
+            decision.error =
+                tr("The account has expired and needs to be logged into "
+                   "manually again.");
+            return decision;
+        }
+        case AccountState::Disabled:
+        {
+            decision.failure_kind = FailureKind::Authentication;
+            decision.dialog_title = tr("Client identification changed");
+            decision.error =
+                tr("The launcher's client identification has changed. Please "
+                   "remove this account and add it again.");
+            return decision;
+        }
+        case AccountState::Gone:
+        {
+            decision.failure_kind = FailureKind::Authentication;
+            decision.dialog_title = tr("Account gone");
+            decision.error =
+                tr("The account no longer exists on the servers. It may have "
+                   "been migrated, in which case please add the new account "
+                   "you migrated this one to.");
+            return decision;
+        }
+    }
+
+    decision.failure_kind = FailureKind::Authentication;
+    decision.error = tr("Invalid account state.");
+    return decision;
+}
+
+Result<MinecraftAccountPtr, LaunchController::PreflightError>
+LaunchController::validateNonInteractiveLaunch(
+    MinecraftInstance& instance, const AccountList* accounts,
+    MinecraftAccountPtr target_account, bool online, bool demo,
+    const QString& offline_player_name, bool check_instance_ready)
+{
+    if (check_instance_ready)
+    {
+        if (instance.isRunning())
+        {
+            return Unexpected(PreflightError{
+                FailureKind::Launch, true,
+                tr("Instance '%1' is already running.").arg(instance.id())});
+        }
+        if (!instance.canLaunch())
+        {
+            return Unexpected(PreflightError{
+                FailureKind::Launch, false,
+                tr("Instance '%1' cannot be launched.").arg(instance.id())});
+        }
+    }
+
+    const bool supports_demo = instance.supportsDemo();
+
+    if (const auto jvm_res = JavaCommon::validateJVMArgs(
+            instance.settings()->get(u"JvmArgs"_s).toString());
+        !jvm_res)
+    {
+        return Unexpected(
+            PreflightError{FailureKind::Launch, false, jvm_res.error()});
+    }
+
+    if (!target_account)
+    {
+        if (!accounts || accounts->count() <= 0)
+        {
+            return Unexpected(PreflightError{
+                FailureKind::Authentication, false,
+                tr("No accounts are configured. Add an account before "
+                   "launching.")});
+        }
+        target_account = selectAccountForInstance(instance, *accounts);
+        if (!target_account)
+        {
+            return Unexpected(PreflightError{
+                FailureKind::UserActionNeeded, false,
+                tr("No default account is set. Specify an account or set a "
+                   "default account.")});
+        }
+    }
+
+    const auto decision = evaluateLogin(target_account, online, demo,
+                                        supports_demo, offline_player_name);
+    if (decision.action == LoginDecision::Action::Failed)
+    {
+        return Unexpected(PreflightError{decision.failure_kind, false,
+                                         decision.error});
+    }
+
+    return target_account;
+}
+
+AccountList* LaunchController::accountList() const
+{
+    if (m_accountList)
+    {
+        return m_accountList;
+    }
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+    {
+        return app->accounts();
+    }
+    return nullptr;
+}
+
+MinecraftAccountPtr LaunchController::selectAccountForInstance(
+    MinecraftInstance& instance, const AccountList& accounts)
+{
+    MinecraftAccountPtr selected = accounts.defaultAccount();
+    if (instance.settings()->get(u"OverrideAccount"_s).toBool())
+    {
+        const QString override_profile_id =
+            instance.settings()
+                ->get(u"OverrideAccountProfileId"_s)
+                .toString();
+        const int override_index =
+            accounts.findAccountByProfileId(override_profile_id);
+        if (override_index != -1)
+        {
+            selected = accounts.at(override_index);
+        }
+    }
+    return selected;
+}
+
+void LaunchController::failWith(FailureKind kind, QString reason)
+{
+    m_failureKind = kind;
+    emitFailed(std::move(reason));
+}
+
 void LaunchController::executeTask()
 {
+    if (!isRunning())
+    {
+        return;
+    }
+    m_failureKind = FailureKind::None;
+    m_refreshAttempted = false;
+    m_refreshError.clear();
+
     if (!m_instance)
     {
-        emitFailed(u"No instance specified!"_s);
+        failWith(FailureKind::Launch, u"No instance specified!"_s);
         return;
     }
 
-    if (!JavaCommon::checkJVMArgs(
-            m_instance->settings()->get(u"JvmArgs"_s).toString(), m_parentWidget))
+    if (isNonInteractive())
     {
-        emitFailed(
+        const auto preflight = validateNonInteractiveLaunch(
+            *m_instance, accountList(), m_accountToUse, m_online, m_demo,
+            m_offlinePlayerName, false);
+        if (!preflight)
+        {
+            failWith(preflight.error().failure_kind, preflight.error().message);
+            return;
+        }
+        m_accountToUse = preflight.value();
+        continueHeadlessLogin();
+        return;
+    }
+
+    if (m_demo && !m_instance->supportsDemo())
+    {
+        failWith(FailureKind::Launch,
+                 tr(LaunchControllerDetail::k_demo_unsupported_error));
+        return;
+    }
+
+    const QString jvm_args =
+        m_instance->settings()->get(u"JvmArgs"_s).toString();
+    if (!JavaCommon::checkJVMArgs(jvm_args, m_parentWidget))
+    {
+        failWith(
+            FailureKind::Launch,
             u"Invalid Java arguments specified. Please fix this first."_s);
         return;
     }
@@ -214,7 +680,7 @@ void LaunchController::decideAccount()
     }
 
     // Find an account to use.
-    auto* accounts = APPLICATION->accounts();
+    auto* accounts = accountList();
     if (accounts->count() <= 0)
     {
         // Tell the user they need to log in at least one account in order to
@@ -241,24 +707,7 @@ void LaunchController::decideAccount()
         }
     }
 
-    const bool override_account =
-        m_instance->settings()->get(u"OverrideAccount"_s).toBool();
-
-    m_accountToUse = accounts->defaultAccount();
-
-    if (override_account)
-    {
-        const QString override_profile_id =
-            m_instance->settings()
-                ->get(u"OverrideAccountProfileId"_s)
-                .toString();
-        const int override_index =
-            accounts->findAccountByProfileId(override_profile_id);
-        if (override_index != -1)
-        {
-            m_accountToUse = accounts->at(override_index);
-        }
-    }
+    m_accountToUse = selectAccountForInstance(*m_instance, *accounts);
 
     if (!m_accountToUse)
     {
@@ -280,6 +729,70 @@ void LaunchController::decideAccount()
     }
 }
 
+void LaunchController::continueHeadlessLogin()
+{
+    const bool supports_demo = m_instance->supportsDemo();
+    auto decision = evaluateLogin(m_accountToUse, m_online, m_demo,
+                                  supports_demo, m_offlinePlayerName, false,
+                                  m_refreshError, m_refreshAttempted);
+
+    switch (decision.action)
+    {
+        case LoginDecision::Action::Ready:
+            m_session = std::move(decision.session);
+            launchInstance();
+            return;
+        case LoginDecision::Action::NeedsRefresh:
+        {
+            m_refreshAttempted = true;
+            AccountTask* task =
+                m_accountToUse->accountState() == AccountState::Working
+                    ? m_accountToUse->currentTask()
+                    : m_accountToUse->refresh();
+            if (!task)
+            {
+                failWith(FailureKind::Authentication,
+                         tr("Failed to start account refresh."));
+                return;
+            }
+            m_accountRefreshTask = task;
+            connect(task, &Task::failed, this,
+                    &LaunchController::onAccountRefreshFailed);
+            connect(task, &Task::finished, this,
+                    &LaunchController::onAccountRefreshFinished);
+            if (!task->isRunning())
+            {
+                task->start();
+            }
+            return;
+        }
+        case LoginDecision::Action::NeedsProfileSetup:
+        case LoginDecision::Action::NeedsDemoConfirmation:
+        case LoginDecision::Action::Failed:
+            failWith(decision.failure_kind, std::move(decision.error));
+            return;
+    }
+}
+
+void LaunchController::onAccountRefreshFailed(QString reason)
+{
+    m_refreshError = std::move(reason);
+}
+
+void LaunchController::onAccountRefreshFinished()
+{
+    if (m_accountRefreshTask)
+    {
+        disconnect(m_accountRefreshTask.data(), nullptr, this, nullptr);
+        m_accountRefreshTask.clear();
+    }
+    if (isFinished())
+    {
+        return;
+    }
+    continueHeadlessLogin();
+}
+
 void LaunchController::login()
 {
     decideAccount();
@@ -290,6 +803,8 @@ void LaunchController::login()
         emitFailed(u"No account selected for launch."_s);
         return;
     }
+
+    const bool supports_demo = m_instance->supportsDemo();
 
     // we loop until the user succeeds in logging in or gives up
     bool try_again = true;
@@ -312,183 +827,125 @@ void LaunchController::login()
             }
         }
         tries++;
-        m_session = std::make_shared<AuthSession>();
-        m_session->wants_online = m_online;
-        m_session->demo = m_demo;
-        m_accountToUse->fillSession(m_session);
 
-        // Launch immediately in true offline mode
-        if (m_accountToUse->isOffline())
+        auto decision = evaluateLogin(m_accountToUse, m_online, m_demo,
+                                      supports_demo, QString(), true);
+
+        if (decision.action == LoginDecision::Action::NeedsRefresh)
         {
-            launchInstance();
+            if (m_accountToUse->accountState() != AccountState::Working)
+            {
+                m_accountToUse->refresh();
+            }
+            ProgressDialog progress_dialog(m_parentWidget);
+            if (m_online)
+            {
+                progress_dialog.setSkipButton(true, tr("Play Offline"));
+            }
+            auto* task = m_accountToUse->currentTask();
+            progress_dialog.execWithTask(task);
+            continue;
+        }
+
+        if (decision.action == LoginDecision::Action::Failed)
+        {
+            if (!decision.dialog_title.isEmpty())
+            {
+                QMessageBox::warning(m_parentWidget, decision.dialog_title,
+                                     decision.error,
+                                     QMessageBox::StandardButton::Ok,
+                                     QMessageBox::StandardButton::Ok);
+            }
+            else
+            {
+                qCWarning(lcLaunch) << decision.error;
+            }
+            emitFailed(decision.error);
             return;
         }
 
-        switch (m_accountToUse->accountState())
+        m_session = std::move(decision.session);
+
+        if (!m_accountToUse->isOffline() && !m_session->wants_online)
         {
-            case AccountState::Offline:
-            {
-                m_session->wants_online = false;
-                [[fallthrough]];
-            }
-            case AccountState::Online:
-            {
-                if (!m_session->wants_online)
-                {
-                    // we ask the user for a player name
-                    bool ok = false;
+            // we ask the user for a player name
+            bool ok = false;
 
-                    QString message =
-                        tr("Choose your offline mode player name.");
-                    if (m_session->demo)
-                    {
-                        message = tr("Choose your demo mode player name.");
-                    }
-
-                    const QString last_offline_player_name =
-                        APPLICATION->settings()
-                            ->get(u"LastOfflinePlayerName"_s)
-                            .toString();
-                    QString used_name = last_offline_player_name.isEmpty()
-                                            ? m_session->player_name
-                                            : last_offline_player_name;
-                    const QString name = QInputDialog::getText(
-                        m_parentWidget, tr("Player name"), message,
-                        QLineEdit::Normal, used_name, &ok);
-                    if (!ok)
-                    {
-                        try_again = false;
-                        break;
-                    }
-                    if (name.length())
-                    {
-                        used_name = name;
-                        APPLICATION->settings()->set(u"LastOfflinePlayerName"_s,
-                                                     used_name);
-                    }
-                    m_session->MakeOffline(used_name);
-                }
-                if (m_accountToUse->ownsMinecraft())
-                {
-                    if (!m_accountToUse->hasProfile())
-                    {
-                        // Now handle setting up a profile name here...
-                        ProfileSetupDialog dialog(m_accountToUse,
-                                                  m_parentWidget);
-                        if (dialog.exec() == QDialog::Accepted)
-                        {
-                            try_again = true;
-                            continue;
-                        }
-                        else
-                        {
-                            emitFailed(
-                                u"Received undetermined session status "
-                                "during login."_s);
-                            return;
-                        }
-                    }
-                    // we own Minecraft, there is a profile, it's all ready to
-                    // go!
-                    launchInstance();
-                    return;
-                }
-                else
-                {
-                    // play demo ?
-                    QMessageBox box(m_parentWidget);
-                    box.setWindowTitle(tr("Play demo?"));
-                    box.setText(
-                        tr("This account does not own Minecraft.\nYou need to "
-                           "purchase the game first to play it.\n\nDo you want "
-                           "to play the demo?"));
-                    box.setIcon(QMessageBox::Warning);
-                    auto* demo_button = box.addButton(
-                        tr("Play Demo"), QMessageBox::ButtonRole::YesRole);
-                    auto* cancel_button = box.addButton(
-                        tr("Cancel"), QMessageBox::ButtonRole::NoRole);
-                    box.setDefaultButton(cancel_button);
-
-                    box.exec();
-                    if (box.clickedButton() == demo_button)
-                    {
-                        // play demo here
-                        m_session->MakeDemo();
-                        launchInstance();
-                    }
-                    else
-                    {
-                        emitFailed(
-                            u"Launch cancelled - account does not own "
-                            "Minecraft."_s);
-                    }
-                }
-                return;
-            }
-            case AccountState::Errored:
-                // This means some sort of soft error that we can fix with a
-                // refresh ... so let's refresh.
-            case AccountState::Unchecked:
-            case AccountState::Queued:
+            QString message = tr("Choose your offline mode player name.");
+            if (m_session->demo)
             {
-                m_accountToUse->refresh();
-                [[fallthrough]];
+                message = tr("Choose your demo mode player name.");
             }
-            case AccountState::Working:
+
+            const QString last_offline_player_name =
+                APPLICATION->settings()
+                    ->get(u"LastOfflinePlayerName"_s)
+                    .toString();
+            QString used_name = last_offline_player_name.isEmpty()
+                                    ? m_session->player_name
+                                    : last_offline_player_name;
+            const QString name = QInputDialog::getText(
+                m_parentWidget, tr("Player name"), message, QLineEdit::Normal,
+                used_name, &ok);
+            if (!ok)
             {
-                // refresh is in progress, we need to wait for it to finish to
-                // proceed.
-                ProgressDialog progress_dialog(m_parentWidget);
-                if (m_online)
-                {
-                    progress_dialog.setSkipButton(true, tr("Play Offline"));
-                }
-                auto* task = m_accountToUse->currentTask();
-                progress_dialog.execWithTask(task);
+                try_again = false;
+                break;
+            }
+            if (name.length())
+            {
+                used_name = name;
+                APPLICATION->settings()->set(u"LastOfflinePlayerName"_s,
+                                             used_name);
+            }
+            m_session->MakeOffline(used_name);
+        }
+
+        if (decision.action == LoginDecision::Action::NeedsProfileSetup)
+        {
+            ProfileSetupDialog dialog(m_accountToUse, m_parentWidget);
+            if (dialog.exec() == QDialog::Accepted)
+            {
+                try_again = true;
                 continue;
             }
-            case AccountState::Expired:
-            {
-                const QString error_message =
-                    tr("The account has expired and needs to be logged into "
-                       "manually again.");
-                QMessageBox::warning(
-                    m_parentWidget, tr("Account refresh failed"), error_message,
-                    QMessageBox::StandardButton::Ok,
-                    QMessageBox::StandardButton::Ok);
-                emitFailed(error_message);
-                return;
-            }
-            case AccountState::Disabled:
-            {
-                const QString error_message =
-                    tr("The launcher's client identification has changed. "
-                       "Please remove this account and add it again.");
-                QMessageBox::warning(
-                    m_parentWidget, tr("Client identification changed"),
-                    error_message, QMessageBox::StandardButton::Ok,
-                    QMessageBox::StandardButton::Ok);
-                emitFailed(error_message);
-                return;
-            }
-            case AccountState::Gone:
-            {
-                const QString error_message =
-                    tr("The account no longer exists on the servers. It may "
-                       "have been migrated, in which case please add the new "
-                       "account you migrated this one to.");
-                QMessageBox::warning(m_parentWidget, tr("Account gone"),
-                                     error_message,
-                                     QMessageBox::StandardButton::Ok,
-                                     QMessageBox::StandardButton::Ok);
-                emitFailed(error_message);
-                return;
-            }
-            default:
-            {
-                qCWarning(lcLaunch) << "Invalid AccountState enum";
-            }
+            emitFailed(
+                u"Received undetermined session status during login."_s);
+            return;
         }
+
+        if (decision.action == LoginDecision::Action::NeedsDemoConfirmation)
+        {
+            QMessageBox box(m_parentWidget);
+            box.setWindowTitle(tr("Play demo?"));
+            box.setText(
+                tr("This account does not own Minecraft.\nYou need to "
+                   "purchase the game first to play it.\n\nDo you want "
+                   "to play the demo?"));
+            box.setIcon(QMessageBox::Warning);
+            auto* demo_button = box.addButton(
+                tr("Play Demo"), QMessageBox::ButtonRole::YesRole);
+            auto* cancel_button = box.addButton(
+                tr("Cancel"), QMessageBox::ButtonRole::NoRole);
+            box.setDefaultButton(cancel_button);
+
+            box.exec();
+            if (box.clickedButton() == demo_button)
+            {
+                m_session->MakeDemo();
+                launchInstance();
+            }
+            else
+            {
+                emitFailed(
+                    u"Launch cancelled - account does not own Minecraft."_s);
+            }
+            return;
+        }
+
+        // Action::Ready
+        launchInstance();
+        return;
     }
     emitFailed(u"Failed to launch."_s);
 }
@@ -500,23 +957,27 @@ void LaunchController::launchInstance()
 
     if (!m_instance->reloadSettings())
     {
-        QMessageBox::critical(m_parentWidget, tr("Error!"),
-                              tr("Couldn't load the instance profile."));
-        emitFailed(u"Couldn't load the instance profile."_s);
+        if (!isNonInteractive())
+        {
+            QMessageBox::critical(m_parentWidget, tr("Error!"),
+                                  tr("Couldn't load the instance profile."));
+        }
+        failWith(FailureKind::Launch, u"Couldn't load the instance profile."_s);
         return;
     }
 
     m_launcher = m_instance->createLaunchTask(m_session, m_serverToJoin);
     if (!m_launcher)
     {
-        emitFailed(u"Couldn't instantiate a launcher."_s);
+        failWith(FailureKind::Launch, u"Couldn't instantiate a launcher."_s);
         return;
     }
+    m_launcher->setHeadless(m_headless);
 
     const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget.data());
     const bool show_console =
         m_instance->settings()->get(u"ShowConsole"_s).toBool();
-    if (!console && show_console)
+    if (!m_headless && !console && show_console)
     {
         APPLICATION->showInstanceWindow(m_instance);
     }
@@ -557,6 +1018,19 @@ void LaunchController::launchInstance()
         BuildConfig.LAUNCHER_NAME + u" version: "_s +
             BuildConfig.printableVersionString() + u"\n\n"_s,
         MessageLevel::Launcher));
+    const QPointer<LaunchController> self(this);
+    Q_EMIT launchTaskCreated(m_launcher.data());
+    if (!self || !isRunning() || !m_launcher)
+    {
+        return;
+    }
+    if (m_launcher->wasAborted())
+    {
+        disconnect(m_launcher.data(), nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
+        emitAborted();
+        return;
+    }
     m_launcher->start();
 }
 
@@ -570,12 +1044,15 @@ void LaunchController::readyForLaunch()
 
     if (const auto res = m_profiler->check(); !res)
     {
-        QMessageBox::critical(
-            m_parentWidget, tr("Error!"),
-            tr("Couldn't start profiler: %1").arg(res.error()));
+        if (!isNonInteractive())
+        {
+            QMessageBox::critical(
+                m_parentWidget, tr("Error!"),
+                tr("Couldn't start profiler: %1").arg(res.error()));
+        }
         disconnect(m_launcher.data(), nullptr, this, nullptr);
         m_launcher->abort();
-        emitFailed(u"Profiler startup failed!"_s);
+        failWith(FailureKind::Launch, u"Profiler startup failed!"_s);
         return;
     }
     BaseProfiler* profiler_instance =
@@ -595,23 +1072,79 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
-    if (m_instance->settings()->get(u"ShowConsoleOnError"_s).toBool())
+    if (!m_headless &&
+        m_instance->settings()->get(u"ShowConsoleOnError"_s).toBool())
     {
         APPLICATION->showInstanceWindow(m_instance, u"console"_s);
     }
-    emitFailed(reason);
+    failWith(FailureKind::Launch, std::move(reason));
 }
 
 void LaunchController::onProgressRequested(Task* task)
 {
+    if (isNonInteractive())
+    {
+        m_launcher->proceed();
+        return;
+    }
     ProgressDialog progress_dialog(m_parentWidget);
     progress_dialog.setSkipButton(true, tr("Abort"));
     m_launcher->proceed();
     progress_dialog.execWithTask(task);
 }
 
+bool LaunchController::requestGameStop()
+{
+    return m_launcher && m_launcher->requestGameStop();
+}
+
+bool LaunchController::abortNow()
+{
+    if (m_accountRefreshTask)
+    {
+        const QPointer<LaunchController> self(this);
+        auto* task = m_accountRefreshTask.data();
+        m_accountRefreshTask.clear();
+        disconnect(task, nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
+        task->abort();
+        if (self && isRunning())
+        {
+            emitAborted();
+        }
+        return true;
+    }
+    if (!m_launcher)
+    {
+        if (isRunning())
+        {
+            m_failureKind = FailureKind::Launch;
+            emitAborted();
+        }
+        return true;
+    }
+    if (!m_launcher->isRunning() && !m_launcher->isFinished())
+    {
+        const QPointer<LaunchController> self(this);
+        auto* launcher = m_launcher.data();
+        disconnect(launcher, nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
+        launcher->abort();
+        if (self && isRunning())
+        {
+            emitAborted();
+        }
+        return true;
+    }
+    return m_launcher->abort();
+}
+
 bool LaunchController::abort()
 {
+    if (isNonInteractive())
+    {
+        return abortNow();
+    }
     if (!m_launcher)
     {
         return true;
@@ -643,6 +1176,14 @@ bool LaunchController::abort()
 
 void LaunchController::onProfilerReady(const QString& message)
 {
+    if (isNonInteractive())
+    {
+        if (m_launcher)
+        {
+            m_launcher->proceed();
+        }
+        return;
+    }
     QPointer<LaunchController> self(this);
     QMessageBox message_box;
     message_box.setText(tr("The game launch is delayed until you press the "
@@ -663,24 +1204,27 @@ void LaunchController::onProfilerReady(const QString& message)
 
 void LaunchController::onProfilerAborted(const QString& message)
 {
-    QPointer<LaunchController> self(this);
-    QMessageBox message_box;
-    message_box.setText(tr("Couldn't start the profiler: %1").arg(message));
-    message_box.setWindowTitle(tr("Error"));
-    message_box.setIcon(QMessageBox::Critical);
-    message_box.addButton(QMessageBox::Ok);
-    message_box.setModal(true);
-    message_box.exec();
-    if (!self)
+    if (!isNonInteractive())
     {
-        return;
+        QPointer<LaunchController> self(this);
+        QMessageBox message_box;
+        message_box.setText(tr("Couldn't start the profiler: %1").arg(message));
+        message_box.setWindowTitle(tr("Error"));
+        message_box.setIcon(QMessageBox::Critical);
+        message_box.addButton(QMessageBox::Ok);
+        message_box.setModal(true);
+        message_box.exec();
+        if (!self)
+        {
+            return;
+        }
     }
     if (m_launcher)
     {
         disconnect(m_launcher.data(), nullptr, this, nullptr);
         m_launcher->abort();
     }
-    emitFailed(u"Profiler startup failed!"_s);
+    failWith(FailureKind::Launch, u"Profiler startup failed!"_s);
 }
 
 #include "moc_LaunchController.cpp"

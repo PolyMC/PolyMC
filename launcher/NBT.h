@@ -77,6 +77,8 @@ public:
     static Tag makeIntArray(QByteArray bytes) noexcept;
     static Tag makeLongArray(QByteArray bytes) noexcept;
 
+    [[nodiscard]] Tag clone() const noexcept;
+
     TagType type() const noexcept
     {
         return m_type;
@@ -113,6 +115,7 @@ struct List
     std::vector<Tag> m_elements;
 
     void append(Tag element) noexcept;
+    [[nodiscard]] List clone() const noexcept;
 };
 
 struct Compound
@@ -130,6 +133,8 @@ struct Compound
     const Tag* find(QByteArrayView name, TagType type) const noexcept;
     Tag* find(QByteArrayView name, TagType type) noexcept;
     void set(QByteArray name, Tag value) noexcept;
+    bool remove(QByteArrayView name) noexcept;
+    [[nodiscard]] Compound clone() const noexcept;
 };
 
 struct Root

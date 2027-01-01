@@ -68,6 +68,13 @@ void LaunchCommandStep::executeTask()
         env.insert(u"INST_EXITCODE"_s, QString::number(m_parent->exitCode()));
     }
     m_process.setProcessEnvironment(env);
+#if defined(Q_OS_UNIX) && QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    if (m_parent->isHeadless())
+    {
+        m_process.setUnixProcessParameters(
+            QProcess::UnixProcessFlag::CreateNewSession);
+    }
+#endif
     m_parent->substituteVariables(args);
 
     const QString message =

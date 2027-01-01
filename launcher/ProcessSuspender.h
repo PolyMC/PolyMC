@@ -55,6 +55,8 @@ public:
 
     bool suspend();
     bool resume();
+    /** Sends SIGCONT on Unix to wake an externally stopped child process. */
+    bool wake();
 
 private:
 #if defined(Q_OS_WIN)

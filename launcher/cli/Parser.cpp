@@ -19,6 +19,7 @@
 
 #include "BuildConfig.h"
 #include "cli/Registry.h"
+#include "minecraft/launch/MinecraftServerTarget.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -317,23 +318,20 @@ bool isQtBoolFlag(const QString& flag)
            flag.startsWith("-psn_"_L1);
 }
 
-QStringList stripQtArguments(int argc, char* argv[])
+QStringList stripQtArguments(const QStringList& args)
 {
     QStringList filtered;
-    if (argc <= 0 || !argv)
+    if (args.isEmpty())
     {
         return filtered;
     }
-    filtered.append(QString::fromLocal8Bit(argv[0]));
+    filtered.reserve(args.size());
+    filtered.append(args.at(0));
 
     bool after_double_dash = false;
-    for (int i = 1; i < argc; ++i)
+    for (qsizetype i = 1; i < args.size(); ++i)
     {
-        if (!argv[i])
-        {
-            continue;
-        }
-        const QString tok = QString::fromLocal8Bit(argv[i]);
+        const QString& tok = args.at(i);
         if (after_double_dash)
         {
             filtered.append(tok);
@@ -357,15 +355,34 @@ QStringList stripQtArguments(int argc, char* argv[])
         const QString flag_name =
             (eq_pos != -1) ? normalized.left(eq_pos) : normalized;
 
-        if (isQtValueFlag(flag_name))
+        if (eq_pos != -1)
         {
-            if (eq_pos == -1 && i + 1 < argc)
+            // Qt only accepts '=' syntax for -style=<val> and -stylesheet=<val>.
+            if (flag_name == "-style"_L1 || flag_name == "-stylesheet"_L1)
             {
-                ++i;
+                continue;
             }
+            filtered.append(tok);
             continue;
         }
-        if (eq_pos == -1 && isQtBoolFlag(flag_name))
+        if (isQtValueFlag(flag_name))
+        {
+            const bool requires_next_arg = flag_name == "-style"_L1 ||
+                                           flag_name == "-stylesheet"_L1 ||
+                                           flag_name == "-session"_L1;
+            if (i + 1 < args.size())
+            {
+                ++i;
+                continue;
+            }
+            if (!requires_next_arg)
+            {
+                continue;
+            }
+            filtered.append(tok);
+            continue;
+        }
+        if (isQtBoolFlag(flag_name))
         {
             continue;
         }
@@ -426,6 +443,19 @@ ParseResult parseGuiResult(const QCommandLineParser& probe,
         result.m_mode = ParseMode::UsageError;
         result.m_message = u"Cannot combine --import with --launch."_s;
         return result;
+    }
+
+    if (has_server)
+    {
+        const auto server_res =
+            MinecraftServerTarget::parseStrict(result.m_server);
+        if (!server_res)
+        {
+            result.m_mode = ParseMode::UsageError;
+            result.m_message =
+                u"Invalid --server address: %1"_s.arg(server_res.error());
+            return result;
+        }
     }
 
     result.m_mode = ParseMode::Gui;
@@ -861,11 +891,28 @@ QString Parser::formatVersion()
            BuildConfig.printableVersionString();
 }
 
-bool wantsOffscreenPlatform(int argc, char* argv[], const Registry& registry)
+bool wantsOffscreenPlatform(const QStringList& args, const Registry& registry)
 {
-    const QStringList filtered = ParserDetail::stripQtArguments(argc, argv);
+    const QStringList filtered = ParserDetail::stripQtArguments(args);
     const ParseResult parsed = Parser::parse(filtered, registry);
     return parsed.m_mode != ParseMode::Gui || !parsed.m_import_path.isEmpty();
+}
+
+bool wantsOffscreenPlatform(int argc, char* argv[], const Registry& registry)
+{
+    QStringList args;
+    if (argc > 0 && argv)
+    {
+        args.reserve(argc);
+        for (int i = 0; i < argc; ++i)
+        {
+            if (argv[i])
+            {
+                args.append(QString::fromLocal8Bit(argv[i]));
+            }
+        }
+    }
+    return wantsOffscreenPlatform(args, registry);
 }
 
 }  // namespace Cli

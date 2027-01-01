@@ -277,7 +277,30 @@ bool InstanceStaging::abort()
 
 bool InstanceStaging::canAbort() const
 {
-    return !m_commit_started && m_child->canAbort();
+    return !m_commit_started && m_child && m_child->canAbort();
+}
+
+void InstanceStaging::cancelAndDestroyStaging()
+{
+    m_cancelled = true;
+    m_backoff_timer.stop();
+    if (m_child)
+    {
+        disconnect(m_child.get(), nullptr, this, nullptr);
+        if (m_child->isRunning() && m_child->canAbort())
+        {
+            m_child->abort();
+        }
+        // Delete synchronously (rather than deleteLater()) so background copy
+        // workers (e.g. InstanceCopyTask::m_copyFuture) finish and join before
+        // we remove the staging directory or exit the event loop.
+        delete m_child.release();
+    }
+    if (!m_staging_path.isEmpty() && m_committed_id.isEmpty())
+    {
+        destroyStagingPath(m_staging_path);
+        m_staging_path.clear();
+    }
 }
 
 void InstanceStaging::executeTask()
@@ -332,6 +355,10 @@ bool InstanceStaging::wasAuthError() const noexcept
 
 void InstanceStaging::childSucceeded()
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     if ((m_abort_requested || (m_child && m_child->isAbortRequested())) &&
         !m_commit_started)
     {
@@ -347,15 +374,36 @@ void InstanceStaging::childSucceeded()
     const unsigned sleep_time = m_backoff;
     const unsigned next_backoff = m_backoff * 2;
     m_backoff = qMin(next_backoff, k_max_backoff);
-    QString committed_id;
-    if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
-                                       m_group_name,
-                                       m_child->shouldOverride(),
-                                       m_child->targetInstanceId(),
-                                       &committed_id))
+    bool permanent_failure = false;
+    bool group_saved = true;
+    if (m_parent->commitStagedInstance(
+            m_staging_path, m_instance_name, m_group_name,
+            m_child->shouldOverride(), m_child->targetInstanceId(),
+            &permanent_failure, &m_worlds_preserved, &m_committed_id,
+            &group_saved))
     {
-        m_committed_instance_id = std::move(committed_id);
+        if (!group_saved)
+        {
+            emitFailed(
+                m_group_name.isEmpty()
+                    ? tr("Instance '%1' was created, but its group assignment "
+                         "could not be saved.")
+                          .arg(m_committed_id)
+                    : tr("Instance '%1' was created, but its group '%2' could "
+                         "not be saved.")
+                          .arg(m_committed_id, m_group_name));
+            return;
+        }
         emitSucceeded();
+        return;
+    }
+
+    if (permanent_failure)
+    {
+        m_parent->destroyStagingPath(m_staging_path);
+        emitFailed(
+            tr("Failed to commit instance because existing worlds could not "
+               "be safely preserved."));
         return;
     }
 
@@ -379,12 +427,20 @@ void InstanceStaging::childSucceeded()
 
 void InstanceStaging::childFailed(const QString& reason)
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     m_parent->destroyStagingPath(m_staging_path);
     emitFailed(reason);
 }
 
 void InstanceStaging::childAborted()
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     m_parent->destroyStagingPath(m_staging_path);
     emitAborted();
 }

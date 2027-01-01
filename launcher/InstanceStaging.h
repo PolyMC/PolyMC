@@ -41,6 +41,7 @@ public:
 
     bool abort() override;
     bool canAbort() const override;
+    void cancelAndDestroyStaging();
 
     [[nodiscard]] bool isCommitting() const noexcept
     {
@@ -49,7 +50,7 @@ public:
 
     [[nodiscard]] const QString& committedInstanceId() const noexcept
     {
-        return m_committed_instance_id;
+        return m_committed_id;
     }
 
     [[nodiscard]] const ModPlatform::ModpackActionRequired& actionRequired()
@@ -83,8 +84,10 @@ private:
     unique_qobject_ptr<InstanceTask> m_child;
     InstanceName m_instance_name;
     QString m_group_name;
-    QString m_committed_instance_id;
+    QString m_committed_id;
     QTimer m_backoff_timer;
     bool m_abort_requested = false;
     bool m_commit_started = false;
+    bool m_worlds_preserved = false;
+    bool m_cancelled = false;
 };

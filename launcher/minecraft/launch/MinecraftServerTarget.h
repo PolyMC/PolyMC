@@ -20,12 +20,16 @@
 #include <QString>
 #include <QStringView>
 
+#include "Result.h"
+
 struct MinecraftServerTarget
 {
     QString address;
     quint16 port = 25565;
 
     static MinecraftServerTarget parse(QStringView input);
+    [[nodiscard]] static Result<MinecraftServerTarget> parseStrict(
+        QStringView input);
 };
 
 using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;
