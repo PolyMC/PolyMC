@@ -5,6 +5,7 @@ set(LAUNCHER_SOURCES
     BaseVersionList.cpp
     Commandline.cpp
     DesktopServices.cpp
+    DesktopShortcut.cpp
     FileSystem.cpp
     GZip.cpp
     InstanceCopyTask.cpp
@@ -12,6 +13,7 @@ set(LAUNCHER_SOURCES
     InstanceGroups.cpp
     InstanceImportTask.cpp
     InstanceList.cpp
+    InstanceOperations.cpp
     InstancePageProvider.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
@@ -34,13 +36,18 @@ set(LAUNCHER_SOURCES
     SystemInformation.cpp
     Version.cpp
     VersionProxyModel.cpp
+    cli/AccountCommands.cpp
     cli/Command.cpp
+    cli/ContentCommands.cpp
     cli/InfoCommand.cpp
+    cli/InstanceCommands.cpp
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
     cli/Output.cpp
     cli/Parser.cpp
     cli/Registry.cpp
+    cli/ServerCommands.cpp
+    cli/WorldCommands.cpp
     icons/IconList.cpp
     icons/IconUtils.cpp
     icons/MMCIcon.cpp
@@ -80,6 +87,7 @@ set(LAUNCHER_SOURCES
     minecraft/PackProfile.cpp
     minecraft/ParseUtils.cpp
     minecraft/Rule.cpp
+    minecraft/ServersFile.cpp
     minecraft/VanillaInstanceCreationTask.cpp
     minecraft/VersionFile.cpp
     minecraft/World.cpp
@@ -110,6 +118,8 @@ set(LAUNCHER_SOURCES
     minecraft/mod/tasks/ModParse.cpp
     minecraft/services/ProfileServices.cpp
     modplatform/CheckUpdateTask.h
+    modplatform/ContentTasks.cpp
+    modplatform/ContentUtils.cpp
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp
     modplatform/ResolveDependenciesTask.cpp

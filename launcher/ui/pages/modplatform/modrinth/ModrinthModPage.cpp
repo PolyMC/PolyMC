@@ -34,6 +34,7 @@
  */
 
 #include "ModrinthModPage.h"
+#include "modplatform/ContentUtils.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "ui_ModPage.h"
 
@@ -65,32 +66,9 @@ bool ModrinthModPage::validateVersion(ModPlatform::IndexedVersion& ver,
                                       QString mcversion,
                                       ModAPI::ModLoaderTypes loaders) const
 {
-    const bool mc_compatible =
-        mcversion.isEmpty() || ver.mcVersion.contains(mcversion);
-    if (!mc_compatible)
-    {
-        return false;
-    }
-
-    if (m_resourceType != ModAPI::Mod || loaders == ModAPI::Unspecified)
-    {
-        return true;
-    }
-
-    const auto loader_strings = ModrinthAPI::getModLoaderStrings(loaders);
-    if (loader_strings.isEmpty())
-    {
-        return true;
-    }
-
-    for (const auto& remote_loader : std::as_const(ver.loaders))
-    {
-        if (loader_strings.contains(remote_loader))
-        {
-            return true;
-        }
-    }
-    return false;
+    return ModPlatform::isVersionCompatible(ModPlatform::Provider::MODRINTH,
+                                            m_resourceType, ver, mcversion,
+                                            loaders);
 }
 
 #include "moc_ModrinthModPage.cpp"

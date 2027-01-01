@@ -36,11 +36,17 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QMimeData>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QSortFilterProxyModel>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
+
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 
 #include <FileSystem.h>
 
@@ -696,6 +702,322 @@ private Q_SLOTS:
                  "Timer has expired. The update never finished.");
         QCOMPARE(model.size(), 0);
         QVERIFY(QFile::exists(outside_file));
+    }
+
+    void testInstallResourcePreservesExistingOnSelfLink()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+        const auto expected_bytes = FS::read(mod_src);
+        QVERIFY(bool(expected_bytes));
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.installResource(mod_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+
+        const QString installed_path =
+            FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+        QVERIFY(QFileInfo::exists(installed_path));
+
+#ifndef Q_OS_WIN
+        // Symlink pointing to the already-installed file must not delete it.
+        const QString link_dir = FS::pathCombine(tmp.path(), u"links"_s);
+        QVERIFY(QDir().mkpath(link_dir));
+        const QString self_link =
+            FS::pathCombine(link_dir, u"supercoolmod.jar"_s);
+        QVERIFY(QFile::link(installed_path, self_link));
+
+        QVERIFY(!model.installResource(self_link));
+        QVERIFY(QFileInfo::exists(installed_path));
+        const auto still_intact = FS::read(installed_path);
+        QVERIFY(bool(still_intact));
+        QCOMPARE(still_intact.value(), expected_bytes.value());
+
+        // Symlink pointing to the enabled file installed as its .disabled twin
+        // must copy to a temporary file before removing the twin.
+        const QString twin_link =
+            FS::pathCombine(link_dir, u"supercoolmod.jar.disabled"_s);
+        QVERIFY(QFile::link(installed_path, twin_link));
+
+        spy.clear();
+        QVERIFY(model.installResource(twin_link));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        const QString disabled_path =
+            FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+        QVERIFY(!QFileInfo::exists(installed_path));
+        QVERIFY(QFileInfo::exists(disabled_path));
+        const auto twin_bytes = FS::read(disabled_path);
+        QVERIFY(bool(twin_bytes));
+        QCOMPARE(twin_bytes.value(), expected_bytes.value());
+#endif
+
+        // Failed replace (target occupied by directory) cleans up its temp file
+        // and leaves the existing directory untouched.
+        const QString blocked_dir = FS::pathCombine(tmp.path(), u"blocked"_s);
+        ResourceFolderModel blocked_model(blocked_dir,
+                                          ResourceFolderModel::Kind::Mod, true);
+        const QString occupying_dir =
+            FS::pathCombine(blocked_dir, u"supercoolmod.jar"_s);
+        QVERIFY(QDir().mkpath(occupying_dir));
+        QVERIFY(!blocked_model.installResource(mod_src));
+        QVERIFY(QDir(occupying_dir).exists());
+        const QStringList leftover_tmps = QDir(blocked_dir).entryList(
+            {u".polymc-*"_s, u".tmp-*"_s}, QDir::AllEntries | QDir::Hidden);
+        QVERIFY(leftover_tmps.isEmpty());
+    }
+
+    void testReadOnlySkipsDirCreationAndOrphanCleanup()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        // Missing folder must not be created when read_only is true.
+        const QString missing_mods =
+            FS::pathCombine(tmp.path(), u"missing_mods"_s);
+        ResourceFolderModel missing_model(
+            missing_mods, ResourceFolderModel::Kind::Mod, true, nullptr, true);
+        QVERIFY(missing_model.isReadOnly());
+        QVERIFY(!missing_model.canInteract());
+        QVERIFY(!missing_model.canAdd());
+        QVERIFY(!QDir(missing_mods).exists());
+        QVERIFY(!missing_model.startWatching());
+        QVERIFY(!QDir(missing_mods).exists());
+
+        QSignalSpy missing_spy(&missing_model,
+                               &ResourceFolderModel::updateFinished);
+        QVERIFY(missing_model.update());
+        QVERIFY2(waitForUpdate(missing_spy),
+                 "Timer has expired. The update never finished.");
+        QVERIFY(!QDir(missing_mods).exists());
+
+        // Orphan .index/*.pw.toml must survive first load in read-only mode.
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        const QString index_dir = FS::pathCombine(mods_dir, u".index"_s);
+        QVERIFY(QDir().mkpath(index_dir));
+        const QString orphan_meta =
+            FS::pathCombine(index_dir, u"in-flight.pw.toml"_s);
+        QVERIFY(bool(FS::write(
+            orphan_meta,
+            QByteArray(
+                "name = 'InFlight'\n"
+                "filename = 'in-flight.jar'\n"
+                "side = 'both'\n"
+                "[download]\n"
+                "mode = 'url'\n"
+                "url = 'https://example.invalid/in-flight.jar'\n"
+                "hash-format = 'sha1'\n"
+                "hash = 'deadbeef'\n"
+                "[update.modrinth]\n"
+                "mod-id = 'INFLIGHT'\n"
+                "version = 'v1'\n"))));
+
+        ResourceFolderModel ro_model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                     true, nullptr, true);
+        QSignalSpy ro_spy(&ro_model, &ResourceFolderModel::updateFinished);
+        QVERIFY(ro_model.update());
+        QVERIFY2(waitForUpdate(ro_spy),
+                 "Timer has expired. The update never finished.");
+        QVERIFY(QFileInfo::exists(orphan_meta));
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+        QVERIFY(!ro_model.installResource(mod_src));
+        QVERIFY(!ro_model.uninstallResource(u"in-flight.jar"_s));
+        QVERIFY(!ro_model.startWatching({mods_dir}));
+        QCOMPARE(ro_model.supportedDropActions(), Qt::IgnoreAction);
+        QMimeData ro_mime;
+        ro_mime.setUrls({QUrl::fromLocalFile(mod_src)});
+        QVERIFY(!ro_model.dropMimeData(&ro_mime, Qt::CopyAction, 0, 0,
+                                       QModelIndex()));
+
+        // Seed a real file and verify read-only flags() drops checkable & drop.
+        const QString seeded =
+            FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+        QVERIFY(QFile::copy(mod_src, seeded));
+        ro_spy.clear();
+        QVERIFY(ro_model.update());
+        QVERIFY2(waitForUpdate(ro_spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(ro_model.size(), 2);
+        for (int row = 0; row < ro_model.rowCount(); ++row)
+        {
+            const Qt::ItemFlags ro_flags =
+                ro_model.flags(ro_model.index(row, 0));
+            QVERIFY(!ro_flags.testFlag(Qt::ItemIsUserCheckable));
+            QVERIFY(!ro_flags.testFlag(Qt::ItemIsDropEnabled));
+        }
+    }
+
+    void testInstallResourceRollsBackWhenTwinRemovalFails()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        // Case 1: target did not exist, twin is an unremovable directory ->
+        // install fails and newly installed target is removed.
+        {
+            const QString mods_dir = FS::pathCombine(tmp.path(), u"case1"_s);
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      false);
+            const QString blocking_twin =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+            QVERIFY(QDir().mkpath(blocking_twin));
+
+            const auto res = model.installResource(mod_src);
+            QVERIFY(!bool(res));
+            QVERIFY(!QFileInfo::exists(
+                FS::pathCombine(mods_dir, u"supercoolmod.jar"_s)));
+            QVERIFY(QDir(blocking_twin).exists());
+            const QStringList leftover_tmps = QDir(mods_dir).entryList(
+                {u".polymc-*"_s, u".tmp-*"_s}, QDir::AllEntries | QDir::Hidden);
+            QVERIFY(leftover_tmps.isEmpty());
+        }
+
+        // Case 2: target already existed with previous bytes (even read-only),
+        // twin cannot be removed -> install fails and previous target is
+        // restored with no temp artifacts left behind.
+        {
+            const QString mods_dir = FS::pathCombine(tmp.path(), u"case2"_s);
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      false);
+            const QString existing_target =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+            const QByteArray previous_bytes("PREVIOUS_MOD_BYTES");
+            QVERIFY(bool(FS::write(existing_target, previous_bytes)));
+            const QFileDevice::Permissions orig_perms =
+                QFile::permissions(existing_target);
+            QVERIFY(QFile::setPermissions(
+                existing_target,
+                orig_perms & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser |
+                               QFileDevice::WriteGroup |
+                               QFileDevice::WriteOther)));
+            const QString blocking_twin =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+            QVERIFY(QDir().mkpath(blocking_twin));
+
+            const auto res = model.installResource(mod_src);
+            QVERIFY(QFile::setPermissions(existing_target, orig_perms));
+            QVERIFY(!bool(res));
+            const auto restored = FS::read(existing_target);
+            QVERIFY(bool(restored));
+            QCOMPARE(restored.value(), previous_bytes);
+            QVERIFY(QDir(blocking_twin).exists());
+            const QStringList leftover_tmps = QDir(mods_dir).entryList(
+                {u".polymc-*"_s, u".tmp-*"_s}, QDir::AllEntries | QDir::Hidden);
+            QVERIFY(leftover_tmps.isEmpty());
+        }
+
+        // Case 3: successful replace of read-only existing target with twin
+        // cleans up backup temp file cleanly (no artifact leaked into model).
+        {
+            const QString mods_dir = FS::pathCombine(tmp.path(), u"case3"_s);
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      false);
+            const QString existing_target =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+            const QString removable_twin =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+            QVERIFY(bool(FS::write(existing_target, QByteArray("OLD_RO"))));
+            QVERIFY(bool(FS::write(removable_twin, QByteArray("OLD_TWIN"))));
+            const QFileDevice::Permissions orig_perms =
+                QFile::permissions(existing_target);
+            QVERIFY(QFile::setPermissions(
+                existing_target,
+                orig_perms & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser |
+                               QFileDevice::WriteGroup |
+                               QFileDevice::WriteOther)));
+
+            QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+            const auto res = model.installResource(mod_src);
+            QVERIFY(bool(res));
+            QVERIFY2(waitForUpdate(spy),
+                     "Timer has expired. The update never finished.");
+            QVERIFY(!QFileInfo::exists(removable_twin));
+            QCOMPARE(model.size(), 1);
+            const QStringList leftover_tmps = QDir(mods_dir).entryList(
+                {u".polymc-*"_s, u".tmp-*"_s}, QDir::AllEntries | QDir::Hidden);
+            QVERIFY(leftover_tmps.isEmpty());
+        }
+
+#ifndef Q_OS_WIN
+        // Case 4: symlink-to-directory at target must be rejected without
+        // destroying the symlink even when a blocking twin directory exists.
+        {
+            const QString mods_dir = FS::pathCombine(tmp.path(), u"case4"_s);
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      false);
+            const QString external_dir =
+                FS::pathCombine(tmp.path(), u"ext_dir"_s);
+            QVERIFY(QDir().mkpath(external_dir));
+            const QString target_link =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+            QVERIFY(QFile::link(external_dir, target_link));
+            const QString blocking_twin =
+                FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+            QVERIFY(QDir().mkpath(blocking_twin));
+
+            const auto res = model.installResource(mod_src);
+            QVERIFY(!bool(res));
+            QVERIFY(QFileInfo(target_link).isSymLink());
+            QVERIFY(QFileInfo(target_link).isDir());
+            QVERIFY(QDir(blocking_twin).exists());
+        }
+#endif
+    }
+
+    void testDeleteResourcesReturnsFalseWhenDestroyFails()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("POSIX directory permissions test");
+#else
+        if (::geteuid() == 0)
+        {
+            QSKIP("Cannot test permission denial as root");
+        }
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  false);
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.installResource(mod_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 1);
+
+        const QFileDevice::Permissions orig_perms = QFile::permissions(mods_dir);
+        QVERIFY(QFile::setPermissions(
+            mods_dir,
+            QFileDevice::ReadOwner | QFileDevice::ExeOwner |
+                QFileDevice::ReadGroup | QFileDevice::ExeGroup |
+                QFileDevice::ReadOther | QFileDevice::ExeOther));
+
+        const bool deleted = model.deleteResources({model.index(0, 0)});
+        QVERIFY(QFile::setPermissions(mods_dir, orig_perms));
+
+        QVERIFY(!deleted);
+        QVERIFY(QFileInfo::exists(
+            FS::pathCombine(mods_dir, u"supercoolmod.jar"_s)));
+#endif
     }
 };
 

@@ -41,7 +41,12 @@ public:
 
     NetJob::Ptr latestVersions(const QStringList& hashes, const QString& format,
                                const std::list<Version>& versions,
-                               ModLoaderTypes loaders) const;
+                               ModLoaderTypes loaders,
+                               ResourceType type = Mod) const;
+    static QByteArray buildLatestVersionsBody(
+        const QStringList& hashes, const QString& format,
+        const std::list<Version>& versions, ModLoaderTypes loaders,
+        ResourceType type = Mod);
 
     NetJob::Ptr getProjects(QStringList ids) const override;
 
