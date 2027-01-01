@@ -2583,14 +2583,22 @@ ApplicationMessageReply Application::handlePeerMessage(
                 false, Cli::ExitCode::UsageError,
                 u"Import command requires a non-empty 'path' argument."_s);
         }
+        const QUrl import_url(path);
+        const QString display_path =
+            import_url.isValid() && !import_url.scheme().isEmpty() &&
+                    !import_url.isLocalFile()
+                ? import_url.toString(QUrl::RemoveUserInfo |
+                                      QUrl::RemoveQuery |
+                                      QUrl::RemoveFragment)
+                : path;
         ApplicationPrivate::DeferredPeerAction action;
         action.m_kind = ApplicationPrivate::DeferredPeerAction::Kind::Import;
-        action.m_import_url = QUrl(path);
+        action.m_import_url = import_url;
         m_d->m_deferred_peer_actions.append(std::move(action));
         QMetaObject::invokeMethod(this, &Application::processDeferredPeerActions,
                                   Qt::QueuedConnection);
         return makeReply(true, Cli::ExitCode::Success,
-                         u"Started import for '%1'."_s.arg(path));
+                         u"Started import for '%1'."_s.arg(display_path));
     }
     if (command == "launch"_L1)
     {

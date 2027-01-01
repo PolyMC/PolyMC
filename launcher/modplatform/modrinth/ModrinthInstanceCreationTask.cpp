@@ -862,7 +862,6 @@ void ModrinthCreationTask::applyPostCommitChanges(MinecraftInstance* target)
                            m_managed_name, effectiveManagedVersionID(),
                            effectiveManagedVersionName());
     target->setManagedPackSource(effectiveManagedPackSource());
-    target->saveNow();
 }
 
 Result<> ModrinthCreationTask::parseManifest(

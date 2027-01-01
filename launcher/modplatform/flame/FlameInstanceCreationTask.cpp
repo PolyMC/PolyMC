@@ -1210,7 +1210,6 @@ void FlameCreationTask::applyPostCommitChanges(MinecraftInstance* target)
     target->setManagedPack(u"flame"_s, effectiveManagedPackID(), m_pack.name,
                            m_managed_version_id, m_pack.version);
     target->setManagedPackSource({});
-    target->saveNow();
 }
 
 #include "moc_FlameInstanceCreationTask.cpp"

@@ -367,12 +367,20 @@ Result<> InstanceTask::removeScheduledFilesForCommit(const QStringList& files)
     for (const auto& path : files)
     {
         const QFileInfo file(path);
-        if (!file.exists() && !file.isSymLink())
+        const bool is_link = file.isSymLink() || file.isJunction();
+        if (!file.exists() && !is_link)
         {
             continue;
         }
+        if (!is_link && file.isDir())
+        {
+            qCWarning(lcLauncher)
+                << "Refusing to remove directory scheduled as pack file:"
+                << path;
+            continue;
+        }
         qCDebug(lcLauncher) << "Removing" << path;
-        if (!QFile::remove(path))
+        if (!FS::deletePath(path))
         {
             qCCritical(lcLauncher)
                 << "Couldn't remove the old conflicting files.";

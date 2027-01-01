@@ -7237,7 +7237,7 @@ protected:
             }
             if (!m_signaled.load())
             {
-                buf.append(chunk, static_cast<qsizetype>(n));
+                buf.append(chunk, n);
                 if (buf.contains("Finalizing instance"))
                 {
                     m_signaled.store(true);

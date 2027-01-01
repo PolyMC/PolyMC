@@ -171,6 +171,15 @@ InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent,
 InstanceImportTask::~InstanceImportTask()
 {
     m_progress_reporter.stop();
+    if (m_creation_task)
+    {
+        m_creation_task->disconnect(this);
+        if (m_creation_task->isRunning())
+        {
+            m_creation_task->abort();
+        }
+        delete m_creation_task.release();
+    }
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
     {
@@ -231,7 +240,6 @@ void InstanceImportTask::applyPostCommitChanges(MinecraftInstance* target)
                            m_managed_multimc.name, m_managed_multimc.version_id,
                            m_managed_multimc.version_id);
     target->setManagedPackSource(m_managed_multimc.source);
-    target->saveNow();
 }
 
 void InstanceImportTask::executeTask()
@@ -612,6 +620,11 @@ void InstanceImportTask::processTechnic()
     }
     if (!m_target_instance_id.isEmpty())
     {
+        if (!APPLICATION->instances()->getInstanceById(m_target_instance_id))
+        {
+            emitFailed(tr("Target instance no longer exists."));
+            return;
+        }
         alignStagedGameDir();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
         setOverride(true);

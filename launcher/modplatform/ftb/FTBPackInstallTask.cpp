@@ -198,7 +198,6 @@ void PackInstallTask::applyPostCommitChanges(MinecraftInstance* target)
     target->setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
                            QString::number(m_version.id), m_version.name);
     target->setManagedPackSource({});
-    target->saveNow();
 }
 
 void PackInstallTask::executeTask()

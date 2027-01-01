@@ -1427,6 +1427,29 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         if (overwrite)
         {
+            const QFileInfo dst_info(destination);
+            const bool staged_has_cfg =
+                QFileInfo::exists(FS::pathCombine(path, u"instance.cfg"_s));
+            const bool dst_has_cfg =
+                dst_info.isDir() &&
+                QFileInfo::exists(
+                    FS::pathCombine(destination, u"instance.cfg"_s));
+            if ((!target.isEmpty() || !staged_has_cfg) && !dst_has_cfg)
+            {
+                if (permanent != nullptr)
+                {
+                    *permanent = true;
+                }
+                if (error_out != nullptr)
+                {
+                    *error_out = tr("Target instance '%1' no longer exists.")
+                                     .arg(instance_id);
+                }
+                qCWarning(lcLauncher)
+                    << "Refusing to overwrite missing target instance:"
+                    << destination;
+                return false;
+            }
             if (preserved == nullptr || !*preserved)
             {
                 bool is_permanent = false;
@@ -1476,10 +1499,6 @@ bool InstanceList::commitStagedInstance(const QString& path,
             if (auto existing = getInstanceById(instance_id))
             {
                 existing->reloadSettings();
-                if (task != nullptr)
-                {
-                    task->applyPostCommitChanges(existing.get());
-                }
                 if (auto* profile = existing->getPackProfile())
                 {
                     if (const auto res = profile->reload(Net::Mode::Offline);
@@ -1487,6 +1506,17 @@ bool InstanceList::commitStagedInstance(const QString& path,
                     {
                         qCWarning(lcLauncher) << res.error();
                     }
+                }
+                if (task != nullptr)
+                {
+                    task->applyPostCommitChanges(existing.get());
+                }
+            }
+            else if (task != nullptr)
+            {
+                if (auto loaded = loadInstance(instance_id))
+                {
+                    task->applyPostCommitChanges(loaded.get());
                 }
             }
         }

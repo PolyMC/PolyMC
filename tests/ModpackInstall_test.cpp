@@ -139,7 +139,8 @@ private Q_SLOTS:
                                     u"mods/sub/a-mod.jar"_s}));
 
         // Staging scan detects bundled mods placed in an alternate game root
-        // (e.g. .minecraft/mods/sneaky.jar when primary game dir is minecraft).
+        // (e.g. .minecraft/mods/sneaky.jar when primary game dir is minecraft)
+        // as well as instance-root jarmods/, patches/, and libraries/.
         QTemporaryDir staging;
         QVERIFY(staging.isValid());
         QVERIFY(FS::write(
@@ -148,12 +149,24 @@ private Q_SLOTS:
         QVERIFY(FS::write(
             FS::pathCombine(staging.path(), u".minecraft/mods/sneaky.jar"_s),
             QByteArrayLiteral("s")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"jarmods/root-jarmod.jar"_s),
+            QByteArrayLiteral("j")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"patches/net.minecraft.json"_s),
+            QByteArrayLiteral("{}")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"libraries/local-lib.jar"_s),
+            QByteArrayLiteral("l")));
         const QStringList staging_mods =
             ModPlatform::collectBundledModsInStaging(staging.path(),
                                                      u"minecraft"_s);
         QCOMPARE(staging_mods,
                  QStringList({u".minecraft/mods/sneaky.jar"_s,
-                              u"mods/normal.jar"_s}));
+                              u"jarmods/root-jarmod.jar"_s,
+                              u"libraries/local-lib.jar"_s,
+                              u"mods/normal.jar"_s,
+                              u"patches/net.minecraft.json"_s}));
     }
 
     void testCliModpackParsingAndValidation()
@@ -200,6 +213,24 @@ private Q_SLOTS:
                 cf_msg->args.value(u"path"_s),
                 u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file"_s);
 
+            // Trailing slash, uppercase query, extra param, and fragment.
+            cf_ctx.m_args.m_positional = {
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/?foo=1&CLIENT=Y#frag"_s};
+            const auto cf_complex = import_cmd->buildForwardMessage(cf_ctx);
+            QVERIFY(cf_complex.has_value());
+            QCOMPARE(
+                cf_complex->args.value(u"path"_s),
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file?foo=1#frag"_s);
+
+            // Already ends with /file -> do not append /file/file.
+            cf_ctx.m_args.m_positional = {
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file?client=y"_s};
+            const auto cf_dup = import_cmd->buildForwardMessage(cf_ctx);
+            QVERIFY(cf_dup.has_value());
+            QCOMPARE(
+                cf_dup->args.value(u"path"_s),
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file"_s);
+
             Cli::Context other_ctx;
             other_ctx.m_args.m_from_legacy_flag = true;
             other_ctx.m_args.m_positional = {
@@ -208,6 +239,22 @@ private Q_SLOTS:
             QVERIFY(other_msg.has_value());
             QCOMPARE(other_msg->args.value(u"path"_s),
                      u"https://example.invalid/download/123?client=y"_s);
+
+            // Malformed URL with credentials/token must not leak secrets.
+            QBuffer bad_out;
+            QBuffer bad_err;
+            QVERIFY(bad_out.open(QIODevice::WriteOnly));
+            QVERIFY(bad_err.open(QIODevice::WriteOnly));
+            Cli::Output bad_output(true, false, &bad_out, &bad_err);
+            Cli::Context bad_ctx;
+            bad_ctx.m_output = &bad_output;
+            bad_ctx.m_args.m_from_legacy_flag = true;
+            bad_ctx.m_args.m_positional = {
+                u"https://user:topsecret@:80/pack.zip?token=leakme#fragsecret"_s};
+            QVERIFY(!import_cmd->buildForwardMessage(bad_ctx).has_value());
+            QVERIFY(!bad_out.data().contains("topsecret"));
+            QVERIFY(!bad_out.data().contains("leakme"));
+            QVERIFY(!bad_out.data().contains("fragsecret"));
         }
 
         // Legacy -I / --import selects offscreen platform before QApplication.
@@ -623,7 +670,6 @@ private Q_SLOTS:
                 {
                     target->setManagedPack(u"modrinth"_s, u"pack-1"_s,
                                            u"Pack"_s, u"v2"_s, u"2.0"_s);
-                    target->saveNow();
                 }
             }
 
@@ -696,9 +742,10 @@ private Q_SLOTS:
             QCOMPARE(inst->getManagedPackVersionName(), u"1.0"_s);
         }
 
-        // 2) Successful commit removes old mod, merges new mod, preserves
-        //    world, and updates managed pack metadata.
+        // 2) Successful commit removes read-only old mod, merges new mod,
+        //    preserves world, and updates managed pack metadata.
         {
+            QVERIFY(QFile::setPermissions(old_mod, QFileDevice::ReadOwner));
             int pre_count = 0;
             int post_count = 0;
             auto* child = new DeferredUpdateTask(
@@ -716,6 +763,25 @@ private Q_SLOTS:
                 FS::pathCombine(live_root, u"minecraft/mods/new.jar"_s)));
             QVERIFY(QFileInfo::exists(live_world));
             QCOMPARE(inst->getManagedPackVersionName(), u"2.0"_s);
+        }
+
+        // 3) Overwriting a missing/deleted target instance fails permanently
+        //    without resurrecting a config-less ghost directory.
+        {
+            const QString gone_dir = FS::pathCombine(inst_dir, u"deleted_id"_s);
+            int pre_count = 0;
+            int post_count = 0;
+            auto* child = new DeferredUpdateTask(
+                u"deleted_id"_s, QString(), u"minecraft/mods/ghost.jar"_s,
+                false, &pre_count, &post_count);
+            child->setName(InstanceName(u"Ghost"_s, u"2.0"_s));
+            unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(child));
+            QSignalSpy failed(wrapped.get(), &Task::failed);
+            wrapped->start();
+            QCOMPARE(failed.count(), 1);
+            QCOMPARE(pre_count, 0);
+            QCOMPARE(post_count, 0);
+            QVERIFY(!QFileInfo::exists(gone_dir));
         }
 
 #ifndef Q_OS_WIN

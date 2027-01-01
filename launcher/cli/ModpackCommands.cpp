@@ -34,6 +34,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QUrl>
+#include <QUrlQuery>
 
 #include <memory>
 #include <utility>
@@ -209,27 +210,67 @@ Expected<ResolvedSource, SourceError> resolveImportSource(
         {
             if (!url.isValid() || url.host().isEmpty())
             {
-                return Unexpected(SourceError{
-                    ExitCode::UsageError,
-                    u"Invalid modpack URL: '%1'."_s.arg(trimmed)});
+                return Unexpected(SourceError{ExitCode::UsageError,
+                                              u"Invalid modpack URL."_s});
             }
+
+            QString default_name = QFileInfo(url.fileName()).completeBaseName();
             const QString host = url.host().toLower();
             const bool is_curseforge =
                 host == "curseforge.com"_L1 ||
                 host.endsWith(".curseforge.com"_L1);
-            if (is_curseforge && input.endsWith("?client=y"_L1))
+            if (is_curseforge && url.hasQuery())
             {
-                input.chop(9);
-                input.append(u"/file"_s);
-                url = QUrl(input, QUrl::TolerantMode);
+                const QUrlQuery query(url);
+                const auto items = query.queryItems(QUrl::FullyDecoded);
+                bool has_client_y = false;
+                QList<QPair<QString, QString>> remaining;
+                remaining.reserve(items.size());
+                for (const auto& item : items)
+                {
+                    if (item.first.compare("client"_L1, Qt::CaseInsensitive) ==
+                            0 &&
+                        item.second.compare("y"_L1, Qt::CaseInsensitive) == 0)
+                    {
+                        has_client_y = true;
+                    }
+                    else
+                    {
+                        remaining.append(item);
+                    }
+                }
+                if (has_client_y)
+                {
+                    QString path = url.path();
+                    while (path.endsWith(u'/'))
+                    {
+                        path.chop(1);
+                    }
+                    if (default_name.isEmpty())
+                    {
+                        default_name = QFileInfo(path).completeBaseName();
+                    }
+                    if (!path.endsWith("/file"_L1, Qt::CaseInsensitive))
+                    {
+                        path.append(u"/file"_s);
+                    }
+                    url.setPath(path);
+                    QUrlQuery updated_query;
+                    updated_query.setQueryItems(remaining);
+                    url.setQuery(updated_query);
+                }
             }
-            QString default_name = QFileInfo(url.fileName()).completeBaseName();
             if (default_name.isEmpty())
+            {
+                default_name = QFileInfo(url.fileName()).completeBaseName();
+            }
+            if (default_name.isEmpty() ||
+                default_name.compare("file"_L1, Qt::CaseInsensitive) == 0)
             {
                 default_name = u"Imported Modpack"_s;
             }
-            const QString sanitized_display =
-                url.toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery);
+            const QString sanitized_display = url.toString(
+                QUrl::RemoveUserInfo | QUrl::RemoveQuery | QUrl::RemoveFragment);
             return ResolvedSource{url, sanitized_display, default_name};
         }
         if (scheme == "file"_L1)
@@ -275,10 +316,10 @@ public:
     ~ModpackStagingCommand() override
     {
         m_interrupt.uninstall();
-        if (m_staging && m_staging->isRunning())
+        if (m_staging)
         {
             m_staging->disconnect(this);
-            m_staging->abort();
+            m_staging->cancelAndDestroyStaging();
         }
     }
 
@@ -350,6 +391,10 @@ protected:
     }
 
     virtual QString defaultFailureMessage() const = 0;
+    virtual QString displaySource() const
+    {
+        return {};
+    }
     virtual void emitStagingSuccess(const InstanceStaging& staging,
                                     const QString& id, const QString& name,
                                     const QStringList& warnings) = 0;
@@ -405,9 +450,8 @@ private Q_SLOTS:
             {
                 const auto& action = staging->actionRequired();
                 const QString legacy_source =
-                    m_context.m_args.m_from_legacy_flag
-                        ? m_context.m_args.m_positional.value(0)
-                        : QString();
+                    m_context.m_args.m_from_legacy_flag ? displaySource()
+                                                        : QString();
                 failError(
                     ExitCode::UserActionNeeded,
                     formatActionRequiredMessage(action, legacy_source),
@@ -492,10 +536,7 @@ public:
         };
     }
 
-    bool supportsForwarding() const noexcept override
-    {
-        return true;
-    }
+    using Command::supportsForwarding;
 
     bool supportsForwarding(const ParsedCommandArgs& args) const noexcept override
     {
@@ -577,6 +618,11 @@ protected:
     QString defaultFailureMessage() const override
     {
         return u"Failed to import modpack."_s;
+    }
+
+    QString displaySource() const override
+    {
+        return m_display_source;
     }
 
     void emitStagingSuccess(const InstanceStaging& staging, const QString& id,

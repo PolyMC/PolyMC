@@ -259,8 +259,12 @@ void scanStagingGameDir(const QString& staging_path, const QString& dir_name,
     }
     const QString candidate = FS::pathCombine(staging_path, dir_name);
     const QFileInfo candidate_info(candidate);
-    if (!candidate_info.exists() && !candidate_info.isSymLink() &&
-        !candidate_info.isJunction())
+    if (candidate_info.isSymLink() || candidate_info.isJunction())
+    {
+        out.append(dir_name);
+        return;
+    }
+    if (!candidate_info.exists())
     {
         return;
     }
@@ -318,6 +322,21 @@ QStringList collectBundledModsInStaging(const QString& staging_path,
     {
         scanStagingGameDir(staging_path, u"minecraft"_s, true, seen_dirs,
                            untrusted);
+    }
+
+    // Instance-root jarmods/, patches/, and libraries/ can also inject code
+    // onto the JVM classpath or modify components when merged into an instance.
+    const QDir staging_dir(staging_path);
+    constexpr std::array<QLatin1StringView, 3> k_instance_root_code_dirs = {
+        "jarmods"_L1,
+        "patches"_L1,
+        "libraries"_L1,
+    };
+    for (const QLatin1StringView dir_name : k_instance_root_code_dirs)
+    {
+        collectFilesInModSubdir(
+            staging_dir, FS::pathCombine(staging_path, QString(dir_name)),
+            untrusted);
     }
 
     untrusted.sort();
