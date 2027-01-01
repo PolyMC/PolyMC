@@ -155,126 +155,258 @@ void OptionalModSelection::selectRecommended()
     }
 }
 
-void OptionalModSelection::setMod(int index, bool enable,
-                                  QVector<int>* changed_rows)
+void OptionalModSelection::rebuildDependants()
 {
-    QSet<QPair<int, bool>> visited;
-    setModImpl(index, enable, visited, changed_rows);
+    m_dependants.clear();
+    for (const auto& mod : std::as_const(m_mods))
+    {
+        if (!m_selection.value(mod.name, false))
+        {
+            continue;
+        }
+        for (const auto& dep_name : std::as_const(mod.depends))
+        {
+            if (dep_name == mod.name || !m_index.contains(dep_name))
+            {
+                continue;
+            }
+            auto& dependants = m_dependants[dep_name];
+            if (!dependants.contains(mod.name))
+            {
+                dependants.append(mod.name);
+            }
+        }
+    }
 }
 
-void OptionalModSelection::setModImpl(int index, bool enable,
-                                      QSet<QPair<int, bool>>& visited,
-                                      QVector<int>* changed_rows)
+void OptionalModSelection::pruneUnreachableHiddenMods(
+    const QSet<int>& disabled_seeds, const QSet<int>& protected_indices)
+{
+    if (disabled_seeds.isEmpty())
+    {
+        return;
+    }
+
+    QSet<int> candidate_hidden;
+    QSet<int> visited;
+    QVector<int> queue(disabled_seeds.cbegin(), disabled_seeds.cend());
+    while (!queue.isEmpty())
+    {
+        const int cur = queue.takeLast();
+        if (visited.contains(cur))
+        {
+            continue;
+        }
+        visited.insert(cur);
+        for (const auto& dep_name : std::as_const(m_mods.at(cur).depends))
+        {
+            const auto it = m_index.constFind(dep_name);
+            if (it == m_index.cend())
+            {
+                continue;
+            }
+            const int dep_idx = it.value();
+            if (!visited.contains(dep_idx))
+            {
+                queue.append(dep_idx);
+            }
+            if (!protected_indices.contains(dep_idx) &&
+                m_mods.at(dep_idx).effectively_hidden &&
+                m_selection.value(m_mods.at(dep_idx).name, false))
+            {
+                candidate_hidden.insert(dep_idx);
+            }
+        }
+    }
+
+    if (candidate_hidden.isEmpty())
+    {
+        return;
+    }
+
+    QSet<int> reachable;
+    QVector<int> reach_queue;
+    for (int i = 0; i < m_mods.size(); ++i)
+    {
+        if (m_selection.value(m_mods.at(i).name, false) &&
+            !candidate_hidden.contains(i))
+        {
+            reachable.insert(i);
+            reach_queue.append(i);
+        }
+    }
+    while (!reach_queue.isEmpty())
+    {
+        const int cur = reach_queue.takeLast();
+        for (const auto& dep_name : std::as_const(m_mods.at(cur).depends))
+        {
+            const auto it = m_index.constFind(dep_name);
+            if (it == m_index.cend())
+            {
+                continue;
+            }
+            const int dep_idx = it.value();
+            if (m_selection.value(m_mods.at(dep_idx).name, false) &&
+                !reachable.contains(dep_idx))
+            {
+                reachable.insert(dep_idx);
+                reach_queue.append(dep_idx);
+            }
+        }
+    }
+
+    for (const int idx : candidate_hidden)
+    {
+        if (!reachable.contains(idx))
+        {
+            m_selection[m_mods.at(idx).name] = false;
+        }
+    }
+}
+
+void OptionalModSelection::setMod(int index, bool enable,
+                                  QVector<int>* changed_rows)
 {
     if (index < 0 || index >= m_mods.size())
     {
         return;
     }
 
-    const QPair<int, bool> visit_key(index, enable);
-    if (visited.contains(visit_key))
+    const auto& target_mod = m_mods.at(index);
+    if (m_selection.value(target_mod.name, false) == enable)
     {
         return;
     }
 
-    const auto& mod = m_mods.at(index);
-    if (m_selection.value(mod.name, false) == enable)
+    const QMap<QString, bool> before_selection = m_selection;
+
+    if (enable)
     {
-        return;
+        // Compute transitive dependency closure of `index` iteratively.
+        QSet<int> closure;
+        QVector<int> queue = {index};
+        while (!queue.isEmpty())
+        {
+            const int cur = queue.takeLast();
+            if (closure.contains(cur))
+            {
+                continue;
+            }
+            closure.insert(cur);
+            for (const auto& dep_name : std::as_const(m_mods.at(cur).depends))
+            {
+                const auto it = m_index.constFind(dep_name);
+                if (it != m_index.cend() && !closure.contains(it.value()))
+                {
+                    queue.append(it.value());
+                }
+            }
+        }
+
+        // Verify the closure itself does not require two mutually exclusive
+        // mods from the same group.
+        QSet<QString> closure_groups;
+        for (const int idx : closure)
+        {
+            const QString& grp = m_mods.at(idx).group;
+            if (!grp.isEmpty())
+            {
+                if (closure_groups.contains(grp))
+                {
+                    return;
+                }
+                closure_groups.insert(grp);
+            }
+        }
+
+        // Disable currently-selected mods outside `closure` in conflicting
+        // groups, plus any selected mods that transitively depend on them.
+        QSet<int> to_disable;
+        QVector<int> disable_queue;
+        for (int i = 0; i < m_mods.size(); ++i)
+        {
+            if (!closure.contains(i) &&
+                m_selection.value(m_mods.at(i).name, false) &&
+                !m_mods.at(i).group.isEmpty() &&
+                closure_groups.contains(m_mods.at(i).group))
+            {
+                to_disable.insert(i);
+                disable_queue.append(i);
+            }
+        }
+        while (!disable_queue.isEmpty())
+        {
+            const int cur = disable_queue.takeLast();
+            const QString& cur_name = m_mods.at(cur).name;
+            for (int i = 0; i < m_mods.size(); ++i)
+            {
+                if (to_disable.contains(i) ||
+                    !m_selection.value(m_mods.at(i).name, false))
+                {
+                    continue;
+                }
+                if (m_mods.at(i).depends.contains(cur_name))
+                {
+                    to_disable.insert(i);
+                    disable_queue.append(i);
+                }
+            }
+        }
+
+        for (const int idx : to_disable)
+        {
+            m_selection[m_mods.at(idx).name] = false;
+        }
+        for (const int idx : closure)
+        {
+            m_selection[m_mods.at(idx).name] = true;
+        }
+        pruneUnreachableHiddenMods(to_disable, closure);
+    }
+    else
+    {
+        // Disable `index` and any selected mods transitively depending on it.
+        QSet<int> to_disable = {index};
+        QVector<int> disable_queue = {index};
+        while (!disable_queue.isEmpty())
+        {
+            const int cur = disable_queue.takeLast();
+            const QString& cur_name = m_mods.at(cur).name;
+            for (int i = 0; i < m_mods.size(); ++i)
+            {
+                if (to_disable.contains(i) ||
+                    !m_selection.value(m_mods.at(i).name, false))
+                {
+                    continue;
+                }
+                if (m_mods.at(i).depends.contains(cur_name))
+                {
+                    to_disable.insert(i);
+                    disable_queue.append(i);
+                }
+            }
+        }
+
+        for (const int idx : to_disable)
+        {
+            m_selection[m_mods.at(idx).name] = false;
+        }
+        pruneUnreachableHiddenMods(to_disable, {});
     }
 
-    visited.insert(visit_key);
-    m_selection[mod.name] = enable;
+    rebuildDependants();
 
-    // Disable other mods in the same mutually exclusive group.
-    if (enable && !mod.group.isEmpty())
+    if (changed_rows)
     {
         for (int i = 0; i < m_mods.size(); ++i)
         {
-            if (index == i)
+            const QString& name = m_mods.at(i).name;
+            if (m_selection.value(name, false) !=
+                before_selection.value(name, false))
             {
-                continue;
-            }
-            if (mod.group == m_mods.at(i).group)
-            {
-                setModImpl(i, false, visited, changed_rows);
+                changed_rows->append(i);
             }
         }
-    }
-
-    for (const auto& dependency_name : std::as_const(mod.depends))
-    {
-        if (dependency_name == mod.name)
-        {
-            continue;
-        }
-        // Only optional mods are in this list; a dependency on a required mod
-        // isn't ours to change.
-        if (!m_index.contains(dependency_name))
-        {
-            continue;
-        }
-        const int dependency_index = m_index.value(dependency_name);
-        const auto& dependency_mod = m_mods.at(dependency_index);
-
-        if (enable)
-        {
-            setModImpl(dependency_index, true, visited, changed_rows);
-            // Enabling a dependency may have disabled this mod (e.g. via a
-            // mutually exclusive group conflict). Do not record a disabled mod
-            // as a dependant or keep enabling remaining dependencies.
-            if (!m_selection.value(mod.name, false))
-            {
-                if (dependency_mod.effectively_hidden &&
-                    m_dependants.value(dependency_name).isEmpty())
-                {
-                    setModImpl(dependency_index, false, visited, changed_rows);
-                }
-                break;
-            }
-            if (!m_selection.value(dependency_name, false))
-            {
-                // Dependency could not remain enabled (e.g. impossible cyclic
-                // mutually exclusive conflict); disable this mod cleanly.
-                setModImpl(index, false, visited, changed_rows);
-                break;
-            }
-            auto& dependants = m_dependants[dependency_name];
-            if (!dependants.contains(mod.name))
-            {
-                dependants.append(mod.name);
-            }
-        }
-        else
-        {
-            auto& dependants = m_dependants[dependency_name];
-            dependants.removeAll(mod.name);
-            if (dependency_mod.effectively_hidden && dependants.isEmpty())
-            {
-                setModImpl(dependency_index, false, visited, changed_rows);
-            }
-        }
-    }
-
-    // Disable mods that depend on this one when disabling it.
-    if (!enable)
-    {
-        // Copy intentionally: disabling dependants mutates m_dependants.
-        const auto dependants = m_dependants.value(mod.name);
-        for (const auto& dependant_name : dependants)
-        {
-            if (!m_index.contains(dependant_name))
-            {
-                continue;
-            }
-            setModImpl(m_index.value(dependant_name), false, visited,
-                       changed_rows);
-        }
-    }
-
-    if (changed_rows && !changed_rows->contains(index))
-    {
-        changed_rows->append(index);
     }
 }
 
@@ -330,6 +462,9 @@ Result<> OptionalModSelection::applyExplicitMods(const QStringList& mod_names)
         resolved_indices.append(matches.first());
     }
 
+    const auto saved_selection = m_selection;
+    const auto saved_dependants = m_dependants;
+
     clearAll();
     for (const int idx : resolved_indices)
     {
@@ -340,6 +475,8 @@ Result<> OptionalModSelection::applyExplicitMods(const QStringList& mod_names)
         const auto& mod = m_mods.at(idx);
         if (!m_selection.value(mod.name, false))
         {
+            m_selection = saved_selection;
+            m_dependants = saved_dependants;
             if (!mod.group.isEmpty())
             {
                 return Unexpected(

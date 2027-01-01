@@ -281,7 +281,19 @@ private Q_SLOTS:
         QVERIFY(api_not_found);
         QCOMPARE(err.error(), u"Share code not found"_s);
 
-        // Non-404 API error does not flag api_not_found.
+        // Non-404 API error does not flag api_not_found, while 410 does.
+        const QByteArray gone_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":410,"
+            "\"message\":\"Share code expired\""
+            "}";
+        api_not_found = false;
+        const auto err410 =
+            ATLauncher::parseShareCodeReply(gone_reply, &api_not_found);
+        QVERIFY(!err410);
+        QVERIFY(api_not_found);
+
         const QByteArray server_err_reply =
             "{"
             "\"error\":true,"
@@ -299,6 +311,13 @@ private Q_SLOTS:
         empty_pack_code.pack = QString();
         QVERIFY(!ATLauncher::shareCodeMatchesPack(
             empty_pack_code, u"Example Pack"_s, u"ExamplePack"_s));
+
+        // applyExplicitMods rolls back selection cleanly on conflict.
+        {
+            const auto before = sel.selectedMods();
+            QVERIFY(!sel.applyExplicitMods({u"MapA"_s, u"MapB"_s}));
+            QCOMPARE(sel.selectedMods(), before);
+        }
 
         // Cyclic exclusive-group + dependency edges must terminate cleanly
         // without stack overflow or unsatisfied dependencies.
@@ -320,8 +339,9 @@ private Q_SLOTS:
             QVERIFY(cyc_sel.selectedMods().isEmpty());
         }
 
-        // Non-cyclic group conflict must not leak disabled mod into
-        // m_dependants or leave hidden dependencies stuck enabled.
+        // Self-conflicting mod (depends on another mod in its own exclusive
+        // group) is unsatisfiable and leaves state invariant-clean (no stuck
+        // hidden deps, no group violations).
         {
             ATLauncher::VersionMod hidden_dep;
             hidden_dep.name = u"HiddenDep"_s;
@@ -332,29 +352,127 @@ private Q_SLOTS:
             mod_b.name = u"PeerB"_s;
             mod_b.optional = true;
             mod_b.group = u"grp"_s;
+            mod_b.depends = {u"HiddenDep"_s};
 
             ATLauncher::VersionMod mod_a;
             mod_a.name = u"PeerA"_s;
             mod_a.optional = true;
             mod_a.group = u"grp"_s;
-            mod_a.depends = {u"PeerB"_s, u"HiddenDep"_s};
+            mod_a.depends = {u"HiddenDep"_s, u"PeerB"_s};
 
             ATLauncher::OptionalModSelection conflict_sel(
                 {hidden_dep, mod_b, mod_a});
             conflict_sel.setMod(conflict_sel.indexOf(u"PeerA"_s), true);
-            QCOMPARE(conflict_sel.selectedMods(), QVector<QString>({u"PeerB"_s}));
+            QVERIFY(conflict_sel.selectedMods().isEmpty());
             QVERIFY(!conflict_sel.isSelected(u"HiddenDep"_s));
 
-            // Reverse order (HiddenDep before PeerB): PeerB disables PeerA,
-            // HiddenDep is auto-disabled, and PeerA is not leaked into
-            // PeerB's dependants.
-            ATLauncher::VersionMod mod_a_rev = mod_a;
-            mod_a_rev.depends = {u"HiddenDep"_s, u"PeerB"_s};
-            ATLauncher::OptionalModSelection rev_sel(
-                {hidden_dep, mod_b, mod_a_rev});
-            rev_sel.setMod(rev_sel.indexOf(u"PeerA"_s), true);
-            QCOMPARE(rev_sel.selectedMods(), QVector<QString>({u"PeerB"_s}));
-            QVERIFY(!rev_sel.isSelected(u"HiddenDep"_s));
+            // PeerB itself is valid and cleanly enables PeerB + HiddenDep.
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerB"_s), true);
+            QCOMPARE(conflict_sel.selectedMods(),
+                     QVector<QString>({u"HiddenDep"_s, u"PeerB"_s}));
+        }
+
+        // Acyclic DAG counterexamples:
+        // (1) Unsatisfiable B depending on conflicting groups g1/g2 must NOT
+        //     leave Y enabled with disabled dependency Z.
+        {
+            ATLauncher::VersionMod z;
+            z.name = u"Z"_s;
+            z.optional = true;
+            z.group = u"g2"_s;
+
+            ATLauncher::VersionMod y;
+            y.name = u"Y"_s;
+            y.optional = true;
+            y.group = u"g1"_s;
+            y.depends = {u"Z"_s};
+
+            ATLauncher::VersionMod k;
+            k.name = u"K"_s;
+            k.optional = true;
+            k.group = u"g2"_s;
+
+            ATLauncher::VersionMod c;
+            c.name = u"C"_s;
+            c.optional = true;
+            c.depends = {u"Y"_s, u"K"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.group = u"g1"_s;
+            b.depends = {u"C"_s};
+
+            ATLauncher::OptionalModSelection dag_sel({z, y, k, c, b});
+            dag_sel.setMod(dag_sel.indexOf(u"Y"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+            dag_sel.setMod(dag_sel.indexOf(u"B"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+        }
+
+        // (2) Unsatisfiable G2 requiring two hidden/visible peers in group "h"
+        //     must NOT enable both H1 and H2 simultaneously.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.group = u"h"_s;
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.group = u"h"_s;
+
+            ATLauncher::VersionMod g1;
+            g1.name = u"G1"_s;
+            g1.optional = true;
+            g1.group = u"g"_s;
+            g1.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod g2;
+            g2.name = u"G2"_s;
+            g2.optional = true;
+            g2.group = u"g"_s;
+            g2.depends = {u"H1"_s, u"H2"_s};
+
+            ATLauncher::OptionalModSelection grp_sel({h1, h2, g1, g2});
+            grp_sel.setMod(grp_sel.indexOf(u"G1"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+            grp_sel.setMod(grp_sel.indexOf(u"G2"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+        }
+
+        // (3) Mutual cycle of hidden mods H1 <-> H2 depended on by visible A
+        //     must both auto-disable when A is disabled.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.depends = {u"H2"_s};
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.effectively_hidden = true;
+            h2.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod vis;
+            vis.name = u"Vis"_s;
+            vis.optional = true;
+            vis.depends = {u"H1"_s};
+
+            ATLauncher::OptionalModSelection hid_sel({h1, h2, vis});
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), true);
+            QCOMPARE(hid_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"H2"_s, u"Vis"_s}));
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), false);
+            QVERIFY(hid_sel.selectedMods().isEmpty());
         }
 
         // Non-exclusive dependency cycle A <-> B stays cleanly toggleable.

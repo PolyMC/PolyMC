@@ -36,7 +36,6 @@
 #pragma once
 
 #include <QMap>
-#include <QPair>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -81,8 +80,9 @@ public:
         const PackVersion& version) const;
 
 private:
-    void setModImpl(int index, bool enable, QSet<QPair<int, bool>>& visited,
-                    QVector<int>* changed_rows);
+    void rebuildDependants();
+    void pruneUnreachableHiddenMods(const QSet<int>& disabled_seeds,
+                                    const QSet<int>& protected_indices);
 
     QVector<VersionMod> m_mods;
     QMap<QString, bool> m_selection;

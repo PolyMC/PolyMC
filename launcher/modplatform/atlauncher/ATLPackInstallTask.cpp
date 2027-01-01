@@ -463,27 +463,32 @@ bool PackInstallTask::abort()
 
 Result<> PackInstallTask::applyPreCommitChanges()
 {
+    if (!m_target_instance)
+    {
+        return {};
+    }
+    if (!m_target_instance->isValid())
+    {
+        return Unexpected(tr("Target instance is no longer valid."));
+    }
     if (m_install_mode == InstallMode::Reinstall ||
         m_install_mode == InstallMode::Update)
     {
         PTRY(deleteExistingFiles());
     }
-    if (m_target_instance)
+    const QDir old_patches_dir(
+        FS::pathCombine(m_target_instance->instanceRoot(), u"patches"_s));
+    if (old_patches_dir.exists())
     {
-        const QDir old_patches_dir(
-            FS::pathCombine(m_target_instance->instanceRoot(), u"patches"_s));
-        if (old_patches_dir.exists())
+        const auto old_patches = old_patches_dir.entryInfoList(
+            {u"org.multimc.atlauncher.*.json"_s}, QDir::Files);
+        for (const auto& info : old_patches)
         {
-            const auto old_patches = old_patches_dir.entryInfoList(
-                {u"org.multimc.atlauncher.*.json"_s}, QDir::Files);
-            for (const auto& info : old_patches)
+            if (!FS::deletePath(info.absoluteFilePath()))
             {
-                if (!FS::deletePath(info.absoluteFilePath()))
-                {
-                    return Unexpected(
-                        tr("Failed to remove old ATLauncher patch '%1'.")
-                            .arg(info.fileName()));
-                }
+                return Unexpected(
+                    tr("Failed to remove old ATLauncher patch '%1'.")
+                        .arg(info.fileName()));
             }
         }
     }
@@ -515,9 +520,9 @@ void PackInstallTask::executeTask()
     {
         m_target_instance =
             APPLICATION->instances()->getInstanceById(m_target_instance_id);
-        if (!m_target_instance)
+        if (!m_target_instance || !m_target_instance->isValid())
         {
-            emitFailed(tr("Target instance no longer exists."));
+            emitFailed(tr("Target instance is invalid or no longer exists."));
             return;
         }
         if (m_install_mode == InstallMode::Install)
@@ -529,16 +534,26 @@ void PackInstallTask::executeTask()
                  u"atlauncher"_s, m_pack_safe_name,
                  {m_pack_name, originalName()}))
     {
+        const QPointer<PackInstallTask> self(this);
         const auto action = promptExistingInstanceUpdate(
             m_support ? m_support->parentWidget() : nullptr,
             existing->getManagedPackVersionName());
-        if (action == ExistingInstanceAction::Cancel)
+        if (!self || !isRunning())
+        {
+            return;
+        }
+        if (isAbortRequested() || action == ExistingInstanceAction::Cancel)
         {
             emitAborted();
             return;
         }
         if (action == ExistingInstanceAction::UpdateExisting)
         {
+            if (!existing->isValid())
+            {
+                emitFailed(tr("Target instance is no longer valid."));
+                return;
+            }
             m_target_instance = existing;
             setTargetInstanceId(existing->id());
             m_install_mode = InstallMode::Update;
@@ -550,10 +565,12 @@ void PackInstallTask::executeTask()
     setProgress(0, 0);
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"ATLauncher::VersionFetch"_s,
                                                 APPLICATION->network());
+    const QString encoded_version =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_version_name));
     const QString search_url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
                                        u"packs/%1/versions/%2/Configs.json"_s)
                                    .arg(m_pack_safe_name)
-                                   .arg(m_version_name);
+                                   .arg(encoded_version);
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
     jobPtr = std::move(net_job);
 
@@ -643,6 +660,11 @@ void PackInstallTask::onDownloadSucceeded()
             m_support->displayMessage(message);
             if (!self || !isRunning())
             {
+                return;
+            }
+            if (isAbortRequested())
+            {
+                emitAborted();
                 return;
             }
         }
@@ -831,8 +853,30 @@ void PackInstallTask::onDownloadFailed(QString reason)
     abortable = false;
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadFailed: "
                            << QThread::currentThreadId();
+    bool not_found = false;
+    if (jobPtr)
+    {
+        for (const NetAction* action : jobPtr->getFailedActions())
+        {
+            if (action &&
+                (action->httpStatusCode() == 404 ||
+                 action->httpStatusCode() == 410 ||
+                 action->networkError() == QNetworkReply::ContentNotFoundError))
+            {
+                not_found = true;
+                break;
+            }
+        }
+    }
     jobPtr.reset();
-    setNetworkError(true);
+    if (not_found)
+    {
+        setNotFoundError(true);
+    }
+    else
+    {
+        setNetworkError(true);
+    }
     emitFailed(reason);
 }
 
@@ -1000,35 +1044,52 @@ Result<> PackInstallTask::deleteExistingFiles()
             continue;
         }
 
-        QDirIterator file_it(full_path,
-                             QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
-                             QDirIterator::Subdirectories);
-        while (file_it.hasNext())
+        const QFileInfo root_info(full_path);
+        if (root_info.isSymLink() || root_info.isJunction())
         {
-            const auto path = file_it.next();
-
-            if (!isInsideInstance(path) || shouldKeep(keeps, path))
-            {
-                continue;
-            }
-
-            files_to_delete.insert(path);
+            qCWarning(lcModPlatform)
+                << "Refusing to traverse symlinked/junctioned folder:"
+                << full_path;
+            continue;
+        }
+        if (!root_info.exists() || !root_info.isDir())
+        {
+            continue;
         }
 
-        QDirIterator dir_it(
-            full_path,
-            QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-            QDirIterator::Subdirectories);
-        while (dir_it.hasNext())
+        QStringList pending_dirs = {full_path};
+        while (!pending_dirs.isEmpty())
         {
-            const auto dir_path = dir_it.next();
-            if (dir_it.fileInfo().isJunction())
+            const QString dir_path = pending_dirs.takeLast();
+            const QDir dir(dir_path);
+            const QFileInfoList entries = dir.entryInfoList(
+                QDir::AllEntries | QDir::Hidden | QDir::System |
+                QDir::NoDotAndDotDot);
+            for (const QFileInfo& entry : entries)
             {
-                continue;
-            }
-            if (isInsideInstance(dir_path) && !shouldKeep(keeps, dir_path))
-            {
-                dirs_to_prune.insert(dir_path);
+                const QString child_path =
+                    FS::pathCombine(dir_path, entry.fileName());
+                const bool is_link = entry.isSymLink() || entry.isJunction();
+                if (!is_link && entry.isDir())
+                {
+                    pending_dirs.append(child_path);
+                    if (isInsideInstance(child_path) &&
+                        !shouldKeep(keeps, child_path))
+                    {
+                        dirs_to_prune.insert(child_path);
+                    }
+                    continue;
+                }
+
+                // Never follow symlinks or NTFS junctions; only delete files
+                // (or links themselves when inside the instance and not kept).
+                const bool safe_path = is_link ? isInsideInstance(dir_path)
+                                               : isInsideInstance(child_path);
+                if (!safe_path || shouldKeep(keeps, child_path))
+                {
+                    continue;
+                }
+                files_to_delete.insert(child_path);
             }
         }
     }
@@ -1057,28 +1118,49 @@ Result<> PackInstallTask::deleteExistingFiles()
     {
         const QString staged_game = FS::pathCombine(
             m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()));
-        const QDir staged_dir(staged_game);
-        if (staged_dir.exists())
+        const QFileInfo staged_info(staged_game);
+        if (staged_info.exists() && staged_info.isDir() &&
+            !staged_info.isSymLink() && !staged_info.isJunction())
         {
+            const QDir staged_dir(staged_game);
             QStringList staged_to_drop;
-            QDirIterator staged_it(
-                staged_game, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
-                QDirIterator::Subdirectories);
-            while (staged_it.hasNext())
+            QStringList pending = {staged_game};
+            while (!pending.isEmpty())
             {
-                const QString staged_file = staged_it.next();
-                const QString rel = staged_dir.relativeFilePath(staged_file);
-                const QString existing_file =
-                    FS::pathCombine(deleteTargetRoot(), rel);
-                if (QFileInfo::exists(existing_file) &&
-                    shouldKeep(keeps, existing_file))
+                const QString dir_path = pending.takeLast();
+                const QFileInfoList entries = QDir(dir_path).entryInfoList(
+                    QDir::AllEntries | QDir::Hidden | QDir::System |
+                    QDir::NoDotAndDotDot);
+                for (const QFileInfo& entry : entries)
                 {
-                    staged_to_drop.append(staged_file);
+                    const QString staged_path =
+                        FS::pathCombine(dir_path, entry.fileName());
+                    const bool is_link =
+                        entry.isSymLink() || entry.isJunction();
+                    if (!is_link && entry.isDir())
+                    {
+                        pending.append(staged_path);
+                        continue;
+                    }
+                    const QString rel =
+                        staged_dir.relativeFilePath(staged_path);
+                    const QString existing_file =
+                        FS::pathCombine(deleteTargetRoot(), rel);
+                    if (QFileInfo::exists(existing_file) &&
+                        shouldKeep(keeps, existing_file))
+                    {
+                        staged_to_drop.append(staged_path);
+                    }
                 }
             }
             for (const QString& staged_file : std::as_const(staged_to_drop))
             {
-                FS::deletePath(staged_file);
+                if (!FS::deletePath(staged_file))
+                {
+                    return Unexpected(
+                        tr("Failed to preserve kept file '%1'.")
+                            .arg(QFileInfo(staged_file).fileName()));
+                }
             }
         }
     }
@@ -1100,10 +1182,10 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
                 const auto requirements = version->required();
 
                 // filter by minecraft version, if the loader depends on a
-                // certain version. not all mod loaders depend on a given
-                // Minecraft version, so we won't do this filtering for those
-                // loaders.
-                if (m_version.loader.type != "fabric"_L1)
+                // certain version. Fabric and Quilt loaders depend on
+                // intermediary rather than a specific Minecraft version.
+                if (m_version.loader.type != "fabric"_L1 &&
+                    m_version.loader.type != "quilt"_L1)
                 {
                     const auto iter =
                         std::find_if(requirements.begin(), requirements.end(),
@@ -1142,7 +1224,8 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
                 const auto versions = vlist->versions();
                 for (const auto& entry : versions)
                 {
-                    if (m_version.loader.type != "fabric"_L1)
+                    if (m_version.loader.type != "fabric"_L1 &&
+                        m_version.loader.type != "quilt"_L1)
                     {
                         const auto& requirements = entry->required();
                         const auto iter = std::find_if(
@@ -1206,9 +1289,11 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
                 return Unexpected(m_action_required.message);
             }
 
-            // Fabric Loader doesn't depend on a given Minecraft version.
+            // Fabric and Quilt loaders do not depend on a given Minecraft
+            // version.
             QString version;
-            if (m_version.loader.type == "fabric"_L1)
+            if (m_version.loader.type == "fabric"_L1 ||
+                m_version.loader.type == "quilt"_L1)
             {
                 version = m_support->chooseVersion(vlist, {});
             }
@@ -1550,12 +1635,13 @@ void PackInstallTask::installConfigs()
         new NetJob(u"ATLauncher::ConfigDownload"_s, APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading configs"));
 
-    const auto path =
-        u"Configs/%1/%2.zip"_s.arg(m_pack_safe_name).arg(m_version_name);
+    const QString encoded_version =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_version_name));
     const QString url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
                                 u"packs/%1/versions/%2/Configs.zip"_s)
                             .arg(m_pack_safe_name)
-                            .arg(m_version_name);
+                            .arg(encoded_version);
+    const auto path = FS::urlToSafeCachePath(QUrl(url), u"Configs.zip"_s);
     const auto entry =
         APPLICATION->metacache()->resolveEntry(u"ATLauncherPacks"_s, path);
     entry->setStale(true);
@@ -1587,6 +1673,7 @@ void PackInstallTask::installConfigs()
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
 
+    abortable = true;
     jobPtr->start();
 }
 
@@ -1716,6 +1803,11 @@ void PackInstallTask::downloadMods()
                 m_pack_name, m_pack_safe_name, m_version, optional_mods);
             if (!self || !isRunning())
             {
+                return;
+            }
+            if (isAbortRequested())
+            {
+                emitAborted();
                 return;
             }
         }
@@ -2080,6 +2172,7 @@ void PackInstallTask::startModDownloads(const QVector<QString>& selected_mods)
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
 
+    abortable = true;
     jobPtr->start();
 }
 
@@ -2193,8 +2286,13 @@ void PackInstallTask::install()
 
         const QPointer<PackInstallTask> self(this);
         auto version_res = getVersionForLoader(loader_uid);
-        if (!self)
+        if (!self || !isRunning())
         {
+            return;
+        }
+        if (isAbortRequested())
+        {
+            emitAborted();
             return;
         }
         if (!version_res)
@@ -2237,6 +2335,13 @@ void PackInstallTask::install()
     }
     else
     {
+        if (!m_target_instance->isValid() ||
+            !QFileInfo::exists(FS::pathCombine(
+                m_target_instance->instanceRoot(), u"instance.cfg"_s)))
+        {
+            emitFailed(tr("Target instance is invalid or no longer exists."));
+            return;
+        }
         m_pending_rename = false;
         if (!m_install_policy.isHeadless() && !m_explicit_target)
         {
