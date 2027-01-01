@@ -2815,6 +2815,7 @@ bool writeExecutableScript(const QString& path, const QByteArray& content)
 }
 #endif
 
+#ifndef Q_OS_WIN
 class ConsoleOnErrorPeerDriver : public QObject
 {
     Q_OBJECT
@@ -2973,6 +2974,7 @@ bool test_forwardedLaunchRespectsGuiWindowSettings()
     std::fprintf(stderr, "PASS [forwardedLaunchRespectsGuiWindowSettings]\n");
     return true;
 }
+#endif
 
 struct PeerCheckCase
 {
@@ -3371,6 +3373,20 @@ bool test_realPeerMessageHandlers()
         queued_launch.args.insert(u"id"_s, u"missing-after-wizard"_s);
 
         const QList<PeerCheckCase> cases = {
+            {"unknown command during startup",
+             serializePeerMessage(u"bogus"_s, {}), false,
+             Cli::ExitCode::UsageError},
+            {"activate extra arg during startup",
+             serializePeerMessage(u"activate"_s, {{u"extra"_s, u"1"_s}}), false,
+             Cli::ExitCode::UsageError},
+            {"import missing path during startup",
+             serializePeerMessage(u"import"_s, {}), false,
+             Cli::ExitCode::UsageError},
+            {"launch bad mode during startup",
+             serializePeerMessage(
+                 u"launch"_s,
+                 {{u"id"_s, u"fake-mc"_s}, {u"mode"_s, u"spectator"_s}}),
+             false, Cli::ExitCode::UsageError},
             {"noninteractive launch during startup", ni_launch.serialize(),
              false, Cli::ExitCode::AlreadyRunning},
             {"kill during startup", kill_during_wiz.serialize(), false,

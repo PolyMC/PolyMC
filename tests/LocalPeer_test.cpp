@@ -1,7 +1,10 @@
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -13,6 +16,61 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+class RequestRecorder : public QObject
+{
+    Q_OBJECT
+public:
+    QList<QByteArray> m_messages;
+
+public Q_SLOTS:
+    void onRequest(const QByteArray& message, QByteArray* /*reply*/)
+    {
+        m_messages.append(message);
+    }
+};
+
+class WriteAndImmediateCloseThread : public QThread
+{
+public:
+    WriteAndImmediateCloseThread(QString socket_name, QByteArray payload)
+        : m_socket_name(std::move(socket_name)), m_payload(std::move(payload))
+    {
+    }
+
+    ~WriteAndImmediateCloseThread() override
+    {
+        wait();
+    }
+
+    bool wrote() const noexcept
+    {
+        return m_wrote;
+    }
+
+protected:
+    void run() override
+    {
+        QLocalSocket socket;
+        socket.connectToServer(m_socket_name);
+        if (!socket.waitForConnected(2000))
+        {
+            return;
+        }
+        QDataStream ds(&socket);
+        ds.writeBytes(m_payload.constData(),
+                      static_cast<uint>(m_payload.size()));
+        socket.flush();
+        m_wrote = socket.waitForBytesWritten(2000);
+        // Close immediately without waiting for ack to exercise server-side
+        // disconnect-before-dispatch handling.
+        socket.disconnectFromServer();
+    }
+
+private:
+    QString m_socket_name;
+    QByteArray m_payload;
+    bool m_wrote = false;
+};
 class MessageSenderThread : public QThread
 {
 public:
@@ -141,7 +199,9 @@ private Q_SLOTS:
         LocalPeer server(nullptr, server_id);
         QVERIFY(!server.isClient());
 
-        QSignalSpy received_spy(&server, &LocalPeer::messageReceived);
+        RequestRecorder recorder;
+        QObject::connect(&server, &LocalPeer::requestReceived, &recorder,
+                         &RequestRecorder::onRequest);
         const QByteArray payload =
             QByteArrayLiteral("{\"args\":{},\"command\":\"activate\"}");
 
@@ -154,8 +214,22 @@ private Q_SLOTS:
 
         QVERIFY(sender.isClient());
         QVERIFY(sender.wasSent());
-        QTRY_COMPARE_WITH_TIMEOUT(received_spy.count(), 1, 2000);
-        QCOMPARE(received_spy.takeFirst().at(0).toByteArray(), payload);
+        QTRY_COMPARE_WITH_TIMEOUT(recorder.m_messages.size(), 1, 2000);
+        QCOMPARE(recorder.m_messages.first(), payload);
+
+        // Client disconnecting immediately after writing a complete message
+        // must not cause the server to drop the queued request.
+        const QByteArray fire_and_forget =
+            QByteArrayLiteral("{\"args\":{},\"command\":\"fire-and-forget\"}");
+        WriteAndImmediateCloseThread fast_close(server_id.toString(),
+                                                fire_and_forget);
+        fast_close.start();
+        QTRY_VERIFY2_WITH_TIMEOUT(fast_close.isFinished(),
+                                  "Fast-close sender thread timed out", 5000);
+        fast_close.wait();
+        QVERIFY(fast_close.wrote());
+        QTRY_COMPARE_WITH_TIMEOUT(recorder.m_messages.size(), 2, 2000);
+        QCOMPARE(recorder.m_messages.at(1), fire_and_forget);
 
 #if defined(Q_OS_UNIX)
         const QString link_path = root.path() + u"/data_symlink"_s;
@@ -202,7 +276,9 @@ private Q_SLOTS:
             LocalPeer second(nullptr, app_id);
             QVERIFY(!second.isClient());
 
-            QSignalSpy received_spy(&second, &LocalPeer::messageReceived);
+            RequestRecorder recorder;
+            QObject::connect(&second, &LocalPeer::requestReceived, &recorder,
+                             &RequestRecorder::onRequest);
             const QByteArray payload = QByteArrayLiteral("after-release");
             MessageSenderThread sender(app_id, payload, 5000);
             sender.start();
@@ -214,8 +290,8 @@ private Q_SLOTS:
 
             QVERIFY(sender.isClient());
             QVERIFY(sender.wasSent());
-            QTRY_COMPARE_WITH_TIMEOUT(received_spy.count(), 1, 2000);
-            QCOMPARE(received_spy.takeFirst().at(0).toByteArray(), payload);
+            QTRY_COMPARE_WITH_TIMEOUT(recorder.m_messages.size(), 1, 2000);
+            QCOMPARE(recorder.m_messages.first(), payload);
         }
 
         // Empty/corrupt unheld stale lock file is recovered
@@ -246,6 +322,38 @@ private Q_SLOTS:
             QVERIFY(!recovered.isClient());
         }
     }
+
+#if defined(Q_OS_WIN)
+    void test_windowsRefusesSquattedPipe()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const ApplicationId app_id = ApplicationId::fromPath(dir.path());
+
+        // Pre-create a named pipe on the same name without holding the lock
+        // file, simulating a squatter. LocalPeer::isClient() must refuse to
+        // attach to the existing pipe via FILE_FLAG_FIRST_PIPE_INSTANCE.
+        QLocalServer squatter;
+        QVERIFY(squatter.listen(app_id.toString()));
+
+        LocalPeer victim(nullptr, app_id);
+        QVERIFY(!victim.isClient());
+
+        RequestRecorder recorder;
+        QObject::connect(&victim, &LocalPeer::requestReceived, &recorder,
+                         &RequestRecorder::onRequest);
+
+        // A client connecting to the pipe must hit the squatter (not victim),
+        // confirming victim never opened a listener on the squatted pipe.
+        QLocalSocket probe;
+        probe.connectToServer(app_id.toString());
+        QVERIFY(probe.waitForConnected(1000));
+        QVERIFY(squatter.waitForNewConnection(1000));
+        QCoreApplication::processEvents();
+        QCOMPARE(recorder.m_messages.size(), 0);
+        probe.abort();
+    }
+#endif
 };
 
 QTEST_GUILESS_MAIN(LocalPeerTest)

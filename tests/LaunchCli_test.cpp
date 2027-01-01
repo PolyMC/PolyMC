@@ -223,6 +223,8 @@ private Q_SLOTS:
             << QByteArray("{\"command\":\"launch now\"}");
         QTest::newRow("control char command")
             << QByteArray("{\"command\":\"kill\\n\"}");
+        QTest::newRow("c1 control char command")
+            << QByteArray("{\"command\":\"kill\xc2\x9b\"}");
         QTest::newRow("numeric command") << QByteArray("{\"command\":42}");
         QTest::newRow("unknown top-level key")
             << QByteArray("{\"command\":\"activate\",\"extra\":1}");
@@ -269,6 +271,13 @@ private Q_SLOTS:
         QCOMPARE(minimal.ok, true);
         QCOMPARE(minimal.exit_code, 0);
         QVERIFY(minimal.message.isEmpty());
+        QCOMPARE(minimal.cliExitCode(), Cli::ExitCode::Success);
+
+        // ok=false with exitCode=0 must map to GeneralFailure, never Success.
+        ApplicationMessageReply failed_zero;
+        failed_zero.ok = false;
+        failed_zero.exit_code = 0;
+        QCOMPARE(failed_zero.cliExitCode(), Cli::ExitCode::GeneralFailure);
     }
 
     void test_applicationMessageReplyInvalid_data()

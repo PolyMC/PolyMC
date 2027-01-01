@@ -55,14 +55,25 @@
 
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
+#include <accctrl.h>
+#include <aclapi.h>
+#include <sddl.h>
 #endif
 #if defined(Q_OS_UNIX)
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <unistd.h>
 #endif
 
+#include <bit>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <string>
 #include <thread>
+#include <vector>
 #include <QCryptographicHash>
 
 static const char* ack = "ack";
@@ -72,6 +83,302 @@ namespace
 constexpr int k_receive_timeout_ms = 2000;
 constexpr int k_ack_timeout_ms = 1000;
 constexpr quint32 k_max_message_bytes = 16 * 1024 * 1024;
+
+#if defined(Q_OS_WIN)
+bool queryTokenUserSid(HANDLE token, std::vector<uint64_t>& storage,
+                       PSID& out_sid, DWORD& out_error)
+{
+    out_error = ERROR_SUCCESS;
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    if (size == 0 || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+    {
+        out_error = GetLastError();
+        return false;
+    }
+    storage.assign(
+        (static_cast<size_t>(size) + sizeof(uint64_t) - 1) / sizeof(uint64_t),
+        0);
+    if (!GetTokenInformation(token, TokenUser, storage.data(), size, &size))
+    {
+        out_error = GetLastError();
+        return false;
+    }
+    auto* user = static_cast<PTOKEN_USER>(static_cast<void*>(storage.data()));
+    if (!user->User.Sid || !IsValidSid(user->User.Sid))
+    {
+        out_error = ERROR_INVALID_SID;
+        return false;
+    }
+    out_sid = user->User.Sid;
+    return true;
+}
+
+bool queryCurrentUserSid(std::vector<uint64_t>& storage, PSID& out_sid)
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    {
+        return false;
+    }
+    DWORD err = ERROR_SUCCESS;
+    const bool ok = queryTokenUserSid(token, storage, out_sid, err);
+    CloseHandle(token);
+    return ok;
+}
+
+bool queryProcessUserSid(DWORD pid, std::vector<uint64_t>& storage,
+                         PSID& out_sid, DWORD& out_error)
+{
+    out_error = ERROR_SUCCESS;
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!proc)
+    {
+        out_error = GetLastError();
+        return false;
+    }
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(proc, TOKEN_QUERY, &token))
+    {
+        out_error = GetLastError();
+        CloseHandle(proc);
+        return false;
+    }
+    CloseHandle(proc);
+    const bool ok = queryTokenUserSid(token, storage, out_sid, out_error);
+    CloseHandle(token);
+    return ok;
+}
+
+QString currentUserScopeTag()
+{
+    std::vector<uint64_t> storage;
+    PSID sid = nullptr;
+    if (queryCurrentUserSid(storage, sid))
+    {
+        LPWSTR sid_str = nullptr;
+        if (ConvertSidToStringSidW(sid, &sid_str) && sid_str != nullptr)
+        {
+            const QString tag =
+                QLatin1String("sid:") + QString::fromWCharArray(sid_str);
+            LocalFree(sid_str);
+            return tag;
+        }
+    }
+    DWORD session_id = 0;
+    if (::ProcessIdToSessionId(GetCurrentProcessId(), &session_id))
+    {
+        return QLatin1String("win-session:") + QString::number(session_id, 16);
+    }
+    return QLatin1String("win-unknown");
+}
+
+QString currentUserShortTag()
+{
+    const QByteArray digest =
+        QCryptographicHash::hash(currentUserScopeTag().toUtf8(),
+                                 QCryptographicHash::Sha256)
+            .left(6)
+            .toHex();
+    return QString::fromLatin1(digest);
+}
+
+HANDLE createFirstPipeAnchor(const QString& socket_name)
+{
+    std::vector<uint64_t> user_buf;
+    PSID self_sid = nullptr;
+    if (!queryCurrentUserSid(user_buf, self_sid))
+    {
+        return INVALID_HANDLE_VALUE;
+    }
+
+    SECURITY_DESCRIPTOR sd{};
+    if (!InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION))
+    {
+        return INVALID_HANDLE_VALUE;
+    }
+
+    const DWORD sid_len = GetLengthSid(self_sid);
+    const DWORD acl_bytes =
+        static_cast<DWORD>(sizeof(ACL) + sizeof(ACCESS_ALLOWED_ACE) -
+                           sizeof(DWORD)) +
+        sid_len;
+    std::vector<uint64_t> acl_buf(
+        (static_cast<size_t>(acl_bytes) + sizeof(uint64_t) - 1) /
+            sizeof(uint64_t),
+        0);
+    PACL acl = static_cast<PACL>(static_cast<void*>(acl_buf.data()));
+    const DWORD aligned_acl_bytes =
+        static_cast<DWORD>(acl_buf.size() * sizeof(uint64_t));
+    if (!InitializeAcl(acl, aligned_acl_bytes, ACL_REVISION) ||
+        !AddAccessAllowedAce(acl, ACL_REVISION, FILE_ALL_ACCESS, self_sid) ||
+        !SetSecurityDescriptorOwner(&sd, self_sid, FALSE) ||
+        !SetSecurityDescriptorDacl(&sd, TRUE, acl, FALSE))
+    {
+        return INVALID_HANDLE_VALUE;
+    }
+
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(SECURITY_ATTRIBUTES);
+    sa.bInheritHandle = FALSE;
+    sa.lpSecurityDescriptor = &sd;
+
+    QString full_name = socket_name;
+    if (!full_name.startsWith(QLatin1String("\\\\.\\pipe\\")))
+    {
+        full_name.prepend(QLatin1String("\\\\.\\pipe\\"));
+    }
+    const std::wstring wide_name = full_name.toStdWString();
+    return CreateNamedPipeW(
+        wide_name.c_str(),
+        PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED |
+            FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
+            PIPE_REJECT_REMOTE_CLIENTS,
+        PIPE_UNLIMITED_INSTANCES, 0, 0, 3000, &sa);
+}
+
+bool isSameUserPeer(const QLocalSocket& socket, bool is_server)
+{
+    static_assert(sizeof(qintptr) == sizeof(HANDLE),
+                  "qintptr and HANDLE must have the same size");
+    const qintptr desc = socket.socketDescriptor();
+    if (desc == -1 || desc == 0)
+    {
+        return false;
+    }
+    const HANDLE pipe = std::bit_cast<HANDLE>(desc);
+    if (pipe == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+
+    std::vector<uint64_t> self_buf;
+    PSID self_sid = nullptr;
+    if (!queryCurrentUserSid(self_buf, self_sid))
+    {
+        return false;
+    }
+
+    if (is_server)
+    {
+        ULONG client_pid = 0;
+        if (!GetNamedPipeClientProcessId(pipe, &client_pid))
+        {
+            return false;
+        }
+        std::vector<uint64_t> peer_buf;
+        PSID peer_sid = nullptr;
+        DWORD err = ERROR_SUCCESS;
+        if (!queryProcessUserSid(client_pid, peer_buf, peer_sid, err))
+        {
+            return false;
+        }
+        return EqualSid(peer_sid, self_sid) != FALSE;
+    }
+
+    ULONG server_pid = 0;
+    if (!GetNamedPipeServerProcessId(pipe, &server_pid))
+    {
+        return false;
+    }
+    std::vector<uint64_t> peer_buf;
+    PSID peer_sid = nullptr;
+    DWORD err = ERROR_SUCCESS;
+    if (queryProcessUserSid(server_pid, peer_buf, peer_sid, err))
+    {
+        return EqualSid(peer_sid, self_sid) != FALSE;
+    }
+    if (err != ERROR_ACCESS_DENIED)
+    {
+        return false;
+    }
+
+    // Unelevated client connecting to an elevated server owned by the same
+    // user: OpenProcess fails with ERROR_ACCESS_DENIED, so verify the pipe's
+    // kernel owner SID matches our own TokenUser SID (explicitly set by
+    // createFirstPipeAnchor()).
+    PSID owner_sid = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetSecurityInfo(pipe, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION,
+                        &owner_sid, nullptr, nullptr, nullptr, &sd) !=
+        ERROR_SUCCESS)
+    {
+        return false;
+    }
+    const bool owner_ok = owner_sid != nullptr && IsValidSid(owner_sid) &&
+                          EqualSid(owner_sid, self_sid) != FALSE;
+    LocalFree(sd);
+    return owner_ok;
+}
+#elif defined(Q_OS_UNIX)
+QString currentUserScopeTag()
+{
+    return QLatin1String("uid:") +
+           QString::number(static_cast<qulonglong>(::geteuid()));
+}
+
+QString currentUserShortTag()
+{
+    return QString::number(static_cast<qulonglong>(::geteuid()), 16);
+}
+
+bool canSafelyRemoveStaleSocket(const QString& socket_name)
+{
+    const QString full_path =
+        socket_name.startsWith(QLatin1Char('/'))
+            ? socket_name
+            : QDir::cleanPath(QDir::tempPath()) + QLatin1Char('/') +
+                  socket_name;
+    const QByteArray encoded = QFile::encodeName(full_path);
+    struct stat st{};
+    if (::lstat(encoded.constData(), &st) != 0)
+    {
+        return false;
+    }
+    return st.st_uid == ::geteuid();
+}
+
+bool isSameUserPeer(const QLocalSocket& socket, bool /*is_server*/)
+{
+    const qintptr desc = socket.socketDescriptor();
+    if (desc < 0)
+    {
+        return false;
+    }
+    const int fd = static_cast<int>(desc);
+#if defined(Q_OS_LINUX)
+    struct ucred cred{};
+    socklen_t len = sizeof(cred);
+    if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
+        len != sizeof(cred))
+    {
+        return false;
+    }
+    return cred.uid == ::geteuid();
+#elif defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
+    uid_t peer_uid = 0;
+    gid_t peer_gid = 0;
+    if (::getpeereid(fd, &peer_uid, &peer_gid) != 0)
+    {
+        return false;
+    }
+    return peer_uid == ::geteuid();
+#elif defined(Q_OS_NETBSD)
+    struct unpcbid cred{};
+    socklen_t len = sizeof(cred);
+    if (::getsockopt(fd, 0, LOCAL_PEEREID, &cred, &len) != 0 ||
+        len != sizeof(cred))
+    {
+        return false;
+    }
+    return cred.unp_euid == ::geteuid();
+#else
+    (void)fd;
+    return false;
+#endif
+}
+#endif
 
 int remainingTimeoutMs(const QElapsedTimer& timer, int timeout)
 {
@@ -108,7 +415,15 @@ bool connectToPeerSocket(QLocalSocket& socket, const QString& socket_name,
         socket.connectToServer(socket_name);
         if (socket.waitForConnected(connect_timeout))
         {
-            return true;
+            if (isSameUserPeer(socket, false))
+            {
+                return true;
+            }
+            qWarning("QtLocalPeer: Rejecting connection to unauthorized peer "
+                     "at %s",
+                     qPrintable(socket_name));
+            socket.abort();
+            return false;
         }
         if (i < (tries - 1))
         {
@@ -270,6 +585,11 @@ private Q_SLOTS:
         {
             return;
         }
+        if (m_socket->state() == QLocalSocket::UnconnectedState)
+        {
+            finish();
+            return;
+        }
         m_state = State::SendingAck;
         m_socket->write(ack, qstrlen(ack));
         if (!reply.isEmpty() &&
@@ -304,6 +624,13 @@ private Q_SLOTS:
                 return;
             }
         }
+        if (m_state == State::AwaitingReply)
+        {
+            // A complete request is already queued for dispatchReceived(); do
+            // not drop it just because the peer closed its write/read side
+            // early. dispatchReceived() will finish() after handling it.
+            return;
+        }
         if (m_state == State::ReadingHeader)
         {
             qWarning(
@@ -330,6 +657,10 @@ private Q_SLOTS:
             {
                 onDisconnected();
             }
+            return;
+        }
+        if (m_state == State::AwaitingReply)
+        {
             return;
         }
         if (m_state != State::SendingAck)
@@ -405,16 +736,9 @@ ApplicationId ApplicationId::fromTraditionalApp()
     prefix.truncate(6);
     QByteArray idc = protoId.toUtf8();
     quint16 idNum = qChecksum(idc);
-    auto socketName = QLatin1String("qtsingleapp-") + prefix + QLatin1Char('-') + QString::number(idNum, 16);
-#if defined(Q_OS_WIN)
-    DWORD sessionId = 0;
-    if (::ProcessIdToSessionId(GetCurrentProcessId(), &sessionId))
-    {
-        socketName += QLatin1Char('-') + QString::number(sessionId, 16);
-    }
-#else
-    socketName += QLatin1Char('-') + QString::number(::getuid(), 16);
-#endif
+    auto socketName = QLatin1String("qtsingleapp-") + prefix + QLatin1Char('-') +
+                      QString::number(idNum, 16) + QLatin1Char('-') +
+                      currentUserShortTag();
     return ApplicationId(socketName);
 }
 
@@ -433,14 +757,19 @@ ApplicationId ApplicationId::fromPath(const QString& dataPath)
         normalizedPath = normalizedPath.toLower();
 #endif
     }
-    QCryptographicHash shasum(QCryptographicHash::Algorithm::Sha1);
-    shasum.addData(normalizedPath.toUtf8());
-    return ApplicationId(QLatin1String("qtsingleapp-") + QString::fromLatin1(shasum.result().toHex()));
+    QCryptographicHash hash(QCryptographicHash::Algorithm::Sha256);
+    hash.addData(currentUserScopeTag().toUtf8());
+    hash.addData(QByteArrayView("\0", 1));
+    hash.addData(normalizedPath.toUtf8());
+    const QByteArray digest = hash.result().left(16).toHex();
+    return ApplicationId(QLatin1String("qtsingleapp-") +
+                         QString::fromLatin1(digest));
 }
 
 ApplicationId ApplicationId::fromCustomId(const QString& id)
 {
-    return ApplicationId(QLatin1String("qtsingleapp-") + id);
+    return ApplicationId(QLatin1String("qtsingleapp-") + id + QLatin1Char('-') +
+                         currentUserShortTag());
 }
 
 ApplicationId ApplicationId::fromRawString(const QString& id)
@@ -504,8 +833,9 @@ bool LocalPeer::probeSocketListening() const
     probe.connectToServer(socketName);
     if (probe.waitForConnected(250))
     {
-        probe.disconnectFromServer();
-        return true;
+        const bool same_user = isSameUserPeer(probe, false);
+        probe.abort();
+        return same_user;
     }
     return false;
 }
@@ -533,11 +863,26 @@ bool LocalPeer::isClient()
         }
     }
 
+#if defined(Q_OS_WIN)
+    HANDLE anchor = createFirstPipeAnchor(socketName);
+    if (anchor == INVALID_HANDLE_VALUE)
+    {
+        qWarning("QtSingleCoreApplication: refusing to listen on local pipe "
+                 "%s (first-instance creation failed, error %lu)",
+                 qPrintable(socketName), GetLastError());
+        return false;
+    }
+    const bool res = server->listen(socketName);
+    CloseHandle(anchor);
+#else
     bool res = server->listen(socketName);
-    if (!res && server->serverError() == QAbstractSocket::AddressInUseError) {
+    if (!res && server->serverError() == QAbstractSocket::AddressInUseError &&
+        canSafelyRemoveStaleSocket(socketName))
+    {
         QLocalServer::removeServer(socketName);
         res = server->listen(socketName);
     }
+#endif
     if (!res)
         qWarning("QtSingleCoreApplication: listen on local socket failed, %s", qPrintable(server->errorString()));
     QObject::connect(server.get(), &QLocalServer::newConnection, this, &LocalPeer::receiveConnection, Qt::UniqueConnection);
@@ -746,6 +1091,14 @@ void LocalPeer::receiveConnection()
 {
     while (QLocalSocket* socket = server->nextPendingConnection())
     {
+        if (!isSameUserPeer(*socket, true))
+        {
+            qWarning("QtLocalPeer: Rejecting connection from unauthorized "
+                     "peer");
+            socket->abort();
+            socket->deleteLater();
+            continue;
+        }
         auto* connection = new LocalPeerConnection(socket, this);
         connection->start();
     }
