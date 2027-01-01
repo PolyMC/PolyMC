@@ -17,12 +17,15 @@
 
 #include "InstanceOperations.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QObject>
 #include <QUuid>
 
 #include <algorithm>
+#include <iterator>
+#include <limits>
 #include <utility>
 
 #include "FileSystem.h"
@@ -34,6 +37,7 @@
 #include "meta/VersionList.h"
 #include "minecraft/Component.h"
 #include "minecraft/PackProfile.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
@@ -52,6 +56,49 @@ constexpr ModLoaderDescriptor k_mod_loaders[] = {
      true},
 };
 
+struct InstanceSettingDescriptor
+{
+    QLatin1StringView cli_key;
+    QLatin1StringView setting_key;
+    QLatin1StringView override_key;
+    SettingType type;
+    int min_value;
+    int max_value;
+};
+
+constexpr InstanceSettingDescriptor k_instance_settings[] = {
+    {"java-path"_L1, "JavaPath"_L1, "OverrideJavaLocation"_L1,
+     SettingType::Path, 0, 0},
+    {"min-memory"_L1, "MinMemAlloc"_L1, "OverrideMemory"_L1,
+     SettingType::IntMiB, 1, std::numeric_limits<int>::max()},
+    {"max-memory"_L1, "MaxMemAlloc"_L1, "OverrideMemory"_L1,
+     SettingType::IntMiB, 8, std::numeric_limits<int>::max()},
+    {"perm-gen"_L1, "PermGen"_L1, "OverrideMemory"_L1, SettingType::IntMiB, 64,
+     999999999},
+    {"jvm-args"_L1, "JvmArgs"_L1, "OverrideJavaArgs"_L1, SettingType::String, 0,
+     0},
+    {"pre-launch-command"_L1, "PreLaunchCommand"_L1, "OverrideCommands"_L1,
+     SettingType::String, 0, 0},
+    {"post-exit-command"_L1, "PostExitCommand"_L1, "OverrideCommands"_L1,
+     SettingType::String, 0, 0},
+    {"wrapper-command"_L1, "WrapperCommand"_L1, "OverrideCommands"_L1,
+     SettingType::String, 0, 0},
+};
+
+const InstanceSettingDescriptor* findInstanceSetting(
+    QStringView cli_key) noexcept
+{
+    const QStringView trimmed = cli_key.trimmed();
+    for (const auto& desc : k_instance_settings)
+    {
+        if (trimmed.compare(desc.cli_key, Qt::CaseInsensitive) == 0)
+        {
+            return &desc;
+        }
+    }
+    return nullptr;
+}
+
 OperationError saveSettingsError(const QString& id)
 {
     return {ErrorKind::Failed,
@@ -64,6 +111,14 @@ OperationError saveProfileError(const QString& id)
         ErrorKind::Failed,
         QObject::tr("Failed to save component profile for instance '%1'.")
             .arg(id)};
+}
+
+OperationError unknownSettingError(QStringView cli_key)
+{
+    return {ErrorKind::InvalidInput,
+            QObject::tr("Unknown instance setting '%1'. Allowed keys: %2.")
+                .arg(cli_key.toString(),
+                     allowedInstanceSettingKeys().join(u", "_s))};
 }
 
 bool hasSingleLineControlChars(QStringView value) noexcept
@@ -111,6 +166,194 @@ bool metaVersionMatchesMinecraft(const Meta::Version& version,
     return false;
 }
 
+bool isOverrideGateActive(const SettingsObject& settings,
+                          QLatin1StringView override_key)
+{
+    if (override_key == "OverrideJavaLocation"_L1 ||
+        override_key == "OverrideJavaArgs"_L1)
+    {
+        return settings.get(QString::fromLatin1(override_key)).toBool() ||
+               settings.get(u"OverrideJava"_s).toBool();
+    }
+    return settings.get(QString::fromLatin1(override_key)).toBool();
+}
+
+bool hasAnyOverrideKeyStored(const SettingsObject& settings,
+                             QLatin1StringView override_key)
+{
+    for (const auto& desc : k_instance_settings)
+    {
+        if (desc.override_key == override_key &&
+            settings.hasStoredValue(QString::fromLatin1(desc.setting_key)))
+        {
+            return true;
+        }
+    }
+    if (override_key == "OverrideJavaLocation"_L1)
+    {
+        return settings.hasStoredValue(u"IgnoreJavaCompatibility"_s) ||
+               settings.hasStoredValue(u"IgnoreJavaSecWarn"_s);
+    }
+    return false;
+}
+
+void migrateLegacyJavaOverride(SettingsObject& settings)
+{
+    if (!settings.get(u"OverrideJava"_s).toBool())
+    {
+        return;
+    }
+    if (hasAnyOverrideKeyStored(settings, "OverrideJavaLocation"_L1))
+    {
+        settings.set(u"OverrideJavaLocation"_s, true);
+    }
+    if (hasAnyOverrideKeyStored(settings, "OverrideJavaArgs"_L1))
+    {
+        settings.set(u"OverrideJavaArgs"_s, true);
+    }
+    settings.reset(u"OverrideJava"_s);
+}
+
+void maybeClearOverrideGate(SettingsObject& settings,
+                            QLatin1StringView override_key)
+{
+    if (!hasAnyOverrideKeyStored(settings, override_key))
+    {
+        settings.reset(QString::fromLatin1(override_key));
+    }
+}
+
+void resetOwnCachedJavaMetadata(SettingsObject& settings)
+{
+    static const QString k_cache_keys[] = {
+        u"JavaTimestamp"_s,        u"JavaVersion"_s,
+        u"JavaArchitecture"_s,     u"JavaRealArchitecture"_s,
+        u"JavaVendor"_s,
+    };
+    bool any_stored = false;
+    for (const QString& key : k_cache_keys)
+    {
+        if (settings.hasStoredValue(key))
+        {
+            any_stored = true;
+            break;
+        }
+    }
+    if (!any_stored)
+    {
+        return;
+    }
+
+    // Java cache keys use Mode::Passthrough gated by OverrideJavaLocation:
+    // reset() forwards to global settings unless the gate is open.
+    const bool gate_was_open =
+        isOverrideGateActive(settings, "OverrideJavaLocation"_L1);
+    const bool had_gate_stored =
+        settings.hasStoredValue(u"OverrideJavaLocation"_s);
+    if (!gate_was_open)
+    {
+        settings.set(u"OverrideJavaLocation"_s, true);
+    }
+    for (const QString& key : k_cache_keys)
+    {
+        if (settings.hasStoredValue(key))
+        {
+            settings.reset(key);
+        }
+    }
+    if (!gate_was_open)
+    {
+        if (had_gate_stored)
+        {
+            settings.set(u"OverrideJavaLocation"_s, false);
+        }
+        else
+        {
+            settings.reset(u"OverrideJavaLocation"_s);
+        }
+    }
+}
+
+QStringList resetInactiveSiblingKeys(SettingsObject& settings,
+                                     QLatin1StringView override_key,
+                                     QLatin1StringView target_setting_key)
+{
+    QStringList cleared;
+    for (const auto& desc : k_instance_settings)
+    {
+        if (desc.override_key == override_key)
+        {
+            const QString key = QString::fromLatin1(desc.setting_key);
+            if (desc.setting_key != target_setting_key &&
+                settings.hasStoredValue(key))
+            {
+                cleared.append(QString::fromLatin1(desc.cli_key));
+            }
+            settings.reset(key);
+        }
+    }
+    if (override_key == "OverrideJavaLocation"_L1)
+    {
+        for (const QString& key :
+             {u"IgnoreJavaCompatibility"_s, u"IgnoreJavaSecWarn"_s})
+        {
+            if (settings.hasStoredValue(key))
+            {
+                cleared.append(key);
+            }
+            settings.reset(key);
+        }
+    }
+    return cleared;
+}
+
+Result<int> parsePositiveIntMiB(const InstanceSettingDescriptor& desc,
+                                const QString& raw_value)
+{
+    if (raw_value.isEmpty())
+    {
+        return Unexpected(
+            QObject::tr("Value for '%1' must be an integer in MiB.")
+                .arg(QString::fromLatin1(desc.cli_key)));
+    }
+    for (const QChar ch : raw_value)
+    {
+        if (ch < u'0' || ch > u'9')
+        {
+            return Unexpected(
+                QObject::tr(
+                    "Invalid value '%1' for '%2': expected a positive integer "
+                    "in MiB.")
+                    .arg(raw_value, QString::fromLatin1(desc.cli_key)));
+        }
+    }
+    bool ok = false;
+    const int parsed = raw_value.toInt(&ok, 10);
+    if (!ok || parsed < desc.min_value || parsed > desc.max_value)
+    {
+        return Unexpected(
+            QObject::tr("Value '%1' for '%2' is out of range (%3..%4 MiB).")
+                .arg(raw_value, QString::fromLatin1(desc.cli_key))
+                .arg(desc.min_value)
+                .arg(desc.max_value));
+    }
+    return parsed;
+}
+
+InstanceSettingValue readSettingValue(const SettingsObject& settings,
+                                      const InstanceSettingDescriptor& desc)
+{
+    const QString key = QString::fromLatin1(desc.setting_key);
+    const bool gate_active = isOverrideGateActive(settings, desc.override_key);
+    InstanceSettingValue out;
+    out.cli_key = QString::fromLatin1(desc.cli_key);
+    out.type = desc.type;
+    out.value = settings.get(key);
+    out.default_value = settings.defaultValue(key);
+    out.overridden = gate_active && settings.hasStoredValue(key);
+    return out;
+}
+
 OpResult<> ensureInstanceAccessible(const MinecraftInstance& instance,
                                     bool require_writable, QStringView target)
 {
@@ -128,6 +371,18 @@ OpResult<> ensureInstanceAccessible(const MinecraftInstance& instance,
                 .arg(target, instance.id())});
     }
     return {};
+}
+
+OpResult<SettingsObjectPtr> editableInstanceSettings(
+    MinecraftInstance& instance, bool require_writable)
+{
+    if (auto ok = ensureInstanceAccessible(instance, require_writable,
+                                           u"settings");
+        !ok)
+    {
+        return Unexpected(std::move(ok).error());
+    }
+    return instance.settings();
 }
 
 OpResult<PackProfile*> loadedPackProfile(MinecraftInstance& instance,
@@ -1140,6 +1395,302 @@ OpResult<QString> removeComponent(MinecraftInstance& instance,
         return Unexpected(saveProfileError(instance.id()));
     }
     return uid;
+}
+
+QStringList allowedInstanceSettingKeys()
+{
+    QStringList out;
+    out.reserve(static_cast<qsizetype>(std::size(k_instance_settings)));
+    for (const auto& desc : k_instance_settings)
+    {
+        out.append(QString::fromLatin1(desc.cli_key));
+    }
+    return out;
+}
+
+OpResult<QList<InstanceSettingValue>> getAllInstanceSettings(
+    MinecraftInstance& instance)
+{
+    auto settings_res = editableInstanceSettings(instance, false);
+    if (!settings_res)
+    {
+        return Unexpected(std::move(settings_res).error());
+    }
+    const auto settings = std::move(settings_res).value();
+    QList<InstanceSettingValue> values;
+    values.reserve(static_cast<qsizetype>(std::size(k_instance_settings)));
+    for (const auto& desc : k_instance_settings)
+    {
+        values.append(readSettingValue(*settings, desc));
+    }
+    return values;
+}
+
+OpResult<InstanceSettingValue> getInstanceSetting(MinecraftInstance& instance,
+                                                  QStringView cli_key)
+{
+    const auto* desc = findInstanceSetting(cli_key);
+    if (!desc)
+    {
+        return Unexpected(unknownSettingError(cli_key));
+    }
+    auto settings_res = editableInstanceSettings(instance, false);
+    if (!settings_res)
+    {
+        return Unexpected(std::move(settings_res).error());
+    }
+    return readSettingValue(*settings_res.value(), *desc);
+}
+
+OpResult<InstanceSettingValue> setInstanceSetting(
+    MinecraftInstance& instance, QStringView cli_key, const QString& raw_value,
+    const QString& base_dir, QStringList* cleared_inactive_keys)
+{
+    const auto* desc = findInstanceSetting(cli_key);
+    if (!desc)
+    {
+        return Unexpected(unknownSettingError(cli_key));
+    }
+
+    auto settings_res = editableInstanceSettings(instance, true);
+    if (!settings_res)
+    {
+        return Unexpected(std::move(settings_res).error());
+    }
+    const auto settings = std::move(settings_res).value();
+    const QString setting_key = QString::fromLatin1(desc->setting_key);
+    const QString override_key = QString::fromLatin1(desc->override_key);
+    if (!settings->contains(setting_key))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInstance,
+            QObject::tr("Setting '%1' is unavailable for instance '%2'.")
+                .arg(QString::fromLatin1(desc->cli_key), instance.id())});
+    }
+
+    QVariant validated_value;
+    switch (desc->type)
+    {
+        case SettingType::Path:
+        {
+            const QString trimmed = raw_value.trimmed();
+            if (trimmed.isEmpty() || hasSingleLineControlChars(raw_value))
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::InvalidInput,
+                    QObject::tr("Java path must be a valid executable path.")});
+            }
+            QString candidate = trimmed;
+            const QString slash_path = QDir::fromNativeSeparators(trimmed);
+            if (!base_dir.isEmpty() && slash_path.contains(u'/') &&
+                !QFileInfo(trimmed).isAbsolute())
+            {
+                candidate = QDir(base_dir).absoluteFilePath(trimmed);
+            }
+            const QString resolved = FS::resolveExecutable(candidate);
+            const QFileInfo info(resolved);
+            if (resolved.isEmpty() || !info.isFile() || !info.isExecutable())
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::InvalidInput,
+                    QObject::tr("Java executable not found or not executable: "
+                                "'%1'.")
+                        .arg(raw_value)});
+            }
+            validated_value = resolved;
+            break;
+        }
+        case SettingType::IntMiB:
+        {
+            auto parsed = parsePositiveIntMiB(*desc, raw_value.trimmed());
+            if (!parsed)
+            {
+                return Unexpected(OperationError{ErrorKind::InvalidInput,
+                                                 std::move(parsed).error()});
+            }
+            const int mib = parsed.value();
+            if (desc->setting_key == "MinMemAlloc"_L1 ||
+                desc->setting_key == "MaxMemAlloc"_L1)
+            {
+                const bool setting_min = desc->setting_key == "MinMemAlloc"_L1;
+                const int other =
+                    settings
+                        ->get(setting_min ? u"MaxMemAlloc"_s : u"MinMemAlloc"_s)
+                        .toInt();
+                if (other > 0 && (setting_min ? (mib > other) : (mib < other)))
+                {
+                    return Unexpected(OperationError{
+                        ErrorKind::InvalidInput,
+                        setting_min
+                            ? QObject::tr("min-memory (%1 MiB) cannot exceed "
+                                          "max-memory (%2 MiB).")
+                                  .arg(mib)
+                                  .arg(other)
+                            : QObject::tr("max-memory (%1 MiB) cannot be less "
+                                          "than min-memory (%2 MiB).")
+                                  .arg(mib)
+                                  .arg(other)});
+                }
+            }
+            validated_value = mib;
+            break;
+        }
+        case SettingType::String:
+        {
+            if (hasSingleLineControlChars(raw_value))
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::InvalidInput,
+                    QObject::tr("Value for '%1' must not contain control "
+                                "characters or newlines.")
+                        .arg(QString::fromLatin1(desc->cli_key))});
+            }
+            validated_value = raw_value;
+            break;
+        }
+    }
+
+    QStringList cleared;
+    {
+        SettingsObject::Lock lock(settings);
+        if (desc->override_key == "OverrideJavaLocation"_L1 ||
+            desc->override_key == "OverrideJavaArgs"_L1)
+        {
+            migrateLegacyJavaOverride(*settings);
+        }
+        if (!isOverrideGateActive(*settings, desc->override_key))
+        {
+            cleared = resetInactiveSiblingKeys(*settings, desc->override_key,
+                                               desc->setting_key);
+        }
+        settings->set(override_key, true);
+        settings->set(setting_key, validated_value);
+        if (desc->override_key == "OverrideJavaLocation"_L1)
+        {
+            resetOwnCachedJavaMetadata(*settings);
+        }
+        if (!lock.unlock())
+        {
+            instance.reloadSettings();
+            return Unexpected(saveSettingsError(instance.id()));
+        }
+    }
+
+    if (cleared_inactive_keys)
+    {
+        *cleared_inactive_keys = std::move(cleared);
+    }
+    if (desc->override_key == "OverrideJavaLocation"_L1)
+    {
+        instance.updateRuntimeContext();
+    }
+    return readSettingValue(*settings, *desc);
+}
+
+OpResult<InstanceSettingValue> resetInstanceSetting(MinecraftInstance& instance,
+                                                    QStringView cli_key)
+{
+    const auto* desc = findInstanceSetting(cli_key);
+    if (!desc)
+    {
+        return Unexpected(unknownSettingError(cli_key));
+    }
+
+    auto settings_res = editableInstanceSettings(instance, true);
+    if (!settings_res)
+    {
+        return Unexpected(std::move(settings_res).error());
+    }
+    const auto settings = std::move(settings_res).value();
+    const QString setting_key = QString::fromLatin1(desc->setting_key);
+
+    if (isOverrideGateActive(*settings, "OverrideMemory"_L1) &&
+        (desc->setting_key == "MaxMemAlloc"_L1 ||
+         desc->setting_key == "MinMemAlloc"_L1))
+    {
+        const bool resetting_max = desc->setting_key == "MaxMemAlloc"_L1;
+        const QString other_key =
+            resetting_max ? u"MinMemAlloc"_s : u"MaxMemAlloc"_s;
+        if (settings->hasStoredValue(other_key))
+        {
+            const int other_val = settings->get(other_key).toInt();
+            const int default_val = settings->defaultValue(setting_key).toInt();
+            const bool inverted =
+                resetting_max ? (default_val < other_val)
+                              : (default_val > other_val);
+            if (other_val > 0 && default_val > 0 && inverted)
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::InvalidInput,
+                    QObject::tr("Cannot reset %1 to default (%2 MiB) while %3 "
+                                "is %4 MiB. Reset %3 first or use --all.")
+                        .arg(QString::fromLatin1(desc->cli_key))
+                        .arg(default_val)
+                        .arg(resetting_max ? u"min-memory"_s : u"max-memory"_s)
+                        .arg(other_val)});
+            }
+        }
+    }
+
+    {
+        SettingsObject::Lock lock(settings);
+        if (desc->override_key == "OverrideJavaLocation"_L1 ||
+            desc->override_key == "OverrideJavaArgs"_L1)
+        {
+            migrateLegacyJavaOverride(*settings);
+        }
+        if (desc->override_key == "OverrideJavaLocation"_L1)
+        {
+            resetOwnCachedJavaMetadata(*settings);
+            settings->reset(u"IgnoreJavaCompatibility"_s);
+            settings->reset(u"IgnoreJavaSecWarn"_s);
+        }
+        settings->reset(setting_key);
+        maybeClearOverrideGate(*settings, desc->override_key);
+        if (!lock.unlock())
+        {
+            instance.reloadSettings();
+            return Unexpected(saveSettingsError(instance.id()));
+        }
+    }
+
+    if (desc->override_key == "OverrideJavaLocation"_L1)
+    {
+        instance.updateRuntimeContext();
+    }
+    return readSettingValue(*settings, *desc);
+}
+
+OpResult<QList<InstanceSettingValue>> resetAllInstanceSettings(
+    MinecraftInstance& instance)
+{
+    auto settings_res = editableInstanceSettings(instance, true);
+    if (!settings_res)
+    {
+        return Unexpected(std::move(settings_res).error());
+    }
+    const auto settings = std::move(settings_res).value();
+
+    {
+        SettingsObject::Lock lock(settings);
+        migrateLegacyJavaOverride(*settings);
+        resetOwnCachedJavaMetadata(*settings);
+        settings->reset(u"IgnoreJavaCompatibility"_s);
+        settings->reset(u"IgnoreJavaSecWarn"_s);
+        for (const auto& desc : k_instance_settings)
+        {
+            settings->reset(QString::fromLatin1(desc.setting_key));
+            maybeClearOverrideGate(*settings, desc.override_key);
+        }
+        if (!lock.unlock())
+        {
+            instance.reloadSettings();
+            return Unexpected(saveSettingsError(instance.id()));
+        }
+    }
+
+    instance.updateRuntimeContext();
+    return getAllInstanceSettings(instance);
 }
 
 }  // namespace InstanceOperations

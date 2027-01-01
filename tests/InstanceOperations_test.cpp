@@ -589,6 +589,290 @@ private Q_SLOTS:
         QVERIFY(!after.value()[0].custom);
     }
 
+    void test_instance_settings_allowlist_and_overrides()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"cfg-test"_s, u"Cfg Test"_s,
+                                     u"1.20.4"_s));
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto inst = list.getInstanceById(u"cfg-test"_s);
+        QVERIFY(inst != nullptr);
+
+        // Unknown / non-allowlisted key rejected
+        QVERIFY(!InstanceOperations::getInstanceSetting(*inst, u"ManagedPack")
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"ManagedPack",
+                                                        u"true"_s)
+                     .hasValue());
+
+        // Initial memory inherits global defaults (512 / 4096)
+        const auto min_init =
+            InstanceOperations::getInstanceSetting(*inst, u"min-memory");
+        QVERIFY(min_init.hasValue());
+        QCOMPARE(min_init.value().value.toInt(), 512);
+        QVERIFY(!min_init.value().overridden);
+
+        // Invalid memory values rejected
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"min-memory",
+                                                        u"abc"_s)
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"min-memory",
+                                                        u"0"_s)
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"max-memory",
+                                                        u"4"_s)
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"min-memory",
+                                                        u"8192"_s)
+                     .hasValue());  // > global max 4096
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"max-memory",
+                                                        u"256"_s)
+                     .hasValue());  // < global min 512
+        QVERIFY(!inst->settings()->get(u"OverrideMemory"_s).toBool());
+
+        // Valid memory updates enable OverrideMemory
+        const auto set_max = InstanceOperations::setInstanceSetting(
+            *inst, u"max-memory", u"8192"_s);
+        QVERIFY(set_max.hasValue());
+        QCOMPARE(set_max.value().value.toInt(), 8192);
+        QVERIFY(set_max.value().overridden);
+        QVERIFY(inst->settings()->get(u"OverrideMemory"_s).toBool());
+
+        const auto set_min = InstanceOperations::setInstanceSetting(
+            *inst, u"min-memory", u"2048"_s);
+        QVERIFY(set_min.hasValue());
+        QCOMPARE(set_min.value().value.toInt(), 2048);
+
+        // Resetting only min-memory keeps OverrideMemory active for max-memory
+        const auto reset_min =
+            InstanceOperations::resetInstanceSetting(*inst, u"min-memory");
+        QVERIFY(reset_min.hasValue());
+        QVERIFY(!reset_min.value().overridden);
+        QCOMPARE(reset_min.value().value.toInt(), 512);
+        QVERIFY(inst->settings()->get(u"OverrideMemory"_s).toBool());
+
+        // Resetting max-memory too turns off OverrideMemory
+        const auto reset_max =
+            InstanceOperations::resetInstanceSetting(*inst, u"max-memory");
+        QVERIFY(reset_max.hasValue());
+        QVERIFY(!reset_max.value().overridden);
+        QCOMPARE(reset_max.value().value.toInt(), 4096);
+        QVERIFY(!inst->settings()->get(u"OverrideMemory"_s).toBool());
+
+        // Java path validation: reject nonexistent, directory, non-executable
+        QVERIFY(!InstanceOperations::setInstanceSetting(
+                     *inst, u"java-path",
+                     FS::pathCombine(temp.path(), u"missing-java"_s))
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"java-path",
+                                                        temp.path())
+                     .hasValue());
+
+        const QString non_exec = FS::pathCombine(temp.path(), u"plain.txt"_s);
+        QVERIFY(FS::write(non_exec, "hello"));
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::setPermissions(
+            non_exec, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+#endif
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"java-path",
+                                                        non_exec)
+                     .hasValue());
+
+#ifdef Q_OS_WIN
+        const QString fake_java_name = u"fake-java.exe"_s;
+#else
+        const QString fake_java_name = u"fake-java"_s;
+#endif
+        const QString fake_java = FS::pathCombine(temp.path(), fake_java_name);
+        QVERIFY(FS::write(fake_java, "#!/bin/sh\nexit 0\n"));
+        QVERIFY(QFile::setPermissions(
+            fake_java, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                           QFileDevice::ExeOwner));
+
+        const auto set_java = InstanceOperations::setInstanceSetting(
+            *inst, u"java-path", u"./"_s + fake_java_name, temp.path());
+        QVERIFY(set_java.hasValue());
+        QVERIFY(set_java.value().overridden);
+        QVERIFY(inst->settings()->get(u"OverrideJavaLocation"_s).toBool());
+        QCOMPARE(inst->javaPath(), QFileInfo(fake_java).absoluteFilePath());
+
+        // JVM args & legacy OverrideJava migration
+        const auto set_args = InstanceOperations::setInstanceSetting(
+            *inst, u"jvm-args", u"-XX:+UseZGC"_s);
+        QVERIFY(set_args.hasValue());
+        QVERIFY(inst->settings()->get(u"OverrideJavaArgs"_s).toBool());
+        QVERIFY(!InstanceOperations::setInstanceSetting(*inst, u"jvm-args",
+                                                        u"-Dfoo=1\n-Dbar=2"_s)
+                     .hasValue());
+
+        // Simulate legacy OverrideJava=true and reset only java-path
+        inst->settings()->set(u"OverrideJava"_s, true);
+        inst->settings()->reset(u"OverrideJavaLocation"_s);
+        inst->settings()->reset(u"OverrideJavaArgs"_s);
+        const auto reset_java =
+            InstanceOperations::resetInstanceSetting(*inst, u"java-path");
+        QVERIFY(reset_java.hasValue());
+        QVERIFY(!reset_java.value().overridden);
+        QVERIFY(!inst->settings()->get(u"OverrideJava"_s).toBool());
+        QVERIFY(!inst->settings()->get(u"OverrideJavaLocation"_s).toBool());
+        QVERIFY(inst->settings()->get(u"OverrideJavaArgs"_s).toBool());
+        QCOMPARE(inst->settings()->get(u"JvmArgs"_s).toString(),
+                 u"-XX:+UseZGC"_s);
+
+        // Stale inactive sibling keys must not resurrect when turning an
+        // override gate from OFF to ON
+        inst->settings()->set(u"PreLaunchCommand"_s, u"echo stale"_s);
+        inst->settings()->set(u"OverrideCommands"_s, false);
+        QVERIFY(InstanceOperations::setInstanceSetting(
+                    *inst, u"wrapper-command", u"gamemoderun"_s)
+                    .hasValue());
+        QVERIFY(inst->settings()->get(u"OverrideCommands"_s).toBool());
+        QCOMPARE(inst->getWrapperCommand(), u"gamemoderun"_s);
+        QCOMPARE(inst->getPreLaunchCommand(), u""_s);
+
+        // Pre/post/wrapper commands
+        QVERIFY(InstanceOperations::setInstanceSetting(
+                    *inst, u"pre-launch-command", u"echo pre"_s)
+                    .hasValue());
+        QVERIFY(InstanceOperations::setInstanceSetting(
+                    *inst, u"wrapper-command", u"gamemoderun"_s)
+                    .hasValue());
+        QVERIFY(InstanceOperations::setInstanceSetting(
+                    *inst, u"post-exit-command", u"echo post"_s)
+                    .hasValue());
+        QVERIFY(inst->settings()->get(u"OverrideCommands"_s).toBool());
+        QCOMPARE(inst->getPreLaunchCommand(), u"echo pre"_s);
+        QCOMPARE(inst->getWrapperCommand(), u"gamemoderun"_s);
+        QCOMPARE(inst->getPostExitCommand(), u"echo post"_s);
+
+        // Reset all settings clears every override gate
+        const auto reset_all =
+            InstanceOperations::resetAllInstanceSettings(*inst);
+        QVERIFY(reset_all.hasValue());
+        for (const auto& entry : reset_all.value())
+        {
+            QVERIFY(!entry.overridden);
+        }
+        QVERIFY(!inst->settings()->get(u"OverrideJavaLocation"_s).toBool());
+        QVERIFY(!inst->settings()->get(u"OverrideJavaArgs"_s).toBool());
+        QVERIFY(!inst->settings()->get(u"OverrideMemory"_s).toBool());
+        QVERIFY(!inst->settings()->get(u"OverrideCommands"_s).toBool());
+
+        // A4: GUI-written IgnoreJavaCompatibility/IgnoreJavaSecWarn and cached
+        // Java metadata must not keep OverrideJavaLocation stuck true or wipe
+        // global Java cache keys on set/reset.
+        global->registerSetting(u"JavaTimestamp"_s, 0);
+        global->registerSetting(u"JavaVersion"_s, QString());
+        global->registerSetting(u"JavaArchitecture"_s, QString());
+        global->registerSetting(u"JavaRealArchitecture"_s, QString());
+        global->registerSetting(u"JavaVendor"_s, QString());
+        global->registerSetting(u"IgnoreJavaCompatibility"_s, false);
+        global->registerSetting(u"IgnoreJavaSecWarn"_s, false);
+        global->set(u"JavaTimestamp"_s, 123456);
+        global->set(u"JavaVersion"_s, u"21.0.5"_s);
+        global->set(u"JavaArchitecture"_s, u"64"_s);
+        global->set(u"JavaRealArchitecture"_s, u"amd64"_s);
+        global->set(u"JavaVendor"_s, u"GlobalVendor"_s);
+
+        // Reload instance so Java passthrough/override keys bind to global
+        InstanceList list2(global, inst_dir);
+        QCOMPARE(list2.loadList(), InstanceList::NoError);
+        const auto inst2 = list2.getInstanceById(u"cfg-test"_s);
+        QVERIFY(inst2 != nullptr);
+
+        // Seed GUI-style Java override + cached instance Java metadata
+        {
+            const auto s = inst2->settings();
+            SettingsObject::Lock lock(s);
+            s->set(u"OverrideJavaLocation"_s, true);
+            s->set(u"JavaPath"_s, fake_java);
+            s->set(u"IgnoreJavaCompatibility"_s, false);
+            s->set(u"IgnoreJavaSecWarn"_s, true);
+            s->set(u"JavaTimestamp"_s, 999999);
+            s->set(u"JavaVersion"_s, u"17.0.1"_s);
+            s->set(u"JavaArchitecture"_s, u"64"_s);
+            s->set(u"JavaRealArchitecture"_s, u"x86_64"_s);
+            s->set(u"JavaVendor"_s, u"StaleVendor"_s);
+            QVERIFY(lock.unlock());
+        }
+
+        // Changing java-path invalidates instance cached Java metadata without
+        // touching global Java metadata
+        const auto set_java2 = InstanceOperations::setInstanceSetting(
+            *inst2, u"java-path", fake_java);
+        QVERIFY(set_java2.hasValue());
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaTimestamp"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaVersion"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaArchitecture"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaRealArchitecture"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaVendor"_s));
+        QCOMPARE(global->get(u"JavaTimestamp"_s).toInt(), 123456);
+        QCOMPARE(global->get(u"JavaVersion"_s).toString(), u"21.0.5"_s);
+        QCOMPARE(global->get(u"JavaVendor"_s).toString(), u"GlobalVendor"_s);
+
+        // Resetting java-path clears IgnoreJavaCompatibility/IgnoreJavaSecWarn
+        // and clears OverrideJavaLocation while keeping global cache intact
+        {
+            const auto s = inst2->settings();
+            SettingsObject::Lock lock(s);
+            s->set(u"JavaTimestamp"_s, 777777);
+            s->set(u"JavaVersion"_s, u"17.0.2"_s);
+            QVERIFY(lock.unlock());
+        }
+        const auto reset_java2 =
+            InstanceOperations::resetInstanceSetting(*inst2, u"java-path");
+        QVERIFY(reset_java2.hasValue());
+        QVERIFY(!reset_java2.value().overridden);
+        QVERIFY(!inst2->settings()->get(u"OverrideJavaLocation"_s).toBool());
+        QVERIFY(
+            !inst2->settings()->hasStoredValue(u"IgnoreJavaCompatibility"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"IgnoreJavaSecWarn"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaTimestamp"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaVersion"_s));
+        QCOMPARE(global->get(u"JavaTimestamp"_s).toInt(), 123456);
+        QCOMPARE(global->get(u"JavaVersion"_s).toString(), u"21.0.5"_s);
+
+        // Resetting --all also clears GUI-written IgnoreJava* & OverrideJavaLocation
+        {
+            const auto s = inst2->settings();
+            SettingsObject::Lock lock(s);
+            s->set(u"OverrideJavaLocation"_s, true);
+            s->set(u"JavaPath"_s, fake_java);
+            s->set(u"IgnoreJavaCompatibility"_s, false);
+            s->set(u"IgnoreJavaSecWarn"_s, false);
+            s->set(u"JavaVendor"_s, u"OldVendor"_s);
+            QVERIFY(lock.unlock());
+        }
+        QVERIFY(InstanceOperations::resetAllInstanceSettings(*inst2).hasValue());
+        QVERIFY(!inst2->settings()->get(u"OverrideJavaLocation"_s).toBool());
+        QVERIFY(
+            !inst2->settings()->hasStoredValue(u"IgnoreJavaCompatibility"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"IgnoreJavaSecWarn"_s));
+        QVERIFY(!inst2->settings()->hasStoredValue(u"JavaVendor"_s));
+        QCOMPARE(global->get(u"JavaVendor"_s).toString(), u"GlobalVendor"_s);
+
+        // Failed save reloads on-disk settings instead of leaving mutated state
+#if defined(Q_OS_UNIX)
+        if (::geteuid() != 0)
+#endif
+        {
+            const QString cfg_path = FS::pathCombine(inst_dir, u"cfg-test"_s,
+                                                     u"instance.cfg"_s);
+            const ScopedReadOnlyFile ro_cfg(cfg_path);
+            QVERIFY(ro_cfg.active);
+            QVERIFY(!InstanceOperations::setInstanceSetting(
+                         *inst2, u"jvm-args", u"-Xmx9G"_s)
+                         .hasValue());
+            QVERIFY(!inst2->settings()->get(u"OverrideJavaArgs"_s).toBool());
+            QVERIFY(!inst2->settings()->hasStoredValue(u"JvmArgs"_s));
+        }
+    }
+
     void test_delete_and_trash_never_leave_instance_folder_with_symlinks()
     {
         QTemporaryDir temp;

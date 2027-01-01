@@ -117,6 +117,7 @@ public:
 
     [[nodiscard]] QVariant get(const QString& id) const;
     [[nodiscard]] QVariant getStored(const QString& id) const;
+    [[nodiscard]] bool hasStoredValue(const QString& id) const;
     [[nodiscard]] QVariant defaultValue(const QString& id) const;
     bool set(const QString& id, const QVariant& value);
     bool reset(const QString& id);

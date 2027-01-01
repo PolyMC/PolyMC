@@ -243,6 +243,16 @@ QVariant SettingsObject::getStored(const QString& id) const
     return get(id);
 }
 
+bool SettingsObject::hasStoredValue(const QString& id) const
+{
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
+    {
+        return false;
+    }
+    return retrieveOwnValue(it.value()).isValid();
+}
+
 QVariant SettingsObject::defaultValue(const QString& id) const
 {
     const auto it = m_entries.constFind(id);

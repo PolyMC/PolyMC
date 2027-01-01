@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 #include <QStringView>
+#include <QVariant>
 
 #include "BaseVersion.h"
 #include "InstanceGroups.h"
@@ -143,5 +144,35 @@ struct ComponentSummary
     MinecraftInstance& instance, QStringView uid, QStringView name);
 [[nodiscard]] OpResult<QString> removeComponent(
     MinecraftInstance& instance, QStringView uid_or_alias);
+
+enum class SettingType
+{
+    Path,
+    IntMiB,
+    String
+};
+
+struct InstanceSettingValue
+{
+    QString cli_key;
+    SettingType type = SettingType::String;
+    QVariant value;
+    QVariant default_value;
+    bool overridden = false;
+};
+
+[[nodiscard]] QStringList allowedInstanceSettingKeys();
+[[nodiscard]] OpResult<QList<InstanceSettingValue>> getAllInstanceSettings(
+    MinecraftInstance& instance);
+[[nodiscard]] OpResult<InstanceSettingValue> getInstanceSetting(
+    MinecraftInstance& instance, QStringView cli_key);
+[[nodiscard]] OpResult<InstanceSettingValue> setInstanceSetting(
+    MinecraftInstance& instance, QStringView cli_key, const QString& raw_value,
+    const QString& base_dir = QString(),
+    QStringList* cleared_inactive_keys = nullptr);
+[[nodiscard]] OpResult<InstanceSettingValue> resetInstanceSetting(
+    MinecraftInstance& instance, QStringView cli_key);
+[[nodiscard]] OpResult<QList<InstanceSettingValue>> resetAllInstanceSettings(
+    MinecraftInstance& instance);
 
 }  // namespace InstanceOperations

@@ -119,6 +119,56 @@ QJsonObject componentToJson(const InstanceOperations::ComponentSummary& comp)
             {u"removable"_s, comp.removable}};
 }
 
+QString settingTypeName(InstanceOperations::SettingType type)
+{
+    switch (type)
+    {
+        case InstanceOperations::SettingType::Path:
+            return u"path"_s;
+        case InstanceOperations::SettingType::IntMiB:
+            return u"int-mib"_s;
+        case InstanceOperations::SettingType::String:
+            return u"string"_s;
+    }
+    return u"string"_s;
+}
+
+QJsonValue settingVariantToJson(InstanceOperations::SettingType type,
+                                const QVariant& value)
+{
+    return (type == InstanceOperations::SettingType::IntMiB)
+               ? QJsonValue(value.toInt())
+               : QJsonValue(value.toString());
+}
+
+QString settingVariantToPlain(InstanceOperations::SettingType type,
+                              const QVariant& value)
+{
+    return (type == InstanceOperations::SettingType::IntMiB)
+               ? QString::number(value.toInt())
+               : value.toString();
+}
+
+QJsonObject settingToJson(const InstanceOperations::InstanceSettingValue& val)
+{
+    return {{u"key"_s, val.cli_key},
+            {u"type"_s, settingTypeName(val.type)},
+            {u"value"_s, settingVariantToJson(val.type, val.value)},
+            {u"default"_s, settingVariantToJson(val.type, val.default_value)},
+            {u"overridden"_s, val.overridden}};
+}
+
+QJsonArray settingsToJsonArray(
+    const QList<InstanceOperations::InstanceSettingValue>& values)
+{
+    QJsonArray arr;
+    for (const auto& entry : values)
+    {
+        arr.append(settingToJson(entry));
+    }
+    return arr;
+}
+
 ExitCode mapOperationError(InstanceOperations::ErrorKind kind) noexcept
 {
     switch (kind)
@@ -937,6 +987,151 @@ void handleComponentRemove(InstanceCommandBase& cmd, const Context& context)
         {{u"id"_s, inst->id()}, {u"uid"_s, res.value()}, {u"removed"_s, true}},
         u"Removed component '%1' from instance '%2'."_s.arg(res.value(),
                                                             inst->id()));
+}
+
+void handleSettingGet(InstanceCommandBase& cmd, const Context& context)
+{
+    const auto inst = cmd.requireInstance(context);
+    if (!inst)
+    {
+        return;
+    }
+
+    if (context.m_args.m_positional.size() >= 2)
+    {
+        const auto res = InstanceOperations::getInstanceSetting(
+            *inst, context.m_args.m_positional.at(1));
+        if (!res)
+        {
+            cmd.failWith(context.m_output, res.error());
+            return;
+        }
+        cmd.finishOutput(
+            context.m_output,
+            {{u"id"_s, inst->id()}, {u"setting"_s, settingToJson(res.value())}},
+            u"%1: %2 (%3)"_s.arg(
+                res.value().cli_key,
+                settingVariantToPlain(res.value().type, res.value().value),
+                res.value().overridden ? u"overridden"_s : u"default"_s));
+        return;
+    }
+
+    const auto all = InstanceOperations::getAllInstanceSettings(*inst);
+    if (!all)
+    {
+        cmd.failWith(context.m_output, all.error());
+        return;
+    }
+
+    if (context.m_output->isJson())
+    {
+        context.m_output->writeJson(QJsonObject{
+            {u"id"_s, inst->id()},
+            {u"settings"_s, settingsToJsonArray(all.value())},
+        });
+    }
+    else
+    {
+        QList<QStringList> rows;
+        rows.reserve(all.value().size());
+        for (const auto& entry : all.value())
+        {
+            const QString value_str =
+                settingVariantToPlain(entry.type, entry.value);
+            rows.append({
+                entry.cli_key,
+                value_str.isEmpty() ? u"-"_s : value_str,
+                entry.overridden ? u"overridden"_s : u"default"_s,
+            });
+        }
+        writeAlignedTable(*context.m_output,
+                          {u"KEY"_s, u"VALUE"_s, u"SOURCE"_s}, rows);
+    }
+    cmd.finish(ExitCode::Success);
+}
+
+void handleSettingSet(InstanceCommandBase& cmd, const Context& context)
+{
+    const auto inst = cmd.requireInstance(context);
+    if (!inst)
+    {
+        return;
+    }
+
+    QStringList cleared_keys;
+    const auto res = InstanceOperations::setInstanceSetting(
+        *inst, context.m_args.m_positional.at(1),
+        context.m_args.m_positional.at(2), context.m_original_cwd,
+        &cleared_keys);
+    if (!res)
+    {
+        cmd.failWith(context.m_output, res.error());
+        return;
+    }
+
+    if (!cleared_keys.isEmpty())
+    {
+        context.m_output->writeStatus(
+            u"Cleared inactive saved settings: %1"_s.arg(
+                cleared_keys.join(u", "_s)));
+    }
+
+    cmd.finishOutput(
+        context.m_output,
+        {{u"id"_s, inst->id()}, {u"setting"_s, settingToJson(res.value())}},
+        u"Set '%1' on instance '%2' to '%3'."_s.arg(
+            res.value().cli_key, inst->id(),
+            settingVariantToPlain(res.value().type, res.value().value)));
+}
+
+void handleSettingReset(InstanceCommandBase& cmd, const Context& context)
+{
+    const bool all = context.m_args.hasOption(u"all"_s);
+    const bool has_key = context.m_args.m_positional.size() >= 2;
+    if (all == has_key)
+    {
+        cmd.failWith(context.m_output, ExitCode::UsageError,
+                     u"Specify either '<key>' or '--all', not both."_s);
+        return;
+    }
+
+    const auto inst = cmd.requireInstance(context);
+    if (!inst)
+    {
+        return;
+    }
+
+    if (all)
+    {
+        const auto res = InstanceOperations::resetAllInstanceSettings(*inst);
+        if (!res)
+        {
+            cmd.failWith(context.m_output, res.error());
+            return;
+        }
+        cmd.finishOutput(
+            context.m_output,
+            {{u"id"_s, inst->id()},
+             {u"settings"_s, settingsToJsonArray(res.value())}},
+            u"Reset all per-instance settings for '%1' to global defaults."_s
+                .arg(inst->id()));
+        return;
+    }
+
+    const auto res = InstanceOperations::resetInstanceSetting(
+        *inst, context.m_args.m_positional.at(1));
+    if (!res)
+    {
+        cmd.failWith(context.m_output, res.error());
+        return;
+    }
+
+    cmd.finishOutput(
+        context.m_output,
+        {{u"id"_s, inst->id()}, {u"setting"_s, settingToJson(res.value())}},
+        u"Reset '%1' on instance '%2' to default (%3)."_s.arg(
+            res.value().cli_key, inst->id(),
+            settingVariantToPlain(res.value().type, res.value().value)));
 }
 
 void handleShortcut(InstanceCommandBase& cmd, const Context& context)
@@ -2023,6 +2218,8 @@ void registerInstanceCommands(Registry& registry,
 
     registry.addGroup(u"instance"_s, u"Manage Minecraft instances"_s);
 
+    const QString allowed_keys_desc = u"Allowed keys: %1."_s.arg(
+        InstanceOperations::allowedInstanceSettingKeys().join(u", "_s));
     const ArgSpec inst_arg = {u"instance"_s, u"Instance ID, name, or id:<ID>"_s,
                               true, false};
 
@@ -2081,6 +2278,33 @@ void registerInstanceCommands(Registry& registry,
          {},
          &handleComponentRemove,
          {}},
+        {"setting-get"_L1,
+         "Get one or all per-instance settings"_L1,
+         false,
+         {inst_arg,
+          {u"key"_s, u"Setting key (omit to show all)"_s, false, false}},
+         {},
+         &handleSettingGet,
+         allowed_keys_desc},
+        {"setting-set"_L1,
+         "Set a per-instance setting and enable its override"_L1,
+         true,
+         {inst_arg,
+          {u"key"_s, u"Setting key"_s, true, false},
+          {u"value"_s, u"New setting value"_s, true, false}},
+         {},
+         &handleSettingSet,
+         allowed_keys_desc +
+             u" Use '--' before values starting with '-' (such as JVM "
+             "arguments)."_s},
+        {"setting-reset"_L1,
+         "Reset one or all per-instance settings to global defaults"_L1,
+         true,
+         {inst_arg, {u"key"_s, u"Setting key to reset"_s, false, false}},
+         {{u"all"_s, QChar(), QString(),
+           u"Reset all allowlisted per-instance settings"_s, false}},
+         &handleSettingReset,
+         allowed_keys_desc},
         {"shortcut"_L1,
          "Create a desktop shortcut for an instance"_L1,
          false,

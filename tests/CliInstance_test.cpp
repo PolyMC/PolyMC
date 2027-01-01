@@ -290,10 +290,10 @@ private Q_SLOTS:
         QVERIFY(registry.hasGroup(u"instance"_s));
         const QList<Cli::Command*> actions =
             registry.actionsInGroup(u"instance"_s);
-        QCOMPARE(actions.size(), 13);
+        QCOMPARE(actions.size(), 16);
 
         const QStringList readonly_actions = {
-            u"list"_s, u"component-list"_s, u"shortcut"_s};
+            u"list"_s, u"component-list"_s, u"setting-get"_s, u"shortcut"_s};
         for (const Cli::Command* cmd : actions)
         {
             const bool expected_mutating =
@@ -313,6 +313,7 @@ private Q_SLOTS:
         QVERIFY(group_help.contains("create"_L1));
         QVERIFY(group_help.contains("delete"_L1));
         QVERIFY(group_help.contains("component-set"_L1));
+        QVERIFY(group_help.contains("setting-set"_L1));
         QVERIFY(group_help.contains("shortcut"_L1));
 
         // Unknown action produces UsageError with JSON error shape
@@ -565,7 +566,7 @@ private Q_SLOTS:
         QVERIFY(clone_inst->notes().isEmpty());
     }
 
-    void test_components_shortcut_and_delete()
+    void test_components_settings_shortcut_and_delete()
     {
         CliTestEnv env;
         QVERIFY(env.init());
@@ -623,6 +624,73 @@ private Q_SLOTS:
                           u"fabric"_s})
                      .exit_code,
                  Cli::ExitCode::Success);
+
+        // Settings get / set (including -- for jvm-args and relative java-path) / reset
+#ifdef Q_OS_WIN
+        const QString fake_java_name = u"java.exe"_s;
+#else
+        const QString fake_java_name = u"java"_s;
+#endif
+        const QString fake_java =
+            FS::pathCombine(cwd_dir, u"bin"_s, fake_java_name);
+        QVERIFY(FS::write(
+            fake_java, "#!/bin/sh\nexit 0\n",
+            QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                QFileDevice::ExeOwner));
+
+        const auto set_java = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-set"_s, u"pack1"_s,
+             u"java-path"_s, u"./bin/"_s + fake_java_name});
+        QCOMPARE(set_java.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(set_java.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("overridden"_L1)
+                     .toBool(),
+                 true);
+
+        const auto set_jvm = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-set"_s, u"pack1"_s,
+             u"jvm-args"_s, u"--"_s, u"-XX:+UseZGC -Dfoo=bar"_s});
+        QCOMPARE(set_jvm.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(set_jvm.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("value"_L1)
+                     .toString(),
+                 u"-XX:+UseZGC -Dfoo=bar"_s);
+
+        const auto get_all = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-get"_s, u"pack1"_s});
+        QCOMPARE(get_all.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(get_all.stdout_bytes)
+                     .object()
+                     .value("settings"_L1)
+                     .toArray()
+                     .size(),
+                 8);
+
+        QCOMPARE(env.run({u"instance"_s, u"setting-set"_s, u"pack1"_s,
+                          u"unknown-key"_s, u"1"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+
+        const auto reset_all = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-reset"_s, u"pack1"_s,
+             u"--all"_s});
+        QCOMPARE(reset_all.exit_code, Cli::ExitCode::Success);
+        const auto get_jvm = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-get"_s, u"pack1"_s,
+             u"jvm-args"_s});
+        QCOMPARE(parseSingleJson(get_jvm.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("overridden"_L1)
+                     .toBool(),
+                 false);
 
         // Shortcut (relative output dir against m_original_cwd)
         const QString rel_out = u"shortcuts"_s;
@@ -733,8 +801,12 @@ private Q_SLOTS:
             FS::write(groups_path, R"({"formatVersion":"1","groups":{}})"));
         QVERIFY(env.load());
 
-        // 1. Read-only instance.cfg -> rename, icon, notes fail with exit 1
+        // 1. Read-only instance.cfg -> rename, icon, notes, setting-set/reset fail with exit 1
         {
+            QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                              u"ro-pack"_s, u"max-memory"_s, u"2048"_s})
+                         .exit_code,
+                     Cli::ExitCode::Success);
             const ScopedReadOnlyFile ro_cfg(cfg_path);
             QVERIFY(ro_cfg.active);
 
@@ -748,6 +820,14 @@ private Q_SLOTS:
                      Cli::ExitCode::GeneralFailure);
             QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"notes"_s,
                               u"ro-pack"_s, u"New notes"_s})
+                         .exit_code,
+                     Cli::ExitCode::GeneralFailure);
+            QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                              u"ro-pack"_s, u"max-memory"_s, u"6144"_s})
+                         .exit_code,
+                     Cli::ExitCode::GeneralFailure);
+            QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-reset"_s,
+                              u"ro-pack"_s, u"--all"_s})
                          .exit_code,
                      Cli::ExitCode::GeneralFailure);
         }
@@ -1084,6 +1164,90 @@ private Q_SLOTS:
                  u"net.neoforged.neoforge"_s);
     }
 
+    void test_setting_reset_memory_bounds_and_inactive_sibling_notice()
+    {
+        CliTestEnv env;
+        QVERIFY(env.init());
+        QVERIFY(createManualInstance(env.inst_dir, u"mem-pack"_s, u"Mem Pack"_s,
+                                     u"1.20.4"_s));
+        // Pre-store an inactive command override left behind by the GUI
+        const QString cfg_path =
+            FS::pathCombine(env.inst_dir, u"mem-pack"_s, u"instance.cfg"_s);
+        QVERIFY(FS::write(
+            cfg_path,
+            "InstanceType=OneSix\nname=Mem Pack\niconKey=default\n"
+            "OverrideCommands=false\nPreLaunchCommand=echo old\n"));
+        QVERIFY(env.load());
+
+        // Enabling OverrideCommands reports cleared inactive PreLaunchCommand
+        const auto set_wrap = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-set"_s, u"mem-pack"_s,
+             u"wrapper-command"_s, u"gamemoderun"_s});
+        QCOMPARE(set_wrap.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(set_wrap.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("value"_L1)
+                     .toString(),
+                 u"gamemoderun"_s);
+        QVERIFY(set_wrap.stderr_bytes.contains("pre-launch-command"));
+        const auto get_pre = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-get"_s, u"mem-pack"_s,
+             u"pre-launch-command"_s});
+        QCOMPARE(parseSingleJson(get_pre.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("value"_L1)
+                     .toString(),
+                 QString());
+
+        // max=9000, min=8000: resetting max (default 4096) must be refused
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                          u"mem-pack"_s, u"max-memory"_s, u"9000"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                          u"mem-pack"_s, u"min-memory"_s, u"8000"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+
+        const auto bad_reset_max = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-reset"_s, u"mem-pack"_s,
+             u"max-memory"_s});
+        QCOMPARE(bad_reset_max.exit_code, Cli::ExitCode::UsageError);
+
+        const auto check_max = env.run(
+            {u"--json"_s, u"instance"_s, u"setting-get"_s, u"mem-pack"_s,
+             u"max-memory"_s});
+        QCOMPARE(parseSingleJson(check_max.stdout_bytes)
+                     .object()
+                     .value("setting"_L1)
+                     .toObject()
+                     .value("value"_L1)
+                     .toInt(),
+                 9000);
+
+        // Symmetric case: global min=2048, instance min=256, max=1024, reset min refused
+        QVERIFY(env.global->set(u"MinMemAlloc"_s, 2048));
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-reset"_s,
+                          u"mem-pack"_s, u"--all"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                          u"mem-pack"_s, u"min-memory"_s, u"256"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                          u"mem-pack"_s, u"max-memory"_s, u"1024"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-reset"_s,
+                          u"mem-pack"_s, u"min-memory"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+    }
 };
 
 namespace

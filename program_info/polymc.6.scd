@@ -137,6 +137,24 @@ only when a name is ambiguous.
 *instance component-remove* <instance> <component>
 	Remove a removable component from an instance.
 
+*instance setting-get* <instance> [<key>]
+	Read one or all allowlisted per-instance settings (*java-path*,
+	*min-memory*, *max-memory*, *perm-gen*, *jvm-args*, *pre-launch-command*,
+	*post-exit-command*, *wrapper-command*). Read-only.
+
+*instance setting-set* <instance> <key> <value>
+	Validate and set an allowlisted per-instance setting and enable its matching
+	override switch. Place *--* before values starting with *-*, such as JVM
+	arguments. When enabling a previously disabled override group, stale saved
+	values for sibling settings in that group are cleared and reported on
+	standard error so they are not re-enabled unexpectedly.
+
+*instance setting-reset* <instance> [<key> | *--all*]
+	Reset one or all allowlisted per-instance settings to global defaults and
+	clear override switches when no keys under that group remain overridden.
+	Refuses to reset *min-memory* or *max-memory* individually if the default
+	would leave minimum memory above maximum memory.
+
 *instance shortcut* <instance> [*-o*, *--output*=_DIRECTORY_]
 	Create a desktop launch shortcut for an instance in the Desktop folder or
 	the specified output directory. When *-d*/*--dir* is given, the shortcut
