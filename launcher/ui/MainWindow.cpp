@@ -50,7 +50,6 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QTextStream>
 #include <QDateTime>
 #include <QItemSelectionModel>
 #include <QStringList>

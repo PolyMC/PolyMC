@@ -15,6 +15,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileDevice>
@@ -42,13 +43,16 @@
 #include "settings/SettingsObject.h"
 
 #if defined(Q_OS_UNIX)
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 using namespace Qt::StringLiterals;
 using InstanceTestUtils::createManualInstance;
 using InstanceTestUtils::makeGlobalSettings;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
 using InstanceTestUtils::ScopedEnvVar;
+#endif
 using InstanceTestUtils::ScopedReadOnlyFile;
 
 namespace
@@ -162,7 +166,9 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(external_inst));
         QVERIFY(QFileInfo::exists(external_marker));
 
+#if !defined(Q_OS_MACOS)
         // 3. Trash tests using isolated XDG_DATA_HOME inside temp dir
+        //    (macOS ignores XDG_DATA_HOME and moves items into ~/.Trash)
         const QString fake_xdg = FS::pathCombine(temp.path(), u"xdg-data"_s);
         QVERIFY(FS::ensureFolderPathExists(fake_xdg));
         const ScopedEnvVar xdg_guard("XDG_DATA_HOME", fake_xdg.toUtf8());
@@ -206,6 +212,7 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo(trash_sym_path).isSymLink());
         QVERIFY(QFileInfo::exists(external_inst));
         QVERIFY(QFileInfo::exists(external_marker));
+#endif
 
         // 4. Special characters allowed in Linux/POSIX folder names (a:b, back\slash)
         QVERIFY(createManualInstance(inst_dir, u"a:b"_s, u"Colon Name"_s,
@@ -224,12 +231,21 @@ private Q_SLOTS:
         QCOMPARE(del_spy.at(0).at(1).toBool(), true);
         QVERIFY(!QFileInfo::exists(FS::pathCombine(inst_dir, u"a:b"_s)));
 
+#if !defined(Q_OS_MACOS)
         trash_spy.clear();
         QVERIFY(list.trashInstance(u"back\\slash"_s));
         QVERIFY(trash_spy.wait(5000));
         QCOMPARE(trash_spy.count(), 1);
         QCOMPARE(trash_spy.at(0).at(0).toString(), u"back\\slash"_s);
         QCOMPARE(trash_spy.at(0).at(1).toBool(), true);
+#else
+        del_spy.clear();
+        QVERIFY(list.deleteInstance(u"back\\slash"_s));
+        QVERIFY(del_spy.wait(5000));
+        QCOMPARE(del_spy.count(), 1);
+        QCOMPARE(del_spy.at(0).at(0).toString(), u"back\\slash"_s);
+        QCOMPARE(del_spy.at(0).at(1).toBool(), true);
+#endif
         QVERIFY(
             !QFileInfo::exists(FS::pathCombine(inst_dir, u"back\\slash"_s)));
 #endif
@@ -243,6 +259,9 @@ private Q_SLOTS:
                  u"\"a\\\\\"b\\\\$c\\\\`d\\\\\\\\e%%f g\""_s);
         QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\tb\x1b" "c\x7f" "d"_s),
                  u"\"a b c d\""_s);
+        QCOMPARE(DesktopShortcut::quoteDesktopExecArg(
+                     u"x\u0085y\u2028z\u2029w"_s),
+                 u"\"x y z w\""_s);
 
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
@@ -274,6 +293,12 @@ private Q_SLOTS:
                  win_created ? "" : qPrintable(win_created.error()));
         QVERIFY(QFileInfo::exists(win_created.value()));
         QVERIFY(win_created.value().endsWith(u".lnk"_s));
+
+        // Overwriting an existing .lnk must succeed (isSymbolicLink excludes .lnk)
+        const auto win_overwrite = DesktopShortcut::create(*inst, win_opts);
+        QVERIFY2(win_overwrite.hasValue(),
+                 win_overwrite ? "" : qPrintable(win_overwrite.error()));
+        QCOMPARE(win_overwrite.value(), win_created.value());
 #elif !defined(Q_OS_MACOS)
         DesktopShortcut::Options opts;
         opts.directory = desktop_dir;
@@ -318,14 +343,15 @@ private Q_SLOTS:
                 .contains("Exec=\"/opt/PolyMC/polymc\" -d \"/tmp/my "
                           "data/\\\\$dir\" -l \"my-inst\" %U\n"_L1));
 
-        // Backslash and C0 control chars in Name= are escaped/sanitized
-        QVERIFY(inst->setName(u"Bad\\Name\tCtrl\x1b" "End"_s));
+        // Backslash, leading/trailing space, and C0/C1/Unicode control chars in
+        // Name= are escaped/sanitized
+        QVERIFY(inst->setName(u" Bad\\Name\tCtrl\x1b" "End\u2028 "_s));
         const auto escaped_created = DesktopShortcut::create(*inst, opts);
         QVERIFY(escaped_created.hasValue());
         const auto escaped_content = FS::read(escaped_created.value());
         QVERIFY(escaped_content.hasValue());
         QVERIFY(QString::fromUtf8(escaped_content.value())
-                    .contains("Name=Bad\\\\Name Ctrl End\n"_L1));
+                    .contains("Name=\\sBad\\\\Name Ctrl End \\s\n"_L1));
 
         // Pre-existing symlink at .desktop path must be refused without
         // overwriting the target file
@@ -339,6 +365,16 @@ private Q_SLOTS:
         const auto sym_res = DesktopShortcut::create(*inst, opts);
         QVERIFY(!sym_res.hasValue());
         QCOMPARE(FS::read(victim).value(), QByteArray("keep-me"));
+
+        // Pre-existing FIFO at .desktop path must be refused immediately without
+        // blocking
+        QVERIFY(QFile::remove(escaped_created.value()));
+        QCOMPARE(::mkfifo(QFile::encodeName(escaped_created.value()).constData(),
+                          0600),
+                 0);
+        const auto fifo_res = DesktopShortcut::create(*inst, opts);
+        QVERIFY(!fifo_res.hasValue());
+        QVERIFY(QFile::remove(escaped_created.value()));
 #endif
     }
 

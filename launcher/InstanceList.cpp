@@ -125,7 +125,7 @@ bool isValidInstanceDirName(QStringView name) noexcept
         return false;
     }
 #ifdef Q_OS_WIN
-    if (name.contains(u'\\'))
+    if (name.contains(u'\\') || name.contains(u':'))
     {
         return false;
     }

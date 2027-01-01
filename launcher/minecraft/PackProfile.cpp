@@ -578,7 +578,6 @@ bool PackProfile::remove(const int index)
                            d->m_instance->settings()->isReadOnly();
     if (d->loaded && !read_only)
     {
-        d->m_saveTimer.stop();
         if (!savePackProfile(componentsFilePath(), d->components, patch))
         {
             qCCritical(lcMinecraft)
@@ -586,6 +585,7 @@ bool PackProfile::remove(const int index)
                 << "could not be removed: failed to save component list";
             return false;
         }
+        d->m_saveTimer.stop();
         d->dirty = false;
     }
 
