@@ -400,7 +400,7 @@ private Q_SLOTS:
                 QDataStream ds(&oversized, QIODevice::WriteOnly);
                 ds << static_cast<quint32>(64 * 1024 * 1024);
 
-                RawSocketWriteThread raw(app_id.toString(), oversized);
+                RawSocketWriteThread raw(server_peer.socketPath(), oversized);
                 raw.start();
                 QTRY_VERIFY_WITH_TIMEOUT(raw.isFinished(), 2000);
                 QVERIFY(raw.wait());
@@ -448,16 +448,19 @@ private Q_SLOTS:
         const QString unique_id =
             u"launch-cli-perm-%1"_s.arg(QCoreApplication::applicationPid());
         ApplicationId app_id = ApplicationId::fromCustomId(unique_id);
-        const QString sock_path =
-            QDir::cleanPath(QDir::tempPath()) + u'/' + app_id.toString();
+        QString sock_path;
+        {
+            LocalPeer path_probe(nullptr, app_id);
+            sock_path = path_probe.socketPath();
+        }
 
         // Simulate an older PolyMC build leaving behind a stale socket file
         // with group-writable permissions (0775) under umask 0002.
         UmaskGuard umask_guard(0002);
-        QLocalServer::removeServer(app_id.toString());
+        QLocalServer::removeServer(sock_path);
         {
             QLocalServer stale_server;
-            QVERIFY(stale_server.listen(app_id.toString()));
+            QVERIFY(stale_server.listen(sock_path));
             const QByteArray encoded = QFile::encodeName(sock_path);
             QCOMPARE(::chmod(encoded.constData(), 0775), 0);
             // Leave a stale socket file on disk with old 0775 permissions.

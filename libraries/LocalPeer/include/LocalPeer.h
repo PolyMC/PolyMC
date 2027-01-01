@@ -115,6 +115,8 @@ public:
                                                  QByteArray &reply,
                                                  int timeout);
     ApplicationId applicationId() const;
+    QString socketPath() const;
+    QString lockPath() const;
 
     void dispatchRequest(const QByteArray &message, QByteArray &reply);
 

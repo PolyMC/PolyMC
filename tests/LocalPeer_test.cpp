@@ -5,7 +5,6 @@
 #include <QFile>
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -221,7 +220,7 @@ private Q_SLOTS:
         // must not cause the server to drop the queued request.
         const QByteArray fire_and_forget =
             QByteArrayLiteral("{\"args\":{},\"command\":\"fire-and-forget\"}");
-        WriteAndImmediateCloseThread fast_close(server_id.toString(),
+        WriteAndImmediateCloseThread fast_close(server.socketPath(),
                                                 fire_and_forget);
         fast_close.start();
         QTRY_VERIFY2_WITH_TIMEOUT(fast_close.isFinished(),
@@ -263,12 +262,12 @@ private Q_SLOTS:
         QVERIFY(dir.isValid());
 
         const ApplicationId app_id = ApplicationId::fromPath(dir.path());
-        const QString lock_path = QDir(QDir::tempPath()).absolutePath() +
-                                  u'/' + app_id.toString() + u".lock"_s;
+        QString lock_path;
 
         // Clean release on destruction allows the next peer to become server
         {
             LocalPeer first(nullptr, app_id);
+            lock_path = first.lockPath();
             QVERIFY(!first.isClient());
         }
 

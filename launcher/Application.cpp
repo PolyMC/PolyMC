@@ -487,6 +487,7 @@ struct ApplicationPrivate
 
     QList<QByteArray> m_pending_messages;
     QList<DeferredPeerAction> m_deferred_peer_actions;
+    bool m_shutting_down = false;
     LaunchController* m_starting_controller = nullptr;
     bool m_starting_controller_failed = false;
     QString m_starting_controller_error;
@@ -1825,6 +1826,11 @@ void Application::onAboutToQuit()
 
 void Application::cleanupUiAndModels()
 {
+    m_d->m_shutting_down = true;
+    if (m_d->m_peer_instance)
+    {
+        disconnect(m_d->m_peer_instance, nullptr, this, nullptr);
+    }
     m_d->m_pending_messages.clear();
     m_d->m_deferred_peer_actions.clear();
     m_d->m_cli_command = nullptr;
@@ -2249,6 +2255,190 @@ bool resolveRunningPeerInstance(InstanceList& instances,
     return true;
 }
 
+struct ValidatedLaunchArgs
+{
+    QString id;
+    bool online = true;
+    bool demo = false;
+    bool noninteractive = false;
+    QString offline_name;
+    MinecraftServerTargetPtr server_target;
+    QString profile;
+};
+
+bool validateStaticLaunchArgs(const QMap<QString, QString>& args,
+                              ValidatedLaunchArgs& out,
+                              ApplicationMessageReply& out_error)
+{
+    QString bad_key;
+    if (hasUnexpectedKeys(args,
+                          {"id"_L1, "server"_L1, "profile"_L1, "mode"_L1,
+                           "offlineName"_L1, "noninteractive"_L1},
+                          bad_key))
+    {
+        out_error = makeReply(
+            false, Cli::ExitCode::UsageError,
+            u"Unexpected argument '%1' for 'launch'."_s.arg(bad_key));
+        return false;
+    }
+
+    out.id = args.value(u"id"_s);
+    if (out.id.isEmpty())
+    {
+        qCWarning(lcLauncher)
+            << "Launch command called without an instance ID...";
+        out_error = makeReply(false, Cli::ExitCode::UsageError,
+                              u"Launch command requires an instance ID."_s);
+        return false;
+    }
+
+    const QString mode = args.value(u"mode"_s, u"online"_s);
+    if (mode != "online"_L1 && mode != "offline"_L1 && mode != "demo"_L1)
+    {
+        out_error = makeReply(false, Cli::ExitCode::UsageError,
+                              u"Invalid launch mode '%1'."_s.arg(mode));
+        return false;
+    }
+    out.online = (mode == "online"_L1);
+    out.demo = (mode == "demo"_L1);
+
+    out.noninteractive = false;
+    if (args.contains(u"noninteractive"_s))
+    {
+        const QString raw_ni = args.value(u"noninteractive"_s);
+        if (raw_ni == "true"_L1)
+        {
+            out.noninteractive = true;
+        }
+        else if (raw_ni != "false"_L1)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Invalid 'noninteractive' value '%1' (expected 'true' or "
+                "'false')."_s.arg(raw_ni));
+            return false;
+        }
+    }
+
+    out.offline_name = args.value(u"offlineName"_s);
+    if (args.contains(u"offlineName"_s))
+    {
+        if (out.online)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"offlineName can only be used in offline or demo mode."_s);
+            return false;
+        }
+        if (!out.noninteractive)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"offlineName requires noninteractive=true."_s);
+            return false;
+        }
+        if (const auto res =
+                LaunchController::validateOfflinePlayerName(out.offline_name);
+            !res)
+        {
+            out_error =
+                makeReply(false, Cli::ExitCode::UsageError, res.error());
+            return false;
+        }
+    }
+
+    const QString server = args.value(u"server"_s);
+    if (!server.isEmpty())
+    {
+        const auto server_res = MinecraftServerTarget::parseStrict(server);
+        if (!server_res)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Invalid server address: %1"_s.arg(server_res.error()));
+            return false;
+        }
+        out.server_target =
+            std::make_shared<MinecraftServerTarget>(server_res.value());
+    }
+
+    out.profile = args.value(u"profile"_s);
+    return true;
+}
+
+bool validateStaticPeerCommand(const ApplicationMessage& received,
+                               bool& requires_initialized,
+                               ApplicationMessageReply& out_error)
+{
+    requires_initialized = false;
+    const QString& command = received.command;
+    if (command == "activate"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'activate'."_s.arg(bad_key));
+            return false;
+        }
+        return true;
+    }
+    if (command == "import"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {"path"_L1}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'import'."_s.arg(bad_key));
+            return false;
+        }
+        if (received.args.value(u"path"_s).isEmpty())
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Import command requires a non-empty 'path' argument."_s);
+            return false;
+        }
+        return true;
+    }
+    if (command == "launch"_L1)
+    {
+        ValidatedLaunchArgs validated;
+        if (!validateStaticLaunchArgs(received.args, validated, out_error))
+        {
+            return false;
+        }
+        requires_initialized = validated.noninteractive;
+        return true;
+    }
+    if (command == "kill"_L1 || command == "pause"_L1 ||
+        command == "resume"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {"id"_L1}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for '%2'."_s.arg(bad_key, command));
+            return false;
+        }
+        if (received.args.value(u"id"_s).isEmpty())
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Command '%1' requires an instance ID."_s.arg(command));
+            return false;
+        }
+        requires_initialized = true;
+        return true;
+    }
+    out_error = makeReply(false, Cli::ExitCode::UsageError,
+                          u"Unknown peer command '%1'."_s.arg(command));
+    return false;
+}
+
 Cli::ExitCode exitCodeFromFailureKind(
     LaunchController::FailureKind kind) noexcept
 {
@@ -2308,6 +2498,12 @@ ApplicationMessageReply Application::handlePeerMessage(
 {
     using namespace ApplicationPeerDetail;
 
+    if (!m_d || m_d->m_shutting_down)
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"PolyMC is shutting down."_s);
+    }
+
     ApplicationMessage received;
     if (const auto res = received.parse(raw_message); !res)
     {
@@ -2319,146 +2515,19 @@ ApplicationMessageReply Application::handlePeerMessage(
     const QString& command = received.command;
     if (status() != Initialized)
     {
-        if (command == "activate"_L1)
+        bool requires_initialized = false;
+        ApplicationMessageReply err;
+        if (!validateStaticPeerCommand(received, requires_initialized, err))
         {
-            QString bad_key;
-            if (hasUnexpectedKeys(received.args, {}, bad_key))
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Unexpected argument '%1' for 'activate'."_s.arg(bad_key));
-            }
+            return err;
         }
-        else if (command == "import"_L1)
+        if (requires_initialized)
         {
-            QString bad_key;
-            if (hasUnexpectedKeys(received.args, {"path"_L1}, bad_key))
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Unexpected argument '%1' for 'import'."_s.arg(bad_key));
-            }
-            if (received.args.value(u"path"_s).isEmpty())
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Import command requires a non-empty 'path' argument."_s);
-            }
-        }
-        else if (command == "launch"_L1)
-        {
-            QString bad_key;
-            if (hasUnexpectedKeys(received.args,
-                                  {"id"_L1, "server"_L1, "profile"_L1,
-                                   "mode"_L1, "offlineName"_L1,
-                                   "noninteractive"_L1},
-                                  bad_key))
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Unexpected argument '%1' for 'launch'."_s.arg(bad_key));
-            }
-            if (received.args.value(u"id"_s).isEmpty())
-            {
-                return makeReply(false, Cli::ExitCode::UsageError,
-                                 u"Launch command requires an instance ID."_s);
-            }
-            const QString mode = received.args.value(u"mode"_s, u"online"_s);
-            if (mode != "online"_L1 && mode != "offline"_L1 &&
-                mode != "demo"_L1)
-            {
-                return makeReply(false, Cli::ExitCode::UsageError,
-                                 u"Invalid launch mode '%1'."_s.arg(mode));
-            }
-            bool noninteractive = false;
-            if (received.args.contains(u"noninteractive"_s))
-            {
-                const QString raw_ni = received.args.value(u"noninteractive"_s);
-                if (raw_ni == "true"_L1)
-                {
-                    noninteractive = true;
-                }
-                else if (raw_ni != "false"_L1)
-                {
-                    return makeReply(
-                        false, Cli::ExitCode::UsageError,
-                        u"Invalid 'noninteractive' value '%1' (expected "
-                        "'true' or 'false')."_s.arg(raw_ni));
-                }
-            }
-            if (received.args.contains(u"offlineName"_s))
-            {
-                if (mode == "online"_L1)
-                {
-                    return makeReply(false, Cli::ExitCode::UsageError,
-                                     u"offlineName can only be used in offline "
-                                     "or demo mode."_s);
-                }
-                if (!noninteractive)
-                {
-                    return makeReply(
-                        false, Cli::ExitCode::UsageError,
-                        u"offlineName requires noninteractive=true."_s);
-                }
-                if (const auto res =
-                        LaunchController::validateOfflinePlayerName(
-                            received.args.value(u"offlineName"_s));
-                    !res)
-                {
-                    return makeReply(false, Cli::ExitCode::UsageError,
-                                     res.error());
-                }
-            }
-            const QString server = received.args.value(u"server"_s);
-            if (!server.isEmpty())
-            {
-                if (const auto server_res =
-                        MinecraftServerTarget::parseStrict(server);
-                    !server_res)
-                {
-                    return makeReply(
-                        false, Cli::ExitCode::UsageError,
-                        u"Invalid server address: %1"_s.arg(
-                            server_res.error()));
-                }
-            }
-            if (noninteractive)
-            {
-                qCDebug(lcLauncher)
-                    << "Received peer command" << command
-                    << "while still initializing; rejecting.";
-                return makeReply(false, Cli::ExitCode::AlreadyRunning,
-                                 u"PolyMC is still initializing."_s);
-            }
-        }
-        else if (command == "kill"_L1 || command == "pause"_L1 ||
-                 command == "resume"_L1)
-        {
-            QString bad_key;
-            if (hasUnexpectedKeys(received.args, {"id"_L1}, bad_key))
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Unexpected argument '%1' for '%2'."_s.arg(bad_key,
-                                                                command));
-            }
-            if (received.args.value(u"id"_s).isEmpty())
-            {
-                return makeReply(
-                    false, Cli::ExitCode::UsageError,
-                    u"Command '%1' requires an instance ID."_s.arg(command));
-            }
             qCDebug(lcLauncher)
                 << "Received peer command" << command
                 << "while still initializing; rejecting.";
             return makeReply(false, Cli::ExitCode::AlreadyRunning,
                              u"PolyMC is still initializing."_s);
-        }
-        else
-        {
-            qCWarning(lcLauncher) << "Received invalid message" << raw_message;
-            return makeReply(false, Cli::ExitCode::UsageError,
-                             u"Unknown peer command '%1'."_s.arg(command));
         }
         qCDebug(lcLauncher) << "Received message" << raw_message
                             << "while still initializing; queuing until "
@@ -2466,6 +2535,11 @@ ApplicationMessageReply Application::handlePeerMessage(
         m_d->m_pending_messages.append(raw_message);
         return makeReply(true, Cli::ExitCode::Success,
                          u"Queued until PolyMC finishes initializing."_s);
+    }
+    if (!instances() || !accounts())
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"PolyMC is shutting down."_s);
     }
     if (command == "activate"_L1)
     {
@@ -2534,26 +2608,14 @@ ApplicationMessageReply Application::handlePeerLaunch(
 {
     using namespace ApplicationPeerDetail;
 
-    QString bad_key;
-    if (hasUnexpectedKeys(args,
-                          {"id"_L1, "server"_L1, "profile"_L1, "mode"_L1,
-                           "offlineName"_L1, "noninteractive"_L1},
-                          bad_key))
+    ValidatedLaunchArgs validated;
+    ApplicationMessageReply err;
+    if (!validateStaticLaunchArgs(args, validated, err))
     {
-        return makeReply(
-            false, Cli::ExitCode::UsageError,
-            u"Unexpected argument '%1' for 'launch'."_s.arg(bad_key));
+        return err;
     }
 
-    const QString id = args.value(u"id"_s);
-    if (id.isEmpty())
-    {
-        qCWarning(lcLauncher)
-            << "Launch command called without an instance ID...";
-        return makeReply(false, Cli::ExitCode::UsageError,
-                         u"Launch command requires an instance ID."_s);
-    }
-
+    const QString& id = validated.id;
     const InstancePtr instance = instances()->getInstanceById(id);
     if (!instance)
     {
@@ -2563,72 +2625,14 @@ ApplicationMessageReply Application::handlePeerLaunch(
                          u"Instance '%1' not found."_s.arg(id));
     }
 
-    const QString mode = args.value(u"mode"_s, u"online"_s);
-    if (mode != "online"_L1 && mode != "offline"_L1 && mode != "demo"_L1)
-    {
-        return makeReply(false, Cli::ExitCode::UsageError,
-                         u"Invalid launch mode '%1'."_s.arg(mode));
-    }
-    const bool online = (mode == "online"_L1);
-    const bool demo = (mode == "demo"_L1);
-
-    bool noninteractive = false;
-    if (args.contains(u"noninteractive"_s))
-    {
-        const QString raw_ni = args.value(u"noninteractive"_s);
-        if (raw_ni == "true"_L1)
-        {
-            noninteractive = true;
-        }
-        else if (raw_ni != "false"_L1)
-        {
-            return makeReply(
-                false, Cli::ExitCode::UsageError,
-                u"Invalid 'noninteractive' value '%1' (expected 'true' or "
-                "'false')."_s.arg(raw_ni));
-        }
-    }
-
-    const QString offline_name = args.value(u"offlineName"_s);
-    if (args.contains(u"offlineName"_s))
-    {
-        if (online)
-        {
-            return makeReply(
-                false, Cli::ExitCode::UsageError,
-                u"offlineName can only be used in offline or demo mode."_s);
-        }
-        if (!noninteractive)
-        {
-            return makeReply(
-                false, Cli::ExitCode::UsageError,
-                u"offlineName requires noninteractive=true."_s);
-        }
-        if (const auto res =
-                LaunchController::validateOfflinePlayerName(offline_name);
-            !res)
-        {
-            return makeReply(false, Cli::ExitCode::UsageError, res.error());
-        }
-    }
-
-    MinecraftServerTargetPtr server_target = nullptr;
-    const QString server = args.value(u"server"_s);
-    if (!server.isEmpty())
-    {
-        const auto server_res = MinecraftServerTarget::parseStrict(server);
-        if (!server_res)
-        {
-            return makeReply(
-                false, Cli::ExitCode::UsageError,
-                u"Invalid server address: %1"_s.arg(server_res.error()));
-        }
-        server_target =
-            std::make_shared<MinecraftServerTarget>(server_res.value());
-    }
+    const bool online = validated.online;
+    const bool demo = validated.demo;
+    const bool noninteractive = validated.noninteractive;
+    const QString& offline_name = validated.offline_name;
+    const MinecraftServerTargetPtr& server_target = validated.server_target;
 
     MinecraftAccountPtr target_account;
-    const QString profile = args.value(u"profile"_s);
+    const QString& profile = validated.profile;
     if (!profile.isEmpty())
     {
         const auto acc_res =
@@ -2728,7 +2732,7 @@ ApplicationMessageReply Application::handlePeerLaunch(
 
 void Application::processDeferredPeerActions()
 {
-    if (!m_d || status() != Initialized ||
+    if (!m_d || m_d->m_shutting_down || status() != Initialized ||
         m_d->m_deferred_peer_actions.isEmpty())
     {
         return;

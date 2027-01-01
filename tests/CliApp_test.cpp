@@ -1051,7 +1051,7 @@ protected:
         bool listening = false;
         if (peer.tryAcquireLock())
         {
-            const QString sock_name = m_app_id.toString();
+            const QString sock_name = peer.socketPath();
             listening = server.listen(sock_name);
             if (!listening &&
                 server.serverError() == QAbstractSocket::AddressInUseError)
@@ -1839,7 +1839,7 @@ protected:
         bool listening = false;
         if (locked)
         {
-            const QString sock_name = m_app_id.toString();
+            const QString sock_name = lock_holder.socketPath();
             QLocalServer::removeServer(sock_name);
             listening = server.listen(sock_name);
         }
@@ -2375,6 +2375,7 @@ private:
     bool m_saw_modal_dialog = false;
 };
 
+#ifndef Q_OS_WIN
 class SecondLaunchWhileDialogOpenDriver : public QObject
 {
     Q_OBJECT
@@ -2480,6 +2481,7 @@ private:
     bool m_second_started = false;
     bool m_started_while_dialog_open = false;
 };
+#endif
 
 bool writeFakeOfflineAccount(const QString& data_dir);
 bool writeFakeLaunchInstance(const QString& data_dir, const QString& id,

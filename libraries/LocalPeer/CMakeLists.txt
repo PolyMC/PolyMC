@@ -9,6 +9,9 @@ set(SINGLE_SOURCES
 
 add_library(LocalPeer STATIC ${SINGLE_SOURCES})
 target_compile_definitions(LocalPeer PRIVATE QT_NO_KEYWORDS)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(LocalPeer PRIVATE _GNU_SOURCE)
+endif()
 target_include_directories(LocalPeer PUBLIC include)
 
 if(WIN32)
