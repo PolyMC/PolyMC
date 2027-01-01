@@ -279,15 +279,41 @@ void InterruptWatcher::uninstall()
 #endif
 }
 
+void InterruptWatcher::setOneShot(bool one_shot) noexcept
+{
+    m_one_shot = one_shot;
+}
+
 #ifndef Q_OS_WIN
 void InterruptWatcher::onPipeReadable()
 {
-    if (m_notifier)
+    if (!m_installed)
     {
-        m_notifier->setEnabled(false);
+        return;
     }
-    uninstall();
-    Q_EMIT interrupted();
+    if (m_one_shot)
+    {
+        if (m_notifier)
+        {
+            m_notifier->setEnabled(false);
+        }
+        uninstall();
+        Q_EMIT interrupted();
+        return;
+    }
+    // In repeating (!m_one_shot) mode, read exactly one byte per event-loop
+    // turn so back-to-back signals (e.g. rapid double Ctrl+C graceful stop ->
+    // force kill) are delivered as distinct interrupted() emissions.
+    unsigned char byte = 0;
+    ssize_t n = 0;
+    do
+    {
+        n = ::read(InterruptWatcherDetail::g_pipe_read_fd, &byte, 1);
+    } while (n == -1 && errno == EINTR);
+    if (n > 0)
+    {
+        Q_EMIT interrupted();
+    }
 }
 #else
 void InterruptWatcher::onWinCtrlEvent()
@@ -296,7 +322,10 @@ void InterruptWatcher::onWinCtrlEvent()
     {
         return;
     }
-    uninstall();
+    if (m_one_shot)
+    {
+        uninstall();
+    }
     Q_EMIT interrupted();
 }
 #endif

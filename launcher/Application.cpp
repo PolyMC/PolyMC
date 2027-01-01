@@ -73,6 +73,7 @@
 
 #include "ApplicationMessage.h"
 #include "cli/Command.h"
+#include "cli/LaunchCommands.h"
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
@@ -1199,6 +1200,16 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
     forward_ctx.m_original_cwd = originalcwd;
     forward_ctx.m_other_instance_running = true;
     forward_ctx.m_args = args;
+
+    Cli::ExitCode already_running_code = Cli::ExitCode::AlreadyRunning;
+    if (command->handleAlreadyRunning(forward_ctx, already_running_code))
+    {
+        m_d->m_exit_code = already_running_code;
+        m_d->m_status = already_running_code == Cli::ExitCode::Success
+                            ? Application::Succeeded
+                            : Application::Failed;
+        return false;
+    }
 
     const auto forward_msg = command->buildForwardMessage(forward_ctx);
     if (forward_msg.has_value())
@@ -2656,10 +2667,10 @@ ApplicationMessageReply Application::handlePeerLaunch(
             *instance, accounts(), target_account, online, demo, offline_name);
         if (!preflight)
         {
-            const auto code =
-                preflight.error().already_running
-                    ? Cli::ExitCode::AlreadyRunning
-                    : exitCodeFromFailureKind(preflight.error().failure_kind);
+            const auto code = preflight.error().already_running
+                                  ? Cli::ExitCode::AlreadyRunning
+                                  : Cli::exitCodeFromFailureKind(
+                                        preflight.error().failure_kind);
             return makeReply(false, code, preflight.error().message);
         }
         target_account = preflight.value();

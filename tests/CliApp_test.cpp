@@ -2807,6 +2807,181 @@ bool writeFakeLaunchInstance(const QString& data_dir, const QString& id,
 }
 
 #ifndef Q_OS_WIN
+struct SignalStep
+{
+    QString wait_file;
+    int sig = SIGTERM;
+    int verify_alive_after_ms = 0;
+    bool stop_child_first = false;
+};
+
+class SignalSequenceDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    SignalSequenceDriver(QList<SignalStep> steps, QObject* parent = nullptr)
+        : QObject(parent), m_steps(std::move(steps))
+    {
+    }
+
+    void start()
+    {
+        m_step_timer.start();
+        QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+    }
+
+    qint64 observedPid(qsizetype step_index = 0) const noexcept
+    {
+        if (step_index < 0 || step_index >= m_observed_pids.size())
+        {
+            return -1;
+        }
+        return m_observed_pids.at(step_index);
+    }
+
+    bool aliveChecksPassed() const noexcept
+    {
+        return m_alive_checks_passed;
+    }
+
+    bool allStepsSent() const noexcept
+    {
+        return m_step_index >= m_steps.size() && !m_waiting_alive_check &&
+               !m_waiting_stop_settle;
+    }
+
+public Q_SLOTS:
+    void sendFallbackSigterm()
+    {
+        std::raise(SIGTERM);
+    }
+
+private Q_SLOTS:
+    void poll()
+    {
+        if (m_waiting_stop_settle)
+        {
+            if (m_stop_timer.elapsed() < 50)
+            {
+                QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+                return;
+            }
+            m_waiting_stop_settle = false;
+            const SignalStep& step = m_steps.at(m_step_index);
+            finishSignalStep(step, m_stop_pid);
+            return;
+        }
+
+        if (m_waiting_alive_check)
+        {
+            if (m_alive_timer.elapsed() < m_pending_alive_ms)
+            {
+                QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+                return;
+            }
+            const qint64 pid = m_pending_alive_pid;
+            if (pid <= 0 ||
+                (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH))
+            {
+                m_alive_checks_passed = false;
+            }
+            m_waiting_alive_check = false;
+            ++m_step_index;
+            m_step_timer.restart();
+        }
+
+        if (m_step_index >= m_steps.size())
+        {
+            return;
+        }
+
+        const SignalStep& step = m_steps.at(m_step_index);
+        QFile file(step.wait_file);
+        if (file.open(QIODevice::ReadOnly))
+        {
+            bool ok = false;
+            const qint64 pid =
+                QString::fromUtf8(file.readAll()).trimmed().toLongLong(&ok);
+            if (ok && pid > 0)
+            {
+                m_observed_pids.append(pid);
+                if (step.stop_child_first)
+                {
+                    ::kill(static_cast<pid_t>(pid), SIGSTOP);
+                    m_waiting_stop_settle = true;
+                    m_stop_pid = pid;
+                    m_stop_timer.start();
+                    QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+                    return;
+                }
+                finishSignalStep(step, pid);
+                return;
+            }
+        }
+        if (m_step_timer.elapsed() < 5000)
+        {
+            QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+        }
+    }
+
+private:
+    void finishSignalStep(const SignalStep& step, qint64 pid)
+    {
+        std::raise(step.sig);
+        if (step.verify_alive_after_ms > 0)
+        {
+            m_waiting_alive_check = true;
+            m_pending_alive_pid = pid;
+            m_pending_alive_ms = step.verify_alive_after_ms;
+            m_alive_timer.start();
+            QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+            return;
+        }
+        ++m_step_index;
+        m_step_timer.restart();
+        if (m_step_index < m_steps.size())
+        {
+            QTimer::singleShot(20, this, &SignalSequenceDriver::poll);
+        }
+    }
+
+    QList<SignalStep> m_steps;
+    qsizetype m_step_index = 0;
+    QElapsedTimer m_step_timer;
+    QElapsedTimer m_alive_timer;
+    QElapsedTimer m_stop_timer;
+    bool m_waiting_alive_check = false;
+    bool m_waiting_stop_settle = false;
+    qint64 m_pending_alive_pid = -1;
+    qint64 m_stop_pid = -1;
+    int m_pending_alive_ms = 0;
+    bool m_alive_checks_passed = true;
+    QList<qint64> m_observed_pids;
+};
+
+bool waitPidGone(qint64 pid, int retries = 30)
+{
+    if (pid <= 0)
+    {
+        return true;
+    }
+    for (int i = 0; i < retries; ++i)
+    {
+        if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH)
+        {
+            return true;
+        }
+        QThread::msleep(20);
+    }
+    if (::kill(static_cast<pid_t>(pid), 0) == 0 || errno != ESRCH)
+    {
+        ::kill(static_cast<pid_t>(pid), SIGKILL);
+        return false;
+    }
+    return true;
+}
+
 bool writeExecutableScript(const QString& path, const QByteArray& content)
 {
     return writeFileWithPastMtime(path, content) &&
@@ -2816,6 +2991,738 @@ bool writeExecutableScript(const QString& path, const QByteArray& content)
                          QFileDevice::ExeGroup);
 }
 #endif
+
+bool test_launchStartInterruptAndNameLookup()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString save_java = tmp.path() + u"/save-java.sh"_s;
+    const QString ignore_java = tmp.path() + u"/ignore-java.sh"_s;
+    const QString default_term_java = tmp.path() + u"/default-term-java.sh"_s;
+    const QString slow_check_java = tmp.path() + u"/slow-check-java.sh"_s;
+    const QString fast_java = tmp.path() + u"/fast-java.sh"_s;
+    const QString pre_cmd = tmp.path() + u"/pre-cmd.sh"_s;
+    const QString post_cmd = tmp.path() + u"/post-cmd.sh"_s;
+    const QString check_pre_cmd = tmp.path() + u"/check-pre-cmd.sh"_s;
+    const QString check_post_cmd = tmp.path() + u"/check-post-cmd.sh"_s;
+    const QString pid_file = tmp.path() + u"/game.pid"_s;
+    const QString save_log = tmp.path() + u"/save.log"_s;
+    const QString pre_pid_file = tmp.path() + u"/pre.pid"_s;
+    const QString post_pid_file = tmp.path() + u"/post.pid"_s;
+    const QString post_log = tmp.path() + u"/post.log"_s;
+    const QString check_pid_file = tmp.path() + u"/check.pid"_s;
+    const QString check_marker = tmp.path() + u"/check-ran.log"_s;
+    const QString pgid_file = tmp.path() + u"/game.pgid"_s;
+
+    const QByteArray save_script =
+        u"#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  case \"$arg\" in\n"
+                "    *JavaCheck.jar)\n"
+                "      echo os.arch=amd64\n"
+                "      echo java.version=21.0.1\n"
+                "      echo java.vendor=FakeVendor\n"
+                "      exit 0\n"
+                "      ;;\n"
+                "  esac\n"
+                "done\n"
+                "child=\"\"\n"
+                "on_stop() {\n"
+                "  [ -n \"$child\" ] && kill \"$child\" 2>/dev/null || true\n"
+                "  echo save-begin >> \"%1\"\n"
+                "  sleep 0.5\n"
+                "  echo save-done >> \"%1\"\n"
+                "  exit 0\n"
+                "}\n"
+                "trap on_stop TERM INT\n"
+                "ps -o pgid= -p $$ > \"%2\" 2>/dev/null || true\n"
+                "echo $$ > \"%3\"\n"
+                "sleep 30 &\n"
+                "child=$!\n"
+                "wait \"$child\"\n"_s
+            .arg(save_log, pgid_file, pid_file)
+            .toUtf8();
+    const QByteArray ignore_script =
+        u"#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  case \"$arg\" in\n"
+                "    *JavaCheck.jar)\n"
+                "      echo os.arch=amd64\n"
+                "      echo java.version=21.0.1\n"
+                "      echo java.vendor=FakeVendor\n"
+                "      exit 0\n"
+                "      ;;\n"
+                "  esac\n"
+                "done\n"
+                "trap '' TERM INT\n"
+                "echo $$ > \"%1\"\n"
+                "exec sleep 30\n"_s
+            .arg(pid_file)
+            .toUtf8();
+    const QByteArray fast_script =
+        QByteArray("#!/bin/sh\n"
+                   "for arg in \"$@\"; do\n"
+                   "  case \"$arg\" in\n"
+                   "    *JavaCheck.jar)\n"
+                   "      echo os.arch=amd64\n"
+                   "      echo java.version=21.0.1\n"
+                   "      echo java.vendor=FakeVendor\n"
+                   "      exit 0\n"
+                   "      ;;\n"
+                   "  esac\n"
+                   "done\n"
+                   "exit 0\n");
+    const QByteArray pre_script =
+        u"#!/bin/sh\n"
+                "echo $$ > \"%1\"\n"
+                "exec sleep 30\n"_s
+            .arg(pre_pid_file)
+            .toUtf8();
+    const QByteArray post_script =
+        u"#!/bin/sh\n"
+                "echo $$ > \"%1\"\n"
+                "echo post-begin >> \"%2\"\n"
+                "sleep 0.6\n"
+                "echo post-done >> \"%2\"\n"
+                "exit 0\n"_s
+            .arg(post_pid_file, post_log)
+            .toUtf8();
+    const QByteArray default_term_script =
+        u"#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  case \"$arg\" in\n"
+                "    *JavaCheck.jar)\n"
+                "      echo os.arch=amd64\n"
+                "      echo java.version=21.0.1\n"
+                "      echo java.vendor=FakeVendor\n"
+                "      exit 0\n"
+                "      ;;\n"
+                "  esac\n"
+                "done\n"
+                "trap - TERM\n"
+                "echo $$ > \"%1\"\n"
+                "exec sleep 30\n"_s
+            .arg(pid_file)
+            .toUtf8();
+    const QByteArray slow_check_script =
+        u"#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  case \"$arg\" in\n"
+                "    *JavaCheck.jar)\n"
+                "      echo $$ > \"%1\"\n"
+                "      sleep 0.6\n"
+                "      echo os.arch=amd64\n"
+                "      echo java.version=21.0.1\n"
+                "      echo java.vendor=FakeVendor\n"
+                "      exit 0\n"
+                "      ;;\n"
+                "  esac\n"
+                "done\n"
+                "echo game-ran >> \"%2\"\n"
+                "exit 0\n"_s
+            .arg(check_pid_file, check_marker)
+            .toUtf8();
+    const QByteArray check_pre_script =
+        u"#!/bin/sh\n"
+                "echo pre-ran >> \"%1\"\n"
+                "exit 0\n"_s
+            .arg(check_marker)
+            .toUtf8();
+    const QByteArray check_post_script =
+        u"#!/bin/sh\n"
+                "echo post-ran >> \"%1\"\n"
+                "exit 0\n"_s
+            .arg(check_marker)
+            .toUtf8();
+
+#ifndef Q_OS_WIN
+    if (!writeExecutableScript(save_java, save_script) ||
+        !writeExecutableScript(ignore_java, ignore_script) ||
+        !writeExecutableScript(default_term_java, default_term_script) ||
+        !writeExecutableScript(slow_check_java, slow_check_script) ||
+        !writeExecutableScript(fast_java, fast_script) ||
+        !writeExecutableScript(pre_cmd, pre_script) ||
+        !writeExecutableScript(post_cmd, post_script) ||
+        !writeExecutableScript(check_pre_cmd, check_pre_script) ||
+        !writeExecutableScript(check_post_cmd, check_post_script))
+    {
+        return false;
+    }
+#endif
+    if (!writeFakeOfflineAccount(tmp.path()) ||
+        !writeFakeLaunchInstance(tmp.path(), u"fake-mc"_s, u"Fake MC"_s,
+                                 save_java) ||
+        !writeFakeLaunchInstance(tmp.path(), u"ignore-mc"_s, u"Ignore MC"_s,
+                                 ignore_java) ||
+        !writeFakeLaunchInstance(tmp.path(), u"default-term-mc"_s,
+                                 u"Default Term MC"_s, default_term_java) ||
+        !writeFakeLaunchInstance(
+            tmp.path(), u"check-mc"_s, u"Check MC"_s, slow_check_java,
+            u"OverrideCommands=true\nPreLaunchCommand=%1\n"
+                    "PostExitCommand=%2\n"_s
+                .arg(check_pre_cmd, check_post_cmd)
+                .toUtf8()) ||
+        !writeFakeLaunchInstance(
+            tmp.path(), u"pre-mc"_s, u"Pre MC"_s, fast_java,
+            u"OverrideCommands=true\nPreLaunchCommand=%1\n"_s
+                .arg(pre_cmd)
+                .toUtf8()) ||
+        !writeFakeLaunchInstance(
+            tmp.path(), u"post-mc"_s, u"Post MC"_s, fast_java,
+            u"OverrideCommands=true\nPostExitCommand=%1\n"_s
+                .arg(post_cmd)
+                .toUtf8()) ||
+        !writeFakeLaunchInstance(
+            tmp.path(), u"save-post-mc"_s, u"Save Post MC"_s, save_java,
+            u"OverrideCommands=true\nPostExitCommand=%1\n"_s
+                .arg(post_cmd)
+                .toUtf8()) ||
+        !writeFakeLaunchInstance(tmp.path(), u"dup-a"_s, u"Shared Name"_s,
+                                 fast_java) ||
+        !writeFakeLaunchInstance(tmp.path(), u"dup-b"_s, u"Shared Name"_s,
+                                 fast_java))
+    {
+        return false;
+    }
+
+    // 1) Ambiguous display name returns UsageError (2) listing both IDs.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"start"_s, u"Shared Name"_s, u"--offline"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::UsageError) ||
+            err.error != QJsonParseError::NoError ||
+            err_obj.value("code"_L1).toString() != "usage-error"_L1 ||
+            !err_obj.value("message"_L1).toString().contains("dup-a"_L1) ||
+            !err_obj.value("message"_L1).toString().contains("dup-b"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartAmbiguousName]: rc=%d out=%s\n", rc,
+                out.constData());
+            return false;
+        }
+    }
+
+#ifndef Q_OS_WIN
+    const QString saved_cwd = QDir::currentPath();
+
+    // 2) First SIGTERM / SIGINT while game runs asks it to terminate cleanly
+    //    (via QProcess::terminate()) and waits so slow-saving games finish.
+    for (const int sig : {SIGTERM, SIGINT})
+    {
+        QFile::remove(pid_file);
+        QFile::remove(save_log);
+        QFile::remove(pgid_file);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 game_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"Fake MC"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                std::fprintf(stderr,
+                             "FAIL [launchStartGracefulStop sig=%d]: status=%d "
+                             "exit=%d\n",
+                             sig, static_cast<int>(app.status()),
+                             app.exitCode());
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{pid_file, sig, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            game_pid = driver.observedPid();
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(game_pid);
+
+        QFile log_f(save_log);
+        const QByteArray saved_text =
+            log_f.open(QIODevice::ReadOnly) ? log_f.readAll() : QByteArray();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject obj = doc.object();
+        if (rc != 0 || game_pid <= 0 || !gone ||
+            err.error != QJsonParseError::NoError ||
+            obj.value("instance"_L1).toString() != "fake-mc"_L1 ||
+            !obj.value("launched"_L1).toBool() ||
+            obj.value("gameExitCode"_L1).toInt(-1) != 0 ||
+            !saved_text.contains("save-begin") ||
+            !saved_text.contains("save-done"))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartGracefulStop sig=%d]: rc=%d pid=%lld gone=%d "
+                "save=%s out=%s\n",
+                sig, rc, game_pid, gone ? 1 : 0, saved_text.constData(),
+                out.constData());
+            return false;
+        }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        QFile pgid_f(pgid_file);
+        const QByteArray pgid_raw =
+            pgid_f.open(QIODevice::ReadOnly) ? pgid_f.readAll().trimmed()
+                                             : QByteArray();
+        bool pgid_ok = false;
+        const qint64 game_pgid = pgid_raw.toLongLong(&pgid_ok);
+        if (!pgid_ok || game_pgid == static_cast<qint64>(::getpgrp()))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartSeparatePgrp sig=%d]: game_pgid=%lld "
+                "self_pgid=%lld\n",
+                sig, game_pgid, static_cast<long long>(::getpgrp()));
+            return false;
+        }
+#endif
+    }
+
+    // 3) Game ignoring first signal stays alive on 1st signal and is killed on
+    //    2nd signal via abortNow(), reporting "was killed".
+    {
+        QFile::remove(pid_file);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 game_pid = -1;
+        bool stayed_alive = false;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"ignore-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver(
+                {{pid_file, SIGTERM, 250}, {pid_file, SIGTERM, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            game_pid = driver.observedPid(0);
+            stayed_alive = driver.aliveChecksPassed() && driver.allStepsSent();
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(game_pid);
+
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || !stayed_alive ||
+            !gone || err.error != QJsonParseError::NoError ||
+            details.value("aborted"_L1).toBool() != true ||
+            details.value("crashed"_L1).toBool() != false ||
+            !err_obj.value("message"_L1).toString().contains("was killed"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartSecondSignalKills]: rc=%d alive=%d gone=%d "
+                "out=%s\n",
+                rc, stayed_alive ? 1 : 0, gone ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+    // 4) Pre-launch command is aborted immediately on first signal and game
+    //    never starts.
+    {
+        QFile::remove(pre_pid_file);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 pre_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"pre-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{pre_pid_file, SIGTERM, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            pre_pid = driver.observedPid(0);
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(pre_pid);
+
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || pre_pid <= 0 ||
+            !gone || err.error != QJsonParseError::NoError ||
+            details.value("launched"_L1).toBool() ||
+            !details.value("aborted"_L1).toBool())
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartPreLaunchAbort]: rc=%d pid=%lld gone=%d "
+                "out=%s\n",
+                rc, pre_pid, gone ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+    // 5) After game exits 0, first signal during post-exit command waits so
+    //    the post-exit script finishes cleanly.
+    {
+        QFile::remove(post_pid_file);
+        QFile::remove(post_log);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 post_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"post-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{post_pid_file, SIGTERM, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            post_pid = driver.observedPid(0);
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        waitPidGone(post_pid);
+
+        QFile log_f(post_log);
+        const QByteArray post_text =
+            log_f.open(QIODevice::ReadOnly) ? log_f.readAll() : QByteArray();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        if (rc != 0 || err.error != QJsonParseError::NoError ||
+            doc.object().value("gameExitCode"_L1).toInt(-1) != 0 ||
+            !post_text.contains("post-done"))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartPostExitFirstSignalWaits]: rc=%d post=%s "
+                "out=%s\n",
+                rc, post_text.constData(), out.constData());
+            return false;
+        }
+    }
+
+    // 6) After game exits 0, two signals during post-exit command stop it on
+    //    the 2nd signal and do NOT falsely report that the game "was killed".
+    {
+        QFile::remove(post_pid_file);
+        QFile::remove(post_log);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 post_pid = -1;
+        bool stayed_alive = false;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"post-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver(
+                {{post_pid_file, SIGTERM, 200}, {post_pid_file, SIGTERM, 0}},
+                &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            post_pid = driver.observedPid(0);
+            stayed_alive = driver.aliveChecksPassed() && driver.allStepsSent();
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(post_pid);
+
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        const QString msg = err_obj.value("message"_L1).toString();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || !stayed_alive ||
+            !gone || err.error != QJsonParseError::NoError ||
+            details.value("gameExitCode"_L1).toInt(-1) != 0 ||
+            !details.value("aborted"_L1).toBool() ||
+            msg.contains("was killed"_L1) ||
+            !msg.contains("Post-Launch command was aborted"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartPostExitSecondSignalAborts]: rc=%d alive=%d "
+                "gone=%d out=%s\n",
+                rc, stayed_alive ? 1 : 0, gone ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+    // 7) Signal stops slow-saving game, watcher stays installed during
+    //    post-exit: 1st post-exit signal waits, 2nd stops it with one JSON.
+    {
+        QFile::remove(pid_file);
+        QFile::remove(save_log);
+        QFile::remove(post_pid_file);
+        QFile::remove(post_log);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 post_pid = -1;
+        bool stayed_alive = false;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"save-post-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{pid_file, SIGTERM, 0},
+                                         {post_pid_file, SIGTERM, 200},
+                                         {post_pid_file, SIGTERM, 0}},
+                                        &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            post_pid = driver.observedPid(1);
+            stayed_alive = driver.aliveChecksPassed() && driver.allStepsSent();
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(post_pid);
+
+        QFile save_f(save_log);
+        const QByteArray saved_text =
+            save_f.open(QIODevice::ReadOnly) ? save_f.readAll() : QByteArray();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || !stayed_alive ||
+            !gone || err.error != QJsonParseError::NoError ||
+            !saved_text.contains("save-done") ||
+            details.value("gameExitCode"_L1).toInt(-1) != 0 ||
+            !details.value("aborted"_L1).toBool() ||
+            err_obj.value("message"_L1).toString().contains("was killed"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartGameThenPostExitSignals]: rc=%d alive=%d "
+                "gone=%d save=%s out=%s\n",
+                rc, stayed_alive ? 1 : 0, gone ? 1 : 0, saved_text.constData(),
+                out.constData());
+            return false;
+        }
+    }
+
+    // 8) Signal during non-abortable CheckJava aborts once CheckJava ends
+    //    without launching the game or running PostExitCommand (PreLaunchCommand
+    //    runs before CheckJava in MinecraftLaunchBuilder).
+    {
+        QFile::remove(check_pid_file);
+        QFile::remove(check_marker);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 check_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"check-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{check_pid_file, SIGTERM, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            check_pid = driver.observedPid(0);
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(check_pid);
+
+        QFile marker_f(check_marker);
+        const QByteArray marker_text = marker_f.open(QIODevice::ReadOnly)
+                                           ? marker_f.readAll()
+                                           : QByteArray();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || check_pid <= 0 ||
+            !gone || err.error != QJsonParseError::NoError ||
+            marker_text.contains("game-ran") ||
+            marker_text.contains("post-ran") ||
+            details.value("launched"_L1).toBool() ||
+            !details.value("aborted"_L1).toBool() ||
+            err_obj.value("message"_L1).toString().contains("was killed"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartCheckJavaAbort]: rc=%d pid=%lld gone=%d "
+                "marker=%s out=%s\n",
+                rc, check_pid, gone ? 1 : 0, marker_text.constData(),
+                out.constData());
+            return false;
+        }
+    }
+
+    // 9) First SIGTERM against a child with default SIGTERM handling reports
+    //    aborted (not crashed).
+    {
+        QFile::remove(pid_file);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 game_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"default-term-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{pid_file, SIGTERM, 0}}, &app);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            game_pid = driver.observedPid(0);
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(game_pid);
+
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        const QString msg = err_obj.value("message"_L1).toString();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) || game_pid <= 0 ||
+            !gone || err.error != QJsonParseError::NoError ||
+            !details.value("launched"_L1).toBool() ||
+            details.value("aborted"_L1).toBool() != true ||
+            details.value("crashed"_L1).toBool() != false ||
+            details.value("gameExitCode"_L1).toInt(0) != -1 ||
+            !msg.contains("was killed"_L1) || msg.contains("crashed"_L1))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartDefaultSigtermNotCrash]: rc=%d pid=%lld "
+                "gone=%d out=%s\n",
+                rc, game_pid, gone ? 1 : 0, out.constData());
+            return false;
+        }
+    }
+
+    // 10) First SIGTERM wakes an externally stopped (SIGSTOP) game via SIGCONT
+    //     so its SIGTERM handler can save and exit cleanly.
+    {
+        QFile::remove(pid_file);
+        QFile::remove(save_log);
+        StdoutCapture capture;
+        int rc = -1;
+        qint64 game_pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                              u"launch"_s, u"start"_s, u"fake-mc"_s,
+                              u"--offline"_s});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::Initialized)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SignalSequenceDriver driver({{pid_file, SIGTERM, 0, true}}, &app);
+            QTimer::singleShot(2000, &driver,
+                               &SignalSequenceDriver::sendFallbackSigterm);
+            driver.start();
+            const int exec_code = app.exec();
+            rc = exec_code != 0 ? exec_code : app.exitCode();
+            game_pid = driver.observedPid(0);
+        }
+        QDir::setCurrent(saved_cwd);
+        const QByteArray out = capture.readAll();
+        const bool gone = waitPidGone(game_pid);
+
+        QFile log_f(save_log);
+        const QByteArray saved_text =
+            log_f.open(QIODevice::ReadOnly) ? log_f.readAll() : QByteArray();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject obj = doc.object();
+        if (rc != 0 || game_pid <= 0 || !gone ||
+            err.error != QJsonParseError::NoError ||
+            !obj.value("launched"_L1).toBool() ||
+            obj.value("gameExitCode"_L1).toInt(-1) != 0 ||
+            !saved_text.contains("save-begin") ||
+            !saved_text.contains("save-done"))
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [launchStartStoppedChildWakes]: rc=%d pid=%lld gone=%d "
+                "save=%s out=%s\n",
+                rc, game_pid, gone ? 1 : 0, saved_text.constData(),
+                out.constData());
+            return false;
+        }
+    }
+#endif
+
+    std::fprintf(stderr, "PASS [launchStartInterruptAndNameLookup]\n");
+    return true;
+}
 
 #ifndef Q_OS_WIN
 class ConsoleOnErrorPeerDriver : public QObject
@@ -3659,6 +4566,204 @@ bool test_realPeerMessageHandlers()
     return true;
 }
 
+#ifndef Q_OS_WIN
+bool test_launchStartDistinguishesCrashFromNormalExit()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString exit_java = tmp.path() + u"/fake-java-exit11.sh"_s;
+    const QString crash_java = tmp.path() + u"/fake-java-segv.sh"_s;
+    const auto perms = QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                       QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                       QFileDevice::ExeGroup;
+    const QByteArray exit_script(
+        "#!/bin/sh\n"
+        "for arg in \"$@\"; do\n"
+        "  case \"$arg\" in\n"
+        "    *JavaCheck.jar)\n"
+        "      echo os.arch=amd64\n"
+        "      echo java.version=21.0.1\n"
+        "      echo java.vendor=FakeVendor\n"
+        "      exit 0\n"
+        "      ;;\n"
+        "  esac\n"
+        "done\n"
+        "exit 11\n");
+    const QByteArray crash_script(
+        "#!/bin/sh\n"
+        "for arg in \"$@\"; do\n"
+        "  case \"$arg\" in\n"
+        "    *JavaCheck.jar)\n"
+        "      echo os.arch=amd64\n"
+        "      echo java.version=21.0.1\n"
+        "      echo java.vendor=FakeVendor\n"
+        "      exit 0\n"
+        "      ;;\n"
+        "  esac\n"
+        "done\n"
+        "ulimit -c 0 2>/dev/null || true\n"
+        "kill -SEGV $$\n");
+    if (!writeFileWithPastMtime(exit_java, exit_script) ||
+        !QFile::setPermissions(exit_java, perms) ||
+        !writeFileWithPastMtime(crash_java, crash_script) ||
+        !QFile::setPermissions(crash_java, perms) ||
+        !writeFakeOfflineAccount(tmp.path()) ||
+        !writeFakeLaunchInstance(tmp.path(), u"exit11"_s, u"Exit 11"_s,
+                                 exit_java) ||
+        !writeFakeLaunchInstance(tmp.path(), u"crash11"_s, u"Crash 11"_s,
+                                 crash_java))
+    {
+        return false;
+    }
+
+    // 1) Normal non-zero exit 11: crashed=false, message says exited.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"start"_s, u"exit11"_s, u"--offline"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) ||
+            err.error != QJsonParseError::NoError ||
+            details.value("gameExitCode"_L1).toInt(-1) != 11 ||
+            !details.contains("crashed"_L1) ||
+            details.value("crashed"_L1).toBool() ||
+            !err_obj.value("message"_L1)
+                 .toString()
+                 .contains("exited with code 11"_L1))
+        {
+            std::fprintf(stderr, "FAIL [launchStartExit11]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+
+    // 2) Signal crash (SIGSEGV): crashed=true, aborted=false, message says
+    // crashed.
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"start"_s, u"crash11"_s, u"--offline"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        const QJsonObject details = err_obj.value("details"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::LaunchFailure) ||
+            err.error != QJsonParseError::NoError ||
+            details.value("gameExitCode"_L1).toInt(-1) != 11 ||
+            !details.value("crashed"_L1).toBool() ||
+            details.value("aborted"_L1).toBool() ||
+            !err_obj.value("message"_L1).toString().contains("crashed"_L1))
+        {
+            std::fprintf(stderr, "FAIL [launchStartCrash11]: rc=%d out=%s\n",
+                         rc, out.constData());
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [launchStartDistinguishesCrashFromNormalExit]\n");
+    return true;
+}
+#endif
+
+bool test_launchPeerTimeoutAndPeerClosedMessages()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || !populateSampleDataDir(tmp.path()))
+    {
+        return false;
+    }
+    const QString canonical = QDir(tmp.path()).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+    // 1) Slow peer (TimedOut) for launch start and launch pause -> exit 1 with
+    // #1898's message warning that the request may still be carried out.
+    {
+        PausedPeerServerThread slow_peer(app_id);
+        slow_peer.start();
+        if (!slow_peer.waitUntilListening())
+        {
+            slow_peer.stop();
+            return false;
+        }
+
+        const QList<QStringList> cmds = {
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"start"_s, u"demo"_s, u"--offline"_s},
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"pause"_s, u"demo"_s},
+        };
+        for (const QStringList& cmd : cmds)
+        {
+            StdoutCapture capture;
+            const int rc = runApp(cmd, nullptr);
+            const QByteArray out = capture.readAll();
+            const QJsonObject err_obj =
+                QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+            const QString msg = err_obj.value("message"_L1).toString();
+            if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+                err_obj.value("code"_L1).toString() != "general-failure"_L1 ||
+                msg != u"PolyMC did not answer in time; the request may still "
+                       "be carried out."_s)
+            {
+                slow_peer.drainMessagesAndStop();
+                std::fprintf(stderr,
+                             "FAIL [launchPeerTimedOut]: rc=%d out=%s\n", rc,
+                             out.constData());
+                return false;
+            }
+        }
+        slow_peer.drainMessagesAndStop();
+    }
+
+    // 2) Dying peer (PeerClosed) for launch start -> exit 1 with #1898's
+    // message warning that the request may or may not have been carried out.
+    {
+        DyingPeerServerThread dying_peer(app_id, 250);
+        dying_peer.start();
+        if (!dying_peer.waitUntilListening())
+        {
+            dying_peer.wait();
+            return false;
+        }
+
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"launch"_s,
+             u"start"_s, u"demo"_s, u"--offline"_s},
+            nullptr);
+        const QByteArray out = capture.readAll();
+        dying_peer.wait();
+
+        const QJsonObject err_obj =
+            QJsonDocument::fromJson(out).object().value("error"_L1).toObject();
+        const QString msg = err_obj.value("message"_L1).toString();
+        if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+            err_obj.value("code"_L1).toString() != "general-failure"_L1 ||
+            msg != u"PolyMC closed the connection without answering; the "
+                   "request may or may not have been carried out."_s)
+        {
+            std::fprintf(stderr, "FAIL [launchPeerClosed]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [launchPeerTimeoutAndPeerClosedMessages]\n");
+    return true;
+}
+
 class DryRunMutateCommand : public Cli::Command
 {
     Q_OBJECT
@@ -3865,6 +4970,10 @@ int main(int /*argc*/, char* /*argv*/[])
     {
         ++failures;
     }
+    if (!test_launchStartInterruptAndNameLookup())
+    {
+        ++failures;
+    }
 #ifndef Q_OS_WIN
     if (!test_forwardedLaunchRespectsGuiWindowSettings())
     {
@@ -3872,6 +4981,16 @@ int main(int /*argc*/, char* /*argv*/[])
     }
 #endif
     if (!test_realPeerMessageHandlers())
+    {
+        ++failures;
+    }
+#ifndef Q_OS_WIN
+    if (!test_launchStartDistinguishesCrashFromNormalExit())
+    {
+        ++failures;
+    }
+#endif
+    if (!test_launchPeerTimeoutAndPeerClosedMessages())
     {
         ++failures;
     }

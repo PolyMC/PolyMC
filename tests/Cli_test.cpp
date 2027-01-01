@@ -1269,6 +1269,27 @@ private Q_SLOTS:
             next.uninstall();
         }
 
+        // Persistent mode (setOneShot(false)) delivers multiple signals until
+        // explicitly uninstalled.
+        {
+            Cli::InterruptWatcher watcher;
+            watcher.setOneShot(false);
+            QVERIFY(watcher.install());
+            QSignalSpy spy(&watcher, &Cli::InterruptWatcher::interrupted);
+
+            SignalRaiser first_raiser(SIGTERM);
+            QTimer::singleShot(10, &first_raiser, &SignalRaiser::raiseSignal);
+            QVERIFY(spy.wait(2000));
+            QCOMPARE(spy.count(), 1);
+
+            SignalRaiser second_raiser(SIGINT);
+            QTimer::singleShot(10, &second_raiser, &SignalRaiser::raiseSignal);
+            QVERIFY(spy.wait(2000));
+            QCOMPARE(spy.count(), 2);
+
+            watcher.uninstall();
+        }
+
         // Uninstall restores the previous signal handler cleanly
         {
             g_prev_sig_received = 0;

@@ -43,6 +43,7 @@ set(LAUNCHER_SOURCES
     cli/InstanceCommands.cpp
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
+    cli/LaunchCommands.cpp
     cli/Output.cpp
     cli/Parser.cpp
     cli/Registry.cpp

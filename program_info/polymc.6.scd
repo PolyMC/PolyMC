@@ -83,6 +83,79 @@ only when a name is ambiguous.
 	Show launcher version, build platform, resolved data folder, and whether
 	another PolyMC process is currently running on that data folder.
 
+*launch start* <instance> [OPTIONS...]
+	Launch the instance identified by <instance>. Account, offline, and demo
+	eligibility follow the same rules as the GUI (for example, an account is
+	still required for offline or demo launches, accounts that do not own
+	Minecraft can only launch in demo mode, and demo mode requires Minecraft
+	1.3.1 or newer). The _instance_ argument may be an instance ID, exact
+	display name, or *id:<ID>* (ambiguous matches exit *2*). When no other
+	PolyMC process holds the data folder, the launcher runs headlessly until
+	the game exits: game exit status *0* maps to PolyMC exit status *0*,
+	while any launch error, crash, or non-zero game exit maps to PolyMC exit
+	status *5* (*launch-failure*) with the exact game exit code and
+	*crashed*/*aborted* flags reported in output (and JSON *error.details*).
+	Signal handling for *SIGINT* / *SIGTERM* (or *Ctrl+C* / *Ctrl+Break* on
+	Windows) depends on the launch phase and keeps catching signals until the
+	single final result is written: before the game starts, the first signal
+	aborts immediately; while the game is running, the first signal asks it
+	to exit cleanly via *QProcess::terminate()* (sending *SIGTERM* on Unix so
+	worlds can finish saving; on Windows it posts *WM_CLOSE* to the game's
+	windows, which a console-only Java process without a window may ignore)
+	and keeps waiting, while a second signal force-kills the game; after the
+	game has ended, the first signal waits for any post-exit command to
+	finish and a second signal aborts it. When another PolyMC GUI is already
+	running, the request is forwarded non-interactively via peer IPC unless
+	*--wait* or *--log-stdout* is given (which exits *7*).
+
+	*-a, --profile* <account>
+		Select account by profile ID, profile name, or display name.
+		Ambiguous names fail with exit status *2*.
+
+	*-s, --server* <address>
+		Join server on launch (_host_, _host:port_, _[ipv6]_, or
+		_[ipv6]:port_, port 1..65535).
+
+	*--offline*
+		Launch in offline mode using the same account rules as the GUI.
+		Cannot be combined with *--demo*.
+
+	*--offline-name* <name>
+		Custom player name for *--offline* or *--demo* launches. Rejected
+		in online mode or when empty/containing control characters.
+
+	*--demo*
+		Launch in demo mode (requires Minecraft 1.3.1+ and an account).
+
+	*-w, --wait*
+		Wait for the game to exit. Refuses to forward to an already
+		running PolyMC (exits *7*).
+
+	*--log-stdout*
+		Send censored launcher and game log lines to standard output.
+		In plain mode, lines stream directly to stdout as they arrive.
+		When combined with *--json*, stdout still emits exactly one JSON
+		document containing a *"log"* array of lines and a *"logTruncated"*
+		boolean (at top level on success, or inside *"error.details"* on
+		failure), bounded by the instance's console max-lines setting.
+		Refuses to forward to an already running PolyMC (exits *7*).
+
+*launch kill* <instance> *--yes*
+	Force-terminate a running Minecraft instance managed by an already
+	running PolyMC process. Requires *-y* / *--yes* (otherwise exits *8*)
+	because killing a running game can corrupt world data. Exits *3* if the
+	instance does not exist or *1* if it is not running.
+
+*launch pause* <instance>
+	Suspend a running Minecraft instance managed by an already running
+	PolyMC process. Exits *3* if the instance does not exist or *1* if it is
+	not running, already paused, or cannot be suspended.
+
+*launch resume* <instance>
+	Resume a paused Minecraft instance managed by an already running PolyMC
+	process. Exits *3* if the instance does not exist or *1* if it is not
+	running or not paused.
+
 *instance list* [*-g*, *--group*=_NAME_]
 	List installed instances with their ID, display name, Minecraft version,
 	enabled mod loaders, and group. Read-only.
