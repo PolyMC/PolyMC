@@ -514,6 +514,51 @@ private Q_SLOTS:
                          cwd_dir)
                      .exit_code,
                  Cli::ExitCode::NotFound);
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          QString()},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        // Invalid UTF-8 notes file -> UsageError without overwriting notes
+        const QString bad_utf8 = FS::pathCombine(cwd_dir, u"bad_utf8.bin"_s);
+        QVERIFY(FS::write(bad_utf8, QByteArray("\xff\xfe\xfd", 3)).hasValue());
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          u"bad_utf8.bin"_s},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(clone_inst->notes(), u"Hello\nWorld"_s);
+        // Oversized (>1 MiB) notes file -> UsageError
+        const QString huge_notes = FS::pathCombine(cwd_dir, u"huge_notes.txt"_s);
+        {
+            QFile huge(huge_notes);
+            QVERIFY(huge.open(QIODevice::WriteOnly));
+            QVERIFY(huge.resize(1024 * 1024 + 64));
+        }
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          u"huge_notes.txt"_s},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        // Empty / whitespace --loader-version -> UsageError
+        QCOMPARE(env.run({u"instance"_s, u"create"_s, u"BadLV"_s, u"-m"_s,
+                          u"1.20.4"_s, u"-l"_s, u"fabric"_s,
+                          u"--loader-version"_s, QString(), u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"create"_s, u"BadLV2"_s, u"-m"_s,
+                          u"1.20.4"_s, u"-l"_s, u"fabric"_s,
+                          u"--loader-version"_s, u"   "_s, u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
+                          u"Bad\x1b" "[31mName"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
+                          u"Bad\x7f" "Name"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"--clear"_s},
                          cwd_dir)
                      .exit_code,
@@ -663,6 +708,16 @@ private Q_SLOTS:
                           u"does-not-exist"_s})
                      .exit_code,
                  Cli::ExitCode::NotFound);
+        QCOMPARE(env.run({u"instance"_s, u"shortcut"_s, u"pack1"_s, u"-o"_s,
+                          QString()})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        const QString not_a_dir = FS::pathCombine(cwd_dir, u"regular.txt"_s);
+        QVERIFY(FS::write(not_a_dir, "file").hasValue());
+        QCOMPARE(env.run({u"instance"_s, u"shortcut"_s, u"pack1"_s, u"-o"_s,
+                          u"regular.txt"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
 
         // Delete requires --yes (exit 8 UserActionNeeded)
         const auto del_no_yes =
@@ -699,8 +754,9 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(pack1_root));
         QVERIFY(QFileInfo::exists(outside));
 
-#if defined(Q_OS_UNIX)
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
         // Trash delete with --yes in isolated XDG_DATA_HOME
+        // (macOS ignores XDG_DATA_HOME and moves items into ~/.Trash)
         const QString fake_xdg =
             FS::pathCombine(env.temp.path(), u"xdg-data"_s);
         QVERIFY(FS::ensureFolderPathExists(fake_xdg));
@@ -745,8 +801,12 @@ private Q_SLOTS:
             FS::write(groups_path, R"({"formatVersion":"1","groups":{}})"));
         QVERIFY(env.load());
 
-        // 1. Read-only instance.cfg -> rename, icon, notes, setting-set fail with exit 1
+        // 1. Read-only instance.cfg -> rename, icon, notes, setting-set/reset fail with exit 1
         {
+            QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"setting-set"_s,
+                              u"ro-pack"_s, u"max-memory"_s, u"2048"_s})
+                         .exit_code,
+                     Cli::ExitCode::Success);
             const ScopedReadOnlyFile ro_cfg(cfg_path);
             QVERIFY(ro_cfg.active);
 
@@ -836,6 +896,18 @@ private Q_SLOTS:
             QVERIFY(QFileInfo::exists(jar_path));
             QCOMPARE(FS::read(jar_path).value(), jar_body);
         }
+
+        // Verify empty explicit version rejected with UsageError
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"ro-pack"_s, u"fabric"_s, QString(),
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"ro-pack"_s, u"minecraft"_s, u"   "_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
 
         // 3. Read-only instgroups.json -> group, create -g, copy -g fail with exit 1
         {
@@ -1287,6 +1359,30 @@ bool test_headlessAppMissingDataDirAndShortcutDir()
         return false;
     }
 #endif
+    // 3. Blocked meta cache dir causes NetJob/FileSink failure and must
+    //    report NetworkFailure (4), not NotFound (3)
+    {
+        const QString sync_data =
+            FS::pathCombine(temp.path(), u"sync-meta-fail"_s);
+        const QString meta_blocker =
+            FS::pathCombine(sync_data, u"meta"_s, u"net.minecraft"_s);
+        if (!FS::write(meta_blocker, "not-a-directory").hasValue())
+        {
+            std::fprintf(stderr, "FAIL [syncMetaFail]: setup failed\n");
+            return false;
+        }
+        const int sync_rc = runHeadlessApp(
+            {u"polymc"_s, u"-d"_s, sync_data, u"--json"_s, u"instance"_s,
+             u"create"_s, u"SyncFail"_s, u"-m"_s, u"1.20.4"_s});
+        if (sync_rc != Cli::toInt(Cli::ExitCode::NetworkFailure))
+        {
+            std::fprintf(stderr,
+                         "FAIL [syncMetaFail]: expected NetworkFailure (4), "
+                         "got %d\n",
+                         sync_rc);
+            return false;
+        }
+    }
     return true;
 }
 

@@ -77,6 +77,7 @@ public:
     void paintEvent(QPaintEvent* event) override;
 
     void checkInstancePathForProblems();
+    void checkAccountLoadProblems();
 
     void updatesAllowedChanged(bool allowed);
 

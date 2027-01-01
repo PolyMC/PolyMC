@@ -136,6 +136,10 @@ public:
     /// if there is a save scheduled, do it now.
     bool saveNow();
 
+    /// discard any unsaved mutations and reload from disk so destruction
+    /// cannot later persist a failed edit.
+    void discardPendingSaveAndReload();
+
     /// helper method, returns RuntimeContext of instance
     RuntimeContext runtimeContext() const;
 

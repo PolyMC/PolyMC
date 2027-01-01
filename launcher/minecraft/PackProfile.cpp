@@ -418,6 +418,41 @@ Result<> PackProfile::ensureLoaded()
     return {};
 }
 
+void PackProfile::discardPendingSaveAndReload()
+{
+    d->m_saveTimer.stop();
+    d->dirty = false;
+    invalidateLaunchProfile();
+    if (d->m_updateTask)
+    {
+        return;
+    }
+    if (const auto res = load(); !res)
+    {
+        qCWarning(lcMinecraft)
+            << "Failed to reload component list after save failure:"
+            << res.error();
+        beginResetModel();
+        for (const auto& component : std::as_const(d->components))
+        {
+            disconnect(component.get(), &Component::dataChanged, this,
+                       &PackProfile::componentDataChanged);
+        }
+        d->components.clear();
+        d->componentIndex.clear();
+        d->loaded = false;
+        endResetModel();
+        return;
+    }
+    for (const auto& component : d->components)
+    {
+        if (!component->m_loaded)
+        {
+            component->loadLocalPatch(false);
+        }
+    }
+}
+
 Result<> PackProfile::reload(Net::Mode netmode)
 {
     // Do not reload when the update/resolve task is running. It is in control.
@@ -578,7 +613,6 @@ bool PackProfile::remove(const int index)
                            d->m_instance->settings()->isReadOnly();
     if (d->loaded && !read_only)
     {
-        d->m_saveTimer.stop();
         if (!savePackProfile(componentsFilePath(), d->components, patch))
         {
             qCCritical(lcMinecraft)
@@ -586,6 +620,7 @@ bool PackProfile::remove(const int index)
                 << "could not be removed: failed to save component list";
             return false;
         }
+        d->m_saveTimer.stop();
         d->dirty = false;
     }
 
@@ -909,15 +944,15 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     version_file->uid = uid;
     version_file->version = u"1"_s;
     const QString patch_filename = FS::pathCombine(patch_dir, uid + u".json"_s);
-    QFile file(patch_filename);
-    if (!file.open(QFile::WriteOnly))
+    if (const auto res = FS::write(
+            patch_filename,
+            OneSixVersionFormat::versionFileToJson(version_file).toJson());
+        !res)
     {
-        qCCritical(lcMinecraft) << "Error opening" << file.fileName()
-                                << "for reading:" << file.errorString();
+        qCCritical(lcMinecraft) << "Error writing patch file" << patch_filename
+                                << ":" << res.error();
         return false;
     }
-    file.write(OneSixVersionFormat::versionFileToJson(version_file).toJson());
-    file.close();
 
     appendComponent(
         ComponentPtr(new Component(this, version_file->uid, version_file)));

@@ -310,6 +310,7 @@ public:
         return {{u"id"_s, u"Instance ID"_s, true, false}};
     }
     bool changesData() const noexcept override { return true; }
+    bool supportsForwarding() const noexcept override { return true; }
 
     std::optional<ApplicationMessage> buildForwardMessage(
         const Cli::Context& context) const override
@@ -2204,9 +2205,160 @@ bool test_taskFinishDoesNotDestroyCommandSynchronously()
     return true;
 }
 
+class DryRunMutateCommand : public Cli::Command
+{
+    Q_OBJECT
+
+public:
+    explicit DryRunMutateCommand(bool* ran, QObject* parent = nullptr)
+        : Command(parent), m_ran(ran)
+    {
+    }
+
+    QString group() const override { return u"dryrun"_s; }
+    QString summary() const override { return u"Test dynamic changesData"_s; }
+    QList<Cli::OptionSpec> options() const override
+    {
+        return {{u"dry-run"_s, QChar(), QString(), u"Preview only"_s, false}};
+    }
+    bool changesData() const noexcept override { return true; }
+    bool changesData(const Cli::ParsedCommandArgs& args) const noexcept override
+    {
+        return !args.hasOption(u"dry-run"_s);
+    }
+    bool needsLauncherSubsystems() const noexcept override { return false; }
+
+    void start(const Cli::Context& context) override
+    {
+        if (m_ran)
+        {
+            *m_ran = true;
+        }
+        if (context.m_output && context.m_output->isJson())
+        {
+            QJsonObject obj;
+            obj.insert(u"dryRun"_s, context.m_args.hasOption(u"dry-run"_s));
+            context.m_output->writeJson(obj);
+        }
+        finish(Cli::ExitCode::Success);
+    }
+
+private:
+    bool* m_ran = nullptr;
+};
+
+bool test_qtPlatformFlagNotHijackedInCliMode()
+{
+    // 1) Invalid --platform in CLI mode must return UsageError (2) + JSON,
+    //    never abort via QApplication's qFatal().
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"--json"_s, u"info"_s,
+                               u"--platform"_s, u"bogus"_s},
+                              nullptr);
+        const QByteArray out = capture.readAll();
+        const QJsonDocument doc = QJsonDocument::fromJson(out);
+        if (rc != Cli::toInt(Cli::ExitCode::UsageError) || !doc.isObject() ||
+            doc.object()
+                    .value("error"_L1)
+                    .toObject()
+                    .value("code"_L1)
+                    .toString() != "usage-error"_L1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [qtPlatformFlagNotHijacked/bogus]: rc=%d out=%s\n",
+                         rc, out.constData());
+            return false;
+        }
+    }
+
+    // 2) -platform after `--` must reach the CLI parser instead of being
+    //    stripped by QApplication.
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"--json"_s, u"info"_s, u"--"_s,
+                               u"-platform"_s},
+                              nullptr);
+        const QByteArray out = capture.readAll();
+        const QJsonDocument doc = QJsonDocument::fromJson(out);
+        if (rc != Cli::toInt(Cli::ExitCode::UsageError) || !doc.isObject())
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [qtPlatformFlagNotHijacked/double-dash]: rc=%d out=%s\n",
+                rc, out.constData());
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [qtPlatformFlagNotHijackedInCliMode]\n");
+    return true;
+}
+
+bool test_dynamicChangesDataDryRunAllowsConcurrentPeer()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString missing_dir = tmp.path() + u"/nonexistent-data"_s;
+    const ApplicationId app_id = ApplicationId::fromPath(tmp.path());
+
+    PeerServerThread server(app_id);
+    server.start();
+    if (!server.waitUntilReady())
+    {
+        server.quit();
+        server.wait();
+        return false;
+    }
+
+    bool ran = false;
+    auto reg = std::make_unique<Cli::Registry>();
+    reg->add(std::make_unique<DryRunMutateCommand>(&ran));
+    StdoutCapture capture;
+    const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s,
+                           u"dryrun"_s, u"--dry-run"_s},
+                          std::move(reg));
+    const QByteArray out = capture.readAll();
+
+    server.quit();
+    server.wait();
+
+    if (rc != 0 || !ran)
+    {
+        std::fprintf(stderr,
+                     "FAIL [dynamicChangesDataDryRun/peer]: rc=%d ran=%d out=%s\n",
+                     rc, ran ? 1 : 0, out.constData());
+        return false;
+    }
+
+    // Dry-run against a nonexistent dir must not create the data folder.
+    bool ran_missing = false;
+    auto reg2 = std::make_unique<Cli::Registry>();
+    reg2->add(std::make_unique<DryRunMutateCommand>(&ran_missing));
+    const int rc2 = runApp({u"polymc"_s, u"-d"_s, missing_dir, u"--json"_s,
+                            u"dryrun"_s, u"--dry-run"_s},
+                           std::move(reg2));
+    if (rc2 != 0 || !ran_missing || QFileInfo::exists(missing_dir))
+    {
+        std::fprintf(stderr,
+                     "FAIL [dynamicChangesDataDryRun/missing]: rc=%d ran=%d "
+                     "exists=%d\n",
+                     rc2, ran_missing ? 1 : 0,
+                     QFileInfo::exists(missing_dir) ? 1 : 0);
+        return false;
+    }
+
+    std::fprintf(stderr,
+                 "PASS [dynamicChangesDataDryRunAllowsConcurrentPeer]\n");
+    return true;
+}
+
 }  // namespace
 
-int main(int /*argc*/, char** /*argv*/)
+int main(int /*argc*/, char* /*argv*/[])
 {
     qputenv("QT_QPA_PLATFORM", "offscreen");
 
@@ -2252,6 +2404,14 @@ int main(int /*argc*/, char** /*argv*/)
         ++failures;
     }
     if (!test_taskFinishDoesNotDestroyCommandSynchronously())
+    {
+        ++failures;
+    }
+    if (!test_qtPlatformFlagNotHijackedInCliMode())
+    {
+        ++failures;
+    }
+    if (!test_dynamicChangesDataDryRunAllowsConcurrentPeer())
     {
         ++failures;
     }
