@@ -124,6 +124,15 @@ void LaunchTask::markGameLaunched()
 
 void LaunchTask::executeTask()
 {
+    if (!isRunning())
+    {
+        return;
+    }
+    if (state == LaunchTask::Aborted || m_was_aborted)
+    {
+        emitFailed(u"Aborted"_s);
+        return;
+    }
     m_instance->setCrashed(false);
     m_game_launched = false;
     m_game_finished = false;
@@ -151,6 +160,10 @@ void LaunchTask::executeTask()
 
 void LaunchTask::onReadyForLaunch()
 {
+    if (m_was_aborted || m_abort_pending || state == LaunchTask::Aborted)
+    {
+        return;
+    }
     state = LaunchTask::Waiting;
     Q_EMIT readyForLaunch();
 }
@@ -218,7 +231,7 @@ void LaunchTask::onStepFinished()
         }
     }
 
-    if (m_was_aborted)
+    if (m_was_aborted || m_game_aborted)
     {
         state = LaunchTask::Aborted;
     }
@@ -244,6 +257,10 @@ void LaunchTask::finalizeSteps(bool successful, const QString& error)
 
 void LaunchTask::onProgressReportingRequested()
 {
+    if (m_was_aborted || m_abort_pending || state == LaunchTask::Aborted)
+    {
+        return;
+    }
     state = LaunchTask::Waiting;
     Q_EMIT requestProgress(m_steps[currentStep].get());
 }
@@ -311,7 +328,12 @@ bool LaunchTask::abort()
         {
             m_was_aborted = true;
             state = LaunchTask::Aborted;
-            emitFailed(u"Aborted"_s);
+            m_instance->setSuspendState(false, false);
+            m_instance->setRunning(false);
+            if (isRunning())
+            {
+                emitFailed(u"Aborted"_s);
+            }
             return true;
         }
         case LaunchTask::Running:
@@ -334,13 +356,14 @@ bool LaunchTask::abort()
             const QPointer<LaunchTask> self(this);
             const State previous_state = state;
             const bool previous_was_aborted = m_was_aborted;
+            const int step_index = currentStep;
             m_was_aborted = true;
             state = LaunchTask::Aborted;
             if (step->abort())
             {
                 return true;
             }
-            if (!self)
+            if (!self || isFinished() || currentStep != step_index)
             {
                 return false;
             }
@@ -546,11 +569,8 @@ void LaunchTask::emitSucceeded()
 
 void LaunchTask::emitFailed(QString reason)
 {
-    const bool aborted = (state == LaunchTask::Aborted);
-    if (!aborted)
-    {
-        state = LaunchTask::Failed;
-    }
+    const bool aborted = (state == LaunchTask::Aborted) || m_game_aborted;
+    state = aborted ? LaunchTask::Aborted : LaunchTask::Failed;
     m_instance->setSuspendState(false, false);
     m_instance->setRunning(false);
     if (!aborted)

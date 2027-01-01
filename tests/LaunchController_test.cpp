@@ -114,8 +114,16 @@ class SyncAbortLaunchStep final : public LaunchStep
 {
     Q_OBJECT
 public:
-    explicit SyncAbortLaunchStep(LaunchTask* parent, bool succeed_abort = true)
-        : LaunchStep(parent), m_succeed_abort(succeed_abort)
+    enum class AbortMode
+    {
+        SyncFailReturnTrue,
+        RefuseReturnFalse,
+        SyncFailReturnFalse,
+    };
+
+    explicit SyncAbortLaunchStep(LaunchTask* parent,
+                                 AbortMode mode = AbortMode::SyncFailReturnTrue)
+        : LaunchStep(parent), m_mode(mode)
     {
     }
 
@@ -131,16 +139,34 @@ public:
 
     bool abort() override
     {
-        if (!m_succeed_abort)
+        switch (m_mode)
         {
-            return false;
+            case AbortMode::SyncFailReturnTrue:
+                emitFailed(u"Aborted synchronously."_s);
+                return true;
+            case AbortMode::RefuseReturnFalse:
+                return false;
+            case AbortMode::SyncFailReturnFalse:
+                emitFailed(u"Failed to abort all subtasks."_s);
+                return false;
         }
-        emitFailed(u"Aborted synchronously."_s);
-        return true;
+        return false;
+    }
+
+    void finishAsGameAborted()
+    {
+        m_parent->setProcessCrashed(false);
+        m_parent->setGameAborted(true);
+        emitFailed(u"Game crashed."_s);
+    }
+
+    void emitReadyForLaunchSignal()
+    {
+        Q_EMIT readyForLaunch();
     }
 
 private:
-    bool m_succeed_abort = true;
+    AbortMode m_mode = AbortMode::SyncFailReturnTrue;
 };
 
 class DestroyingAbortObserver final : public QObject
@@ -879,7 +905,8 @@ private Q_SLOTS:
         auto task = LaunchTask::create(inst);
         LaunchTask* raw_task = task.release();
         const QPointer<LaunchTask> watcher(raw_task);
-        auto step = makeUniqueQObjectPtr<SyncAbortLaunchStep>(raw_task, true);
+        auto step = makeUniqueQObjectPtr<SyncAbortLaunchStep>(
+            raw_task, SyncAbortLaunchStep::AbortMode::SyncFailReturnTrue);
         raw_task->appendStep(std::move(step));
 
         DestroyingAbortObserver observer(raw_task);
@@ -899,16 +926,140 @@ private Q_SLOTS:
         QVERIFY(!inst->isRunning());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 
-        // When step->abort() returns false, LaunchTask restores prior state
-        // and sets m_abort_pending without marking wasAborted yet.
+        // When step->abort() returns false without finishing LaunchTask,
+        // LaunchTask restores prior state and sets m_abort_pending.
         auto task2 = LaunchTask::create(inst);
-        auto stubborn =
-            makeUniqueQObjectPtr<SyncAbortLaunchStep>(task2.get(), false);
+        auto stubborn = makeUniqueQObjectPtr<SyncAbortLaunchStep>(
+            task2.get(), SyncAbortLaunchStep::AbortMode::RefuseReturnFalse);
         task2->appendStep(std::move(stubborn));
         task2->start();
         QVERIFY(!task2->abort());
         QVERIFY(!task2->wasAborted());
         QVERIFY(task2->canAbort());
+
+        // When step->abort() synchronously finishes LaunchTask and returns
+        // false (as ConcurrentTask::abort() can), LaunchTask must stay
+        // finished/aborted and must not restore Running state.
+        auto task3 = LaunchTask::create(inst);
+        auto fail_false = makeUniqueQObjectPtr<SyncAbortLaunchStep>(
+            task3.get(), SyncAbortLaunchStep::AbortMode::SyncFailReturnFalse);
+        task3->appendStep(std::move(fail_false));
+        task3->start();
+        QVERIFY(!task3->abort());
+        QVERIFY(task3->isFinished());
+        QVERIFY(task3->wasAborted());
+        QVERIFY(!task3->canAbort());
+        QVERIFY(!inst->hasCrashed());
+        QVERIFY(!inst->isRunning());
+
+        // Graceful game stop (m_game_aborted == true) must not mark the
+        // instance as crashed when LaunchTask emits failed.
+        auto task4 = LaunchTask::create(inst);
+        auto graceful = makeUniqueQObjectPtr<SyncAbortLaunchStep>(
+            task4.get(), SyncAbortLaunchStep::AbortMode::RefuseReturnFalse);
+        SyncAbortLaunchStep* graceful_raw = graceful.get();
+        task4->appendStep(std::move(graceful));
+        task4->start();
+        graceful_raw->finishAsGameAborted();
+        QVERIFY(task4->isFinished());
+        QVERIFY(task4->gameAborted());
+        QVERIFY(!inst->hasCrashed());
+        QVERIFY(!inst->isRunning());
+
+        // onReadyForLaunch() after abort must not clobber Aborted state or
+        // emit readyForLaunch().
+        auto task5 = LaunchTask::create(inst);
+        auto ready_step = makeUniqueQObjectPtr<SyncAbortLaunchStep>(
+            task5.get(), SyncAbortLaunchStep::AbortMode::RefuseReturnFalse);
+        SyncAbortLaunchStep* ready_raw = ready_step.get();
+        task5->appendStep(std::move(ready_step));
+        QSignalSpy ready_spy(task5.get(), &LaunchTask::readyForLaunch);
+        task5->start();
+        QVERIFY(!task5->abort());
+        ready_raw->emitReadyForLaunchSignal();
+        QCOMPARE(ready_spy.count(), 0);
+        task5.reset();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
+    void test_abortInControllerStartedOrLaunchTaskCreated()
+    {
+        // Aborting inside LaunchController::started() must prevent
+        // executeTask() from resetting failureKind or starting refresh/launch.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            auto inst = makeTestInstance(dir, u"1.20.4"_s);
+            AccountList accounts;
+            auto msa = makeMsaAccount(u"eeee"_s, u"Erin"_s, u"ErinGT"_s, true,
+                                      AccountState::Unchecked);
+            accounts.addAccount(msa);
+            accounts.setDefaultAccount(msa);
+
+            LaunchController controller;
+            controller.setHeadless(true);
+            controller.setInstance(inst);
+            controller.setAccountList(&accounts);
+            controller.setOnline(true);
+
+            RefreshAbortObserver observer(&controller);
+            QObject::connect(&controller, &Task::started, &observer,
+                             &RefreshAbortObserver::onStarted);
+
+            QSignalSpy aborted_spy(&controller, &Task::aborted);
+            QSignalSpy failed_spy(&controller, &Task::failed);
+
+            controller.start();
+
+            QVERIFY(observer.m_triggered);
+            QVERIFY(observer.m_abort_returned);
+            QCOMPARE(aborted_spy.count(), 1);
+            QCOMPARE(failed_spy.count(), 0);
+            QCOMPARE(controller.failureKind(),
+                     LaunchController::FailureKind::Launch);
+            QVERIFY(!controller.isRunning());
+            QVERIFY(!msa->isActive());
+            QVERIFY(!inst->isRunning());
+        }
+
+        // Aborting inside LaunchController::launchTaskCreated() must abort
+        // cleanly without starting the LaunchTask or leaving instance running.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            auto inst = makeTestInstance(dir, u"1.20.4"_s);
+            AccountList accounts;
+            auto offline = MinecraftAccount::createOffline(u"OfflineGuy"_s);
+            accounts.addAccount(offline);
+            accounts.setDefaultAccount(offline);
+
+            LaunchController controller;
+            controller.setHeadless(true);
+            controller.setInstance(inst);
+            controller.setAccountList(&accounts);
+            controller.setOnline(false);
+
+            RefreshAbortObserver observer(&controller);
+            QObject::connect(&controller, &LaunchController::launchTaskCreated,
+                             &observer, &RefreshAbortObserver::onStarted);
+
+            QSignalSpy aborted_spy(&controller, &Task::aborted);
+            QSignalSpy failed_spy(&controller, &Task::failed);
+
+            controller.start();
+
+            QVERIFY(observer.m_triggered);
+            QVERIFY(observer.m_abort_returned);
+            QCOMPARE(aborted_spy.count(), 1);
+            QCOMPARE(failed_spy.count(), 0);
+            QCOMPARE(controller.failureKind(),
+                     LaunchController::FailureKind::Launch);
+            QVERIFY(!controller.isRunning());
+            QVERIFY(!inst->isRunning());
+            QVERIFY(controller.launchTask() != nullptr);
+            QVERIFY(controller.launchTask()->wasAborted());
+            QVERIFY(!controller.launchTask()->isRunning());
+        }
     }
 
     void test_headlessAbortDuringAccountRefreshSetsLaunchFailure()

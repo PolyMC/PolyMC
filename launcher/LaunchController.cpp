@@ -314,7 +314,8 @@ LaunchController::resolveAccount(const AccountList& accounts,
 
 namespace LaunchControllerDetail
 {
-constexpr const char* k_demo_unsupported_error = QT_TR_NOOP(
+constexpr const char* k_demo_unsupported_error = QT_TRANSLATE_NOOP(
+    "LaunchController",
     "This instance does not support demo mode (requires Minecraft 1.3.1 or "
     "newer).");
 }  // namespace LaunchControllerDetail
@@ -622,6 +623,10 @@ void LaunchController::failWith(FailureKind kind, QString reason)
 
 void LaunchController::executeTask()
 {
+    if (!isRunning())
+    {
+        return;
+    }
     m_failureKind = FailureKind::None;
     m_refreshAttempted = false;
     m_refreshError.clear();
@@ -1013,7 +1018,19 @@ void LaunchController::launchInstance()
         BuildConfig.LAUNCHER_NAME + u" version: "_s +
             BuildConfig.printableVersionString() + u"\n\n"_s,
         MessageLevel::Launcher));
+    const QPointer<LaunchController> self(this);
     Q_EMIT launchTaskCreated(m_launcher.data());
+    if (!self || !isRunning() || !m_launcher)
+    {
+        return;
+    }
+    if (m_launcher->wasAborted())
+    {
+        disconnect(m_launcher.data(), nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
+        emitAborted();
+        return;
+    }
     m_launcher->start();
 }
 
@@ -1102,6 +1119,19 @@ bool LaunchController::abortNow()
         if (isRunning())
         {
             m_failureKind = FailureKind::Launch;
+            emitAborted();
+        }
+        return true;
+    }
+    if (!m_launcher->isRunning() && !m_launcher->isFinished())
+    {
+        const QPointer<LaunchController> self(this);
+        auto* launcher = m_launcher.data();
+        disconnect(launcher, nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
+        launcher->abort();
+        if (self && isRunning())
+        {
             emitAborted();
         }
         return true;
