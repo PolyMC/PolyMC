@@ -2860,6 +2860,7 @@ MainWindow* Application::showMainWindow()
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 
         m_d->m_main_window->checkInstancePathForProblems();
+        m_d->m_main_window->checkAccountLoadProblems();
         connect(this, &Application::updateAllowedChanged,
                 m_d->m_main_window.get(), &MainWindow::updatesAllowedChanged);
     }

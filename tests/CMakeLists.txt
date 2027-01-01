@@ -36,6 +36,8 @@ set(TEST_SOURCES
     Accessibility_test.cpp
     LocalPeer_test.cpp
     ServersPage_test.cpp
+    Account_test.cpp
+    AccountCli_test.cpp
 )
 
 set(TEST_NAMES "")
