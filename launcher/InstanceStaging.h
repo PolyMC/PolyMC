@@ -40,14 +40,11 @@ public:
 
     bool abort() override;
     bool canAbort() const override;
+    void cancelAndDestroyStaging();
 
     [[nodiscard]] QString committedInstanceId() const
     {
         return m_committed_id;
-    }
-    [[nodiscard]] const QString& stagingPath() const noexcept
-    {
-        return m_staging_path;
     }
 
 protected:
@@ -74,4 +71,5 @@ private:
     QString m_committed_id;
     QTimer m_backoff_timer;
     bool m_worlds_preserved = false;
+    bool m_cancelled = false;
 };

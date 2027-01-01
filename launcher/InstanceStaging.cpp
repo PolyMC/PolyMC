@@ -118,7 +118,30 @@ bool InstanceStaging::abort()
 
 bool InstanceStaging::canAbort() const
 {
-    return m_child->canAbort();
+    return m_child && m_child->canAbort();
+}
+
+void InstanceStaging::cancelAndDestroyStaging()
+{
+    m_cancelled = true;
+    m_backoff_timer.stop();
+    if (m_child)
+    {
+        disconnect(m_child.get(), nullptr, this, nullptr);
+        if (m_child->isRunning() && m_child->canAbort())
+        {
+            m_child->abort();
+        }
+        // Delete synchronously (rather than deleteLater()) so background copy
+        // workers (e.g. InstanceCopyTask::m_copyFuture) finish and join before
+        // we remove the staging directory or exit the event loop.
+        delete m_child.release();
+    }
+    if (!m_staging_path.isEmpty() && m_committed_id.isEmpty())
+    {
+        destroyStagingPath(m_staging_path);
+        m_staging_path.clear();
+    }
 }
 
 void InstanceStaging::executeTask()
@@ -140,6 +163,10 @@ QStringList InstanceStaging::warnings() const
 
 void InstanceStaging::childSucceeded()
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     const unsigned sleep_time = m_backoff;
     const unsigned next_backoff = m_backoff * 2;
     m_backoff = qMin(next_backoff, k_max_backoff);
@@ -196,12 +223,20 @@ void InstanceStaging::childSucceeded()
 
 void InstanceStaging::childFailed(const QString& reason)
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     m_parent->destroyStagingPath(m_staging_path);
     emitFailed(reason);
 }
 
 void InstanceStaging::childAborted()
 {
+    if (m_cancelled)
+    {
+        return;
+    }
     m_parent->destroyStagingPath(m_staging_path);
     emitAborted();
 }

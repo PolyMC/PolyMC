@@ -1001,6 +1001,49 @@ private Q_SLOTS:
         QCOMPARE(reloaded.loadList(), InstanceList::NoError);
         QVERIFY(reloaded.getInstanceGroup(created_id).isEmpty());
     }
+
+    void test_cancel_and_destroy_staging_joins_copy_and_prevents_commit()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"cancel-src"_s,
+                                     u"Cancel Src"_s, u"1.20.4"_s));
+        const QString src_root = FS::pathCombine(inst_dir, u"cancel-src"_s);
+        for (int i = 0; i < 32; ++i)
+        {
+            QVERIFY(FS::write(
+                FS::pathCombine(src_root, u".minecraft/data"_s,
+                                u"chunk-%1.bin"_s.arg(i)),
+                QByteArray(16 * 1024, 'x')));
+        }
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto src = list.getInstanceById(u"cancel-src"_s);
+        QVERIFY(src != nullptr);
+
+        auto* copy_task = new InstanceCopyTask(src, true, false);
+        copy_task->setName(u"Should Never Commit"_s);
+        copy_task->setIcon(u"default"_s);
+        unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(copy_task));
+        auto* staging = qobject_cast<InstanceStaging*>(wrapped.get());
+        QVERIFY(staging != nullptr);
+
+        staging->start();
+        staging->cancelAndDestroyStaging();
+        wrapped.reset();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.getInstanceById(u"Should Never Commit"_s) == nullptr);
+        QVERIFY(
+            !QFileInfo::exists(FS::pathCombine(inst_dir, u"Should Never Commit"_s)));
+        const QDir temp_root(FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s));
+        QVERIFY(temp_root.entryList(QDir::NoDotAndDotDot | QDir::AllEntries)
+                    .isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(InstanceOperationsTest)

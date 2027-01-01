@@ -1175,6 +1175,14 @@ private:
         if (m_staging_task)
         {
             disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            if (m_staging_task->isRunning())
+            {
+                if (auto* staging =
+                        qobject_cast<InstanceStaging*>(m_staging_task.get()))
+                {
+                    staging->cancelAndDestroyStaging();
+                }
+            }
             m_staging_task.reset();
         }
     }
@@ -1185,20 +1193,17 @@ private:
         m_loader.abort();
         if (m_staging_task)
         {
-            const auto* staging =
-                qobject_cast<InstanceStaging*>(m_staging_task.get());
-            const QString staging_path =
-                staging ? staging->stagingPath() : QString();
             disconnect(m_staging_task.get(), nullptr, this, nullptr);
-            if (m_staging_task->isRunning() && m_staging_task->canAbort())
+            if (auto* staging =
+                    qobject_cast<InstanceStaging*>(m_staging_task.get()))
+            {
+                staging->cancelAndDestroyStaging();
+            }
+            else if (m_staging_task->isRunning() && m_staging_task->canAbort())
             {
                 m_staging_task->abort();
             }
             m_staging_task.reset();
-            if (!staging_path.isEmpty())
-            {
-                InstanceStaging::destroyStagingPath(staging_path);
-            }
         }
     }
 
@@ -1402,6 +1407,14 @@ private:
         if (m_staging_task)
         {
             disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            if (m_staging_task->isRunning())
+            {
+                if (auto* staging =
+                        qobject_cast<InstanceStaging*>(m_staging_task.get()))
+                {
+                    staging->cancelAndDestroyStaging();
+                }
+            }
             m_staging_task.reset();
         }
     }
@@ -1411,20 +1424,17 @@ private:
         m_interrupt_watcher.uninstall();
         if (m_staging_task)
         {
-            const auto* staging =
-                qobject_cast<InstanceStaging*>(m_staging_task.get());
-            const QString staging_path =
-                staging ? staging->stagingPath() : QString();
             disconnect(m_staging_task.get(), nullptr, this, nullptr);
-            if (m_staging_task->isRunning() && m_staging_task->canAbort())
+            if (auto* staging =
+                    qobject_cast<InstanceStaging*>(m_staging_task.get()))
+            {
+                staging->cancelAndDestroyStaging();
+            }
+            else if (m_staging_task->isRunning() && m_staging_task->canAbort())
             {
                 m_staging_task->abort();
             }
             m_staging_task.reset();
-            if (!staging_path.isEmpty())
-            {
-                InstanceStaging::destroyStagingPath(staging_path);
-            }
         }
     }
 
