@@ -30,6 +30,7 @@ set(TEST_SOURCES
     Commandline_test.cpp
     Cli_test.cpp
     CliApp_test.cpp
+    CliInstance_test.cpp
     ModPlatform_test.cpp
     ModDownloadHash_test.cpp
     Theme_test.cpp

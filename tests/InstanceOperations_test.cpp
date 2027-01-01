@@ -32,6 +32,7 @@
 #include "FileSystem.h"
 #include "InstanceCopyTask.h"
 #include "InstanceList.h"
+#include "InstanceOperations.h"
 #include "InstanceStaging.h"
 #include "InstanceTestUtils.h"
 #include "icons/IconList.h"
@@ -76,6 +77,316 @@ class InstanceOperationsTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void test_metadata_edits_and_list_summary()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+
+        QVERIFY(createManualInstance(inst_dir, u"alpha-id"_s, u"Shared Name"_s,
+                                     u"1.20.4"_s,
+                                     u"net.fabricmc.fabric-loader"_s,
+                                     u"0.15.11"_s));
+        QVERIFY(createManualInstance(inst_dir, u"beta-id"_s, u"Shared Name"_s,
+                                     u"1.21.1"_s));
+        QVERIFY(createManualInstance(inst_dir, u"gamma-id"_s, u"Unique Name"_s,
+                                     u"1.12.2"_s, u"net.minecraftforge"_s,
+                                     u"14.23.5.2860"_s, true));
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        QCOMPARE(list.count(), 3);
+
+        const auto alpha = list.getInstanceById(u"alpha-id"_s);
+        QVERIFY(alpha != nullptr);
+
+        // Rename, group, icon, notes
+        const auto renamed =
+            InstanceOperations::renameInstance(*alpha, u"  Alpha  ");
+        QVERIFY(renamed.hasValue());
+        QCOMPARE(renamed.value(), u"Alpha"_s);
+        QCOMPARE(alpha->name(), u"Alpha"_s);
+        QVERIFY(!InstanceOperations::renameInstance(*alpha, u"   ").hasValue());
+        QVERIFY(!InstanceOperations::renameInstance(*alpha, u"a\nb").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\tb").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\x1b" "b").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\x7f" "b").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateGroupName(u"grp\x1b" "x").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateGroupName(u"grp\x7f").hasValue());
+
+        const auto grouped = InstanceOperations::setInstanceGroup(
+            list, u"alpha-id"_s, u"  Modded   Packs  ");
+        QVERIFY(grouped.hasValue());
+        QCOMPARE(grouped.value(), u"Modded Packs"_s);
+        QCOMPARE(list.getInstanceGroup(u"alpha-id"_s), u"Modded Packs"_s);
+
+        // Icon validation against IconList
+        const QString builtin_icons_dir =
+            FS::pathCombine(temp.path(), u"builtin-icons"_s);
+        const QString icons_dir = FS::pathCombine(temp.path(), u"icons"_s);
+        QVERIFY(FS::ensureFolderPathExists(builtin_icons_dir));
+        QVERIFY(FS::ensureFolderPathExists(icons_dir));
+        QVERIFY(
+            FS::write(FS::pathCombine(builtin_icons_dir, u"grass.svg"_s), ""));
+        QVERIFY(FS::write(FS::pathCombine(builtin_icons_dir, u"fabric.svg"_s),
+                          ""));
+        IconList icons({builtin_icons_dir}, icons_dir);
+        QVERIFY(
+            InstanceOperations::setInstanceIcon(*alpha, icons, u"fabric"_s)
+                .hasValue());
+        QCOMPARE(alpha->iconKey(), u"fabric"_s);
+        QVERIFY(
+            InstanceOperations::setInstanceIcon(*alpha, icons, u"default"_s)
+                .hasValue());
+        QVERIFY(
+            !InstanceOperations::setInstanceIcon(*alpha, icons, u"nonexistent"_s)
+                 .hasValue());
+        const auto blank_icon =
+            InstanceOperations::validateIconKey(icons, u"   "_s);
+        QVERIFY(!blank_icon.hasValue());
+        QCOMPARE(blank_icon.error().kind,
+                 InstanceOperations::ErrorKind::InvalidInput);
+
+        // Multiline notes allowed, NUL rejected
+        QVERIFY(
+            InstanceOperations::setInstanceNotes(*alpha, u"Line 1\nLine 2"_s)
+                .hasValue());
+        QCOMPARE(alpha->notes(), u"Line 1\nLine 2"_s);
+        QString nul_notes = u"a"_s;
+        nul_notes.append(QChar(u'\0'));
+        nul_notes.append(u"b"_s);
+        QVERIFY(
+            !InstanceOperations::setInstanceNotes(*alpha, nul_notes).hasValue());
+
+        // Listing summary (sorted by ID, disabled loader ignored)
+        const auto summaries = InstanceOperations::listInstances(list);
+        QCOMPARE(summaries.size(), 3);
+        QCOMPARE(summaries[0].id, u"alpha-id"_s);
+        QCOMPARE(summaries[0].name, u"Alpha"_s);
+        QCOMPARE(summaries[0].minecraft_version, u"1.20.4"_s);
+        QCOMPARE(summaries[0].loaders.size(), 1);
+        QCOMPARE(summaries[0].loaders[0].name, u"fabric"_s);
+        QCOMPARE(summaries[0].loaders[0].version, u"0.15.11"_s);
+        QCOMPARE(summaries[0].group, u"Modded Packs"_s);
+
+        QCOMPARE(summaries[1].id, u"beta-id"_s);
+        QCOMPARE(summaries[1].minecraft_version, u"1.21.1"_s);
+        QVERIFY(summaries[1].loaders.isEmpty());
+
+        QCOMPARE(summaries[2].id, u"gamma-id"_s);
+        QCOMPARE(summaries[2].minecraft_version, u"1.12.2"_s);
+        QVERIFY(summaries[2].loaders.isEmpty());
+
+        // Clearing group persists
+        QVERIFY(
+            InstanceOperations::setInstanceGroup(list, u"alpha-id"_s, u"")
+                .hasValue());
+        QVERIFY(list.getInstanceGroup(u"alpha-id"_s).isEmpty());
+    }
+
+    void test_create_and_copy_instance()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+
+        auto mc_ver = std::make_shared<Meta::Version>(u"net.minecraft"_s,
+                                                      u"1.20.4"_s);
+        auto fabric_ver = std::make_shared<Meta::Version>(
+            u"net.fabricmc.fabric-loader"_s, u"0.16.0"_s);
+
+        auto* create_task = new VanillaCreationTask(
+            mc_ver, u"net.fabricmc.fabric-loader"_s, fabric_ver);
+        create_task->setName(u"Survival Pack"_s);
+        create_task->setGroup(u"Main"_s);
+        create_task->setIcon(u"default"_s);
+
+        unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(create_task));
+        auto* staging = qobject_cast<InstanceStaging*>(wrapped.get());
+        QVERIFY(staging != nullptr);
+        QVERIFY(runTaskAndWait(wrapped.get()));
+
+        const QString created_id = staging->committedInstanceId();
+        QVERIFY(!created_id.isEmpty());
+        const auto created = list.getInstanceById(created_id);
+        QVERIFY(created != nullptr);
+        QCOMPARE(created->name(), u"Survival Pack"_s);
+        QCOMPARE(list.getInstanceGroup(created_id), u"Main"_s);
+
+        // Freshly created instance (no cachedVersion yet) must still report MC
+        // version and loader accurately
+        const auto summary =
+            InstanceOperations::summarizeInstance(list, *created);
+        QCOMPARE(summary.minecraft_version, u"1.20.4"_s);
+        QCOMPARE(summary.loaders.size(), 1);
+        QCOMPARE(summary.loaders[0].name, u"fabric"_s);
+        QCOMPARE(summary.loaders[0].version, u"0.16.0"_s);
+
+        // Copy instance without saves
+        QVERIFY(FS::write(
+            FS::pathCombine(created->gameRoot(), u"saves"_s, u"world"_s,
+                            u"level.dat"_s),
+            "save-data"));
+        QVERIFY(FS::write(
+            FS::pathCombine(created->gameRoot(), u"options.txt"_s),
+            "fov:1.0\n"));
+
+        auto* copy_task = new InstanceCopyTask(created, false, false);
+        copy_task->setName(u"Survival Clone"_s);
+        copy_task->setGroup(u"Backups"_s);
+        copy_task->setIcon(u"default"_s);
+
+        unique_qobject_ptr<Task> wrapped_copy(list.wrapInstanceTask(copy_task));
+        auto* copy_staging = qobject_cast<InstanceStaging*>(wrapped_copy.get());
+        QVERIFY(copy_staging != nullptr);
+        QVERIFY(runTaskAndWait(wrapped_copy.get()));
+
+        const QString copy_id = copy_staging->committedInstanceId();
+        QVERIFY(!copy_id.isEmpty());
+        QVERIFY(copy_id != created_id);
+        const auto copied = list.getInstanceById(copy_id);
+        QVERIFY(copied != nullptr);
+        QCOMPARE(copied->name(), u"Survival Clone"_s);
+        QCOMPARE(list.getInstanceGroup(copy_id), u"Backups"_s);
+        QVERIFY(QFileInfo::exists(
+            FS::pathCombine(copied->gameRoot(), u"options.txt"_s)));
+        QVERIFY(!QFileInfo::exists(FS::pathCombine(
+            copied->gameRoot(), u"saves"_s, u"world"_s, u"level.dat"_s)));
+    }
+
+    void test_mod_loader_selection_and_compatibility()
+    {
+        const auto* forge = InstanceOperations::findModLoader(u"forge");
+        const auto* neoforge = InstanceOperations::findModLoader(u"NeoForge");
+        const auto* fabric = InstanceOperations::findModLoader(
+            u"net.fabricmc.fabric-loader");
+        const auto* quilt = InstanceOperations::findModLoader(u"quilt");
+        const auto* liteloader = InstanceOperations::findModLoader(u"liteloader");
+        QVERIFY(forge != nullptr);
+        QVERIFY(neoforge != nullptr);
+        QVERIFY(fabric != nullptr);
+        QVERIFY(quilt != nullptr);
+        QVERIFY(liteloader != nullptr);
+        QVERIFY(InstanceOperations::findModLoader(u"net.neoforged") == neoforge);
+        QVERIFY(InstanceOperations::findModLoader(u"unknown") == nullptr);
+
+        QVERIFY(InstanceOperations::isLoaderCompatibleWithMinecraft(*neoforge,
+                                                                    u"1.20.1"_s));
+        QVERIFY(!InstanceOperations::isLoaderCompatibleWithMinecraft(
+            *neoforge, u"1.20"_s));
+        QVERIFY(InstanceOperations::isLoaderCompatibleWithMinecraft(*fabric,
+                                                                    u"1.14"_s));
+        QVERIFY(!InstanceOperations::isLoaderCompatibleWithMinecraft(
+            *fabric, u"1.13.2"_s));
+        QVERIFY(InstanceOperations::isLoaderCompatibleWithMinecraft(*liteloader,
+                                                                    u"1.12.2"_s));
+        QVERIFY(!InstanceOperations::isLoaderCompatibleWithMinecraft(
+            *liteloader, u"1.13"_s));
+
+        // Build offline Meta::VersionList for Forge
+        const QByteArray forge_json = R"({
+            "formatVersion": 1,
+            "name": "Forge",
+            "uid": "net.minecraftforge",
+            "versions": [
+                {
+                    "version": "47.2.0",
+                    "releaseTime": "2023-10-01T00:00:00+00:00",
+                    "recommended": true,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.20.1"}]
+                },
+                {
+                    "version": "47.2.20",
+                    "releaseTime": "2024-01-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.20.1"}]
+                },
+                {
+                    "version": "49.0.30",
+                    "releaseTime": "2024-02-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.20.4"}]
+                }
+            ]
+        })";
+        const auto doc = QJsonDocument::fromJson(forge_json);
+        QVERIFY(doc.isObject());
+        Meta::VersionList forge_list(u"net.minecraftforge"_s);
+        QVERIFY(forge_list.parse(doc.object()).hasValue());
+
+        // Recommended version chosen for 1.20.1
+        const auto rec = InstanceOperations::selectComponentVersion(
+            forge_list, u"forge", u"1.20.1"_s);
+        QVERIFY(rec.hasValue());
+        QCOMPARE(rec.value()->descriptor(), u"47.2.0"_s);
+
+        // Newest fallback when none recommended for 1.20.4
+        const auto latest = InstanceOperations::selectComponentVersion(
+            forge_list, u"forge", u"1.20.4"_s);
+        QVERIFY(latest.hasValue());
+        QCOMPARE(latest.value()->descriptor(), u"49.0.30"_s);
+
+        // Release type preferred over newer beta/snapshot when none recommended
+        const QByteArray release_pref_json = R"({
+            "formatVersion": 1,
+            "name": "NeoForge",
+            "uid": "net.neoforged.neoforge",
+            "versions": [
+                {
+                    "version": "21.1.50",
+                    "type": "release",
+                    "releaseTime": "2024-08-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.21.1"}]
+                },
+                {
+                    "version": "21.1.60-beta",
+                    "type": "beta",
+                    "releaseTime": "2024-09-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.21.1"}]
+                }
+            ]
+        })";
+        const auto rel_doc = QJsonDocument::fromJson(release_pref_json);
+        QVERIFY(rel_doc.isObject());
+        Meta::VersionList nf_list(u"net.neoforged.neoforge"_s);
+        QVERIFY(nf_list.parse(rel_doc.object()).hasValue());
+        const auto rel_pick = InstanceOperations::selectComponentVersion(
+            nf_list, u"neoforge", u"1.21.1"_s);
+        QVERIFY(rel_pick.hasValue());
+        QCOMPARE(rel_pick.value()->descriptor(), u"21.1.50"_s);
+
+        // Explicit compatible version works
+        const auto explicit_ok = InstanceOperations::selectComponentVersion(
+            forge_list, u"forge", u"1.20.1"_s, u"47.2.20"_s);
+        QVERIFY(explicit_ok.hasValue());
+        QCOMPARE(explicit_ok.value()->descriptor(), u"47.2.20"_s);
+
+        // Explicit version for wrong MC version rejected
+        QVERIFY(!InstanceOperations::selectComponentVersion(
+                     forge_list, u"forge", u"1.20.1"_s, u"49.0.30"_s)
+                     .hasValue());
+
+        // Missing version and MC with no Forge entries rejected
+        QVERIFY(!InstanceOperations::selectComponentVersion(
+                     forge_list, u"forge", u"1.20.1"_s, u"99.0.0"_s)
+                     .hasValue());
+        QVERIFY(!InstanceOperations::selectComponentVersion(
+                     forge_list, u"forge", u"1.19.4"_s)
+                     .hasValue());
+    }
+
     void test_delete_and_trash_never_leave_instance_folder_with_symlinks()
     {
         QTemporaryDir temp;
@@ -689,6 +1000,49 @@ private Q_SLOTS:
         InstanceList reloaded(global, inst_dir);
         QCOMPARE(reloaded.loadList(), InstanceList::NoError);
         QVERIFY(reloaded.getInstanceGroup(created_id).isEmpty());
+    }
+
+    void test_cancel_and_destroy_staging_joins_copy_and_prevents_commit()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"cancel-src"_s,
+                                     u"Cancel Src"_s, u"1.20.4"_s));
+        const QString src_root = FS::pathCombine(inst_dir, u"cancel-src"_s);
+        for (int i = 0; i < 32; ++i)
+        {
+            QVERIFY(FS::write(
+                FS::pathCombine(src_root, u".minecraft/data"_s,
+                                u"chunk-%1.bin"_s.arg(i)),
+                QByteArray(16 * 1024, 'x')));
+        }
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto src = list.getInstanceById(u"cancel-src"_s);
+        QVERIFY(src != nullptr);
+
+        auto* copy_task = new InstanceCopyTask(src, true, false);
+        copy_task->setName(u"Should Never Commit"_s);
+        copy_task->setIcon(u"default"_s);
+        unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(copy_task));
+        auto* staging = qobject_cast<InstanceStaging*>(wrapped.get());
+        QVERIFY(staging != nullptr);
+
+        staging->start();
+        staging->cancelAndDestroyStaging();
+        wrapped.reset();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.getInstanceById(u"Should Never Commit"_s) == nullptr);
+        QVERIFY(
+            !QFileInfo::exists(FS::pathCombine(inst_dir, u"Should Never Commit"_s)));
+        const QDir temp_root(FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s));
+        QVERIFY(temp_root.entryList(QDir::NoDotAndDotDot | QDir::AllEntries)
+                    .isEmpty());
     }
 };
 

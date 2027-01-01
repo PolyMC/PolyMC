@@ -81,6 +81,47 @@ only when a name is ambiguous.
 	Show launcher version, build platform, resolved data folder, and whether
 	another PolyMC process is currently running on that data folder.
 
+*instance list* [*-g*, *--group*=_NAME_]
+	List installed instances with their ID, display name, Minecraft version,
+	enabled mod loaders, and group. Read-only.
+
+	Other *instance* commands accept an instance ID, display name, or
+	*id:<ID>* for <instance> (or <source>). If an unprefixed value matches
+	more than one instance (including when it matches one instance's ID and
+	another instance's display name), the command fails with status *2* and
+	lists the matching IDs; pass *id:<ID>* to match by exact instance ID
+	only.
+
+*instance create* <name> *-m*, *--minecraft*=_VERSION_ [*-l*, *--loader*=_NAME_] [*--loader-version*=_VERSION_] [*-g*, *--group*=_NAME_] [*-i*, *--icon*=_KEY_] [*--offline*]
+	Create a vanilla or modded instance. Supported loaders are *forge*,
+	*neoforge*, *fabric*, *quilt*, and *liteloader*. When *--loader-version* is
+	omitted, the recommended or latest compatible version is selected.
+
+*instance copy* <source> <name> [*-g*, *--group*=_NAME_] [*-i*, *--icon*=_KEY_] [*--no-saves*] [*--keep-playtime*]
+	Copy an existing instance identified by ID, display name, or *id:<ID>*.
+
+*instance rename* <instance> <new-name>
+	Rename an instance's display name.
+
+*instance delete* <instance> *-y*, *--yes* [*--permanent*]
+	Delete an instance. Moves the instance folder to the system trash by
+	default, or deletes it permanently with *--permanent*. Requires *--yes*
+	(exits with status *8* otherwise).
+
+*instance group* <instance> [<group> | *--clear*]
+	Assign an instance to a group or remove it from its group with *--clear*.
+
+*instance icon* <instance> <icon>
+	Set an instance's icon to a built-in or custom icon key.
+
+*instance notes* <instance> [<text> | *-f*, *--file*=_PATH_ | *--clear*]
+	Set an instance's notes from inline text or a UTF-8 file, or clear them.
+
+*instance shortcut* <instance> [*-o*, *--output*=_DIRECTORY_]
+	Create a desktop launch shortcut for an instance in the Desktop folder or
+	the specified output directory. When *-d*/*--dir* is given, the shortcut
+	includes *-d* so launching it uses the same data folder. Read-only.
+
 *account list* [*-t, --type*=TYPE]
 	List configured accounts (read-only), including each account's list *index*
 	(and *authlibServer* in JSON for *authlib-injector* accounts). Optionally

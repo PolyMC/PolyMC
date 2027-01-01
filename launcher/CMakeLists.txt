@@ -13,6 +13,7 @@ set(LAUNCHER_SOURCES
     InstanceGroups.cpp
     InstanceImportTask.cpp
     InstanceList.cpp
+    InstanceOperations.cpp
     InstancePageProvider.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
@@ -38,6 +39,7 @@ set(LAUNCHER_SOURCES
     cli/AccountCommands.cpp
     cli/Command.cpp
     cli/InfoCommand.cpp
+    cli/InstanceCommands.cpp
     cli/InstanceLookup.cpp
     cli/InterruptWatcher.cpp
     cli/Output.cpp
