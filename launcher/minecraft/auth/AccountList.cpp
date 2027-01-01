@@ -470,14 +470,25 @@ Result<MinecraftAccountPtr, AccountAddFailure> AccountList::addOfflineAccount(
         task->start();
     }
 
+    const MinecraftAccountPtr previous_default = m_defaultAccount;
     addAccount(account);
-    if (count() == 1)
+    if (count() == 1 && (!m_autosave || m_last_save_ok))
     {
         setDefaultAccount(account);
     }
 
     if (m_autosave && !m_last_save_ok)
     {
+        const bool saved_autosave = m_autosave;
+        m_autosave = false;
+        const int idx = findMatchingAccount(account);
+        if (idx >= 0)
+        {
+            removeAccountAt(idx);
+        }
+        m_defaultAccount = previous_default;
+        m_autosave = saved_autosave;
+        m_last_save_ok = false;
         return Unexpected(AccountAddFailure{
             AccountAddError::SaveFailed,
             tr("Failed to save the account list."),
@@ -588,7 +599,20 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr account)
             }
             onDefaultAccountChanged();
         }
+        else
+        {
+            m_last_save_ok = true;
+        }
     }
+}
+
+bool AccountList::drmCheck() const
+{
+#ifdef LAUNCHER_STRICT_DRM
+    return anyAccountIsValid();
+#else
+    return true;
+#endif
 }
 
 void AccountList::accountChanged()
@@ -835,6 +859,15 @@ bool AccountList::loadList()
     {
         qCCritical(lcAuth) << "Can't load Mojang account list. No file path given and "
                        "no default set.";
+        return false;
+    }
+
+    const QFileInfo file_info(m_listFilePath);
+    if (!file_info.exists() && !file_info.isSymLink() &&
+        !file_info.isJunction())
+    {
+        qCDebug(lcAuth) << "Account list file does not exist yet:"
+                        << m_listFilePath;
         return false;
     }
 

@@ -150,6 +150,14 @@ ProfileServiceAction::loadSkinFile(const QString& path_or_url,
             tr("Skin path is not a regular file!"),
         });
     }
+    constexpr qint64 k_max_skin_file_bytes = 256 * 1024;
+    if (file_info.size() > k_max_skin_file_bytes)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file is too large (maximum 256 KiB)."),
+        });
+    }
 
     const auto skin_data = FS::read(file_name);
     if (!skin_data)

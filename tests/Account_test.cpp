@@ -35,7 +35,11 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <cstdio>
 #include <cstring>
+#include <memory>
+#include <utility>
+#include <vector>
 
 #ifndef Q_OS_WIN
 #include <csignal>
@@ -450,6 +454,7 @@ private Q_SLOTS:
     void testAccountTaskFinishDestroysParentAccount();
     void testAuthDebugLogsNeverContainTokens();
     void testDamagedAccountListRecoveryAndBackupPermissions();
+    void testHardenedAuthVerificationSkinCapAndRollback();
 };
 
 class OfflineLoginDialogDriver : public QObject
@@ -960,11 +965,21 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
 
         // GUI-style list with autosave renames damaged file to a free backup
         // name, saves the new account, and survives a reload.
+        bool seeded_strict_owner = false;
         {
             AccountList gui_list;
             gui_list.setListFilePath(path, true);
             QVERIFY2(!gui_list.loadList(), c.name);
             QVERIFY2(gui_list.hasLoadError(), c.name);
+
+            if (!gui_list.drmCheck())
+            {
+                seeded_strict_owner = true;
+                gui_list.addAccount(makeFakeMsaAccount(
+                    u"33333333333333333333333333333333"_s, u"StrictOwner"_s,
+                    u"StrictTag"_s, true));
+                QVERIFY2(gui_list.lastSaveSucceeded(), c.name);
+            }
 
             const auto added =
                 gui_list.addOfflineAccount(u"NewGuiUser"_s, false);
@@ -1002,7 +1017,10 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
             reloaded.setListFilePath(path, false);
             QVERIFY2(reloaded.loadList(), c.name);
             QVERIFY2(!reloaded.hasLoadError(), c.name);
-            QCOMPARE(reloaded.count(), c.has_surviving_msa ? 2 : 1);
+            const int expected_count =
+                1 + (c.has_surviving_msa ? 1 : 0) +
+                (seeded_strict_owner ? 1 : 0);
+            QCOMPARE(reloaded.count(), expected_count);
             QVERIFY2(reloaded.resolveAccount(u"NewGuiUser"_s).hasValue(),
                      c.name);
             if (c.has_surviving_msa)
@@ -1040,6 +1058,13 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
         gui_list.setListFilePath(path, true);
         QVERIFY(!gui_list.loadList());
         QVERIFY(gui_list.hasLoadError());
+        if (!gui_list.drmCheck())
+        {
+            gui_list.addAccount(makeFakeMsaAccount(
+                u"44444444444444444444444444444444"_s, u"StrictOwner2"_s,
+                u"StrictTag2"_s, true));
+            QVERIFY(gui_list.lastSaveSucceeded());
+        }
         QVERIFY(gui_list.addOfflineAccount(u"SecondUser"_s, false)
                     .hasValue());
         QVERIFY(gui_list.lastSaveSucceeded());
@@ -1165,6 +1190,66 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
 #endif
 }
 
+void AccountTest::testHardenedAuthVerificationSkinCapAndRollback()
+    {
+        // 1. Non-HTTPS Microsoft link URL must not get otc query appended.
+        const QUrl http_url(u"http://www.microsoft.com/link"_s);
+        QCOMPARE(MSAOAuth::buildVerificationUrl(http_url, u"ABCD1234"_s),
+                 http_url);
+        const QUrl https_url(u"https://www.microsoft.com/link"_s);
+        QCOMPARE(MSAOAuth::buildVerificationUrl(https_url, u"ABCD1234"_s)
+                     .toString(),
+                 u"https://www.microsoft.com/link?otc=ABCD1234"_s);
+
+        // 2. Oversized skin file rejected before reading into RAM.
+        {
+            QTemporaryDir temp_dir;
+            QVERIFY(temp_dir.isValid());
+            const QString huge_path = temp_dir.filePath(u"huge.png"_s);
+            QFile huge(huge_path);
+            QVERIFY(huge.open(QIODevice::WriteOnly));
+            QVERIFY(huge.resize(300 * 1024));
+            huge.close();
+
+            const auto res = ProfileServiceAction::loadSkinFile(huge_path);
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().kind,
+                     ProfileServiceAction::SkinLoadError::InvalidInput);
+        }
+
+        // 3. addOfflineAccount rolls back in-memory list when autosave fails.
+        {
+            QTemporaryDir temp_dir;
+            QVERIFY(temp_dir.isValid());
+            const QString parent_blocker =
+                temp_dir.filePath(u"not-a-dir"_s);
+            {
+                QFile blocker(parent_blocker);
+                QVERIFY(blocker.open(QIODevice::WriteOnly));
+                QCOMPARE(blocker.write("x"), 1);
+            }
+            const QString blocked_path =
+                parent_blocker + u"/accounts.json"_s;
+
+            AccountList list;
+            list.setListFilePath(blocked_path, true);
+            if (!list.drmCheck())
+            {
+                list.setListFilePath(blocked_path, false);
+                list.addAccount(makeFakeMsaAccount(
+                    u"66666666666666666666666666666666"_s, u"RollbackOwner"_s,
+                    u"Tag"_s, true));
+                list.setListFilePath(blocked_path, true);
+            }
+            const int before_count = list.count();
+            const auto res = list.addOfflineAccount(u"ShouldRollback"_s, false);
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().kind, AccountAddError::SaveFailed);
+            QCOMPARE(list.count(), before_count);
+            QVERIFY(!list.lastSaveSucceeded());
+        }
+    }
+
 namespace
 {
 
@@ -1241,7 +1326,7 @@ bool testMainWindowAccountLoadWarningOffscreen()
         QList<QByteArray> storage = {
             QByteArray("polymc"),
             QByteArray("-d"),
-            temp_dir.path().toUtf8(),
+            temp_dir.path().toLocal8Bit(),
         };
         std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
                                         storage[2].data(), nullptr};
@@ -1285,6 +1370,12 @@ bool testMainWindowAccountLoadWarningOffscreen()
             }
             else if (verifyWarningBox(mw, app.accounts()->loadError()))
             {
+                if (!app.accounts()->drmCheck())
+                {
+                    app.accounts()->addAccount(makeFakeMsaAccount(
+                        u"55555555555555555555555555555555"_s, u"GuiOwner"_s,
+                        u"GuiTag"_s, true));
+                }
                 const auto added =
                     app.accounts()->addOfflineAccount(u"GuiSaved"_s, false);
                 ok = added.hasValue() && app.accounts()->lastSaveSucceeded() &&
@@ -1342,7 +1433,7 @@ bool testMainWindowAccountLoadWarningOffscreen()
         QList<QByteArray> storage = {
             QByteArray("polymc"),
             QByteArray("-d"),
-            temp_dir.path().toUtf8(),
+            temp_dir.path().toLocal8Bit(),
         };
         std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
                                         storage[2].data(), nullptr};

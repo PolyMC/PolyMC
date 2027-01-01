@@ -189,6 +189,7 @@ QUrl MSAOAuth::buildVerificationUrl(const QUrl& uri, const QString& code)
     QUrl result = uri;
     const QString host = result.host();
     if (!code.isEmpty() &&
+        result.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0 &&
         (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
          host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
         result.path() == "/link"_L1)
@@ -416,6 +417,19 @@ void MSAOAuth::onPollReplyFinished()
         m_poll_interval = qBound(k_msa_min_poll_interval_s, m_poll_interval * 2,
                                  k_msa_max_poll_interval_s);
         m_poll_timer.start(m_poll_interval * 1000);
+        return;
+    }
+
+    const QVariant status_attr =
+        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+    const bool has_http_status = status_attr.isValid();
+    if (net_error != QNetworkReply::NoError && !has_http_status)
+    {
+        stopPolling();
+        qCWarning(lcAuth) << "MSAOAuth: token poll network error:" << net_error
+                          << "-" << reply->errorString();
+        failOffline(
+            tr("Microsoft user authentication ended with a network error."));
         return;
     }
 

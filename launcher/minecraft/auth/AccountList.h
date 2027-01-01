@@ -177,14 +177,7 @@ public:
     MinecraftAccountPtr defaultAccount() const;
     void setDefaultAccount(MinecraftAccountPtr account);
     bool anyAccountIsValid() const;
-    bool drmCheck() const
-    {
-#ifdef LAUNCHER_STRICT_DRM
-        return anyAccountIsValid();
-#else
-        return true;
-#endif
-    }
+    bool drmCheck() const;
 
     bool isActive() const;
 

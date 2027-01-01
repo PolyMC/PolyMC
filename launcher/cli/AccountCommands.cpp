@@ -712,6 +712,16 @@ private Q_SLOTS:
             finish(code);
             return;
         }
+        if (m_accounts && !m_accounts->lastSaveSucceeded())
+        {
+            cleanup();
+            m_output->writeError(
+                ExitCode::GeneralFailure,
+                u"Account refreshed, but failed to save updated credentials to "
+                "accounts.json."_s);
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
         if (m_account->accessToken().isEmpty() || !m_account->hasProfile() ||
             !m_account->ownsMinecraft())
         {
