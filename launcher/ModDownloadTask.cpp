@@ -190,28 +190,6 @@ void restoreBackupOrRemove(const QString& backup_path,
         QFile::remove(target_path);
     }
 }
-
-std::optional<QCryptographicHash::Algorithm> checksumAlgorithmFor(
-    QStringView hashtype)
-{
-    if (hashtype.compare("sha512"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha512;
-    }
-    if (hashtype.compare("sha256"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha256;
-    }
-    if (hashtype.compare("sha1"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha1;
-    }
-    if (hashtype.compare("md5"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Md5;
-    }
-    return std::nullopt;
-}
 }  // namespace
 
 ModDownloadTask::ModDownloadTask(
@@ -288,6 +266,19 @@ void ModDownloadTask::executeTask()
         return;
     }
 
+    std::unique_ptr<Net::ChecksumValidator> validator;
+    if (!m_mod_version.hash.isEmpty())
+    {
+        auto validator_res = Net::ChecksumValidator::create(
+            m_mod_version.hash_type, m_mod_version.hash);
+        if (!validator_res)
+        {
+            emitFailed(std::move(validator_res).error());
+            return;
+        }
+        validator = std::move(validator_res).value();
+    }
+
     if (m_is_indexed)
     {
         // Validate metadata fields read-only before starting the download so
@@ -338,15 +329,9 @@ void ModDownloadTask::executeTask()
         download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
-    if (const auto algo = checksumAlgorithmFor(m_mod_version.hash_type);
-        algo && !m_mod_version.hash.isEmpty())
+    if (validator)
     {
-        const QByteArray expected =
-            QByteArray::fromHex(m_mod_version.hash.toLatin1());
-        if (expected.size() == QCryptographicHash::hashLength(*algo))
-        {
-            download->addValidator(new Net::ChecksumValidator(*algo, expected));
-        }
+        download->addValidator(std::move(validator));
     }
     m_download = download.get();
     files_net_job->addNetAction(std::move(download));

@@ -40,7 +40,6 @@ public:
                              ResourceFolderModel* mods, bool indexed = true,
                              QNetworkAccessManager* network = nullptr);
     ~ModDownloadTask() override;
-
     const QString& getFilename() const
     {
         return m_mod_version.fileName;

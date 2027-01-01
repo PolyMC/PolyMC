@@ -418,18 +418,36 @@ void MinecraftUpdate::startAssetIndex()
     auto* metacache = APPLICATION->metacache();
     const auto entry =
         metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
-    const QByteArray hex_sha1 = assets->sha1.toLatin1();
-    qCDebug(lcMinecraft) << "Asset index SHA1:" << hex_sha1;
-    const QByteArray raw_sha1 = QByteArray::fromHex(hex_sha1);
-    entry->setStale(!assetIndexMatchesSha1(entry->getFullPath(), raw_sha1));
+    QByteArray raw_sha1;
+    if (!assets->sha1.isEmpty())
+    {
+        qCDebug(lcMinecraft) << "Asset index SHA1:" << assets->sha1;
+        auto raw_res = Net::ChecksumValidator::parseHex(
+            QCryptographicHash::Sha1, assets->sha1);
+        if (!raw_res)
+        {
+            emitFailed(
+                tr("Invalid asset index checksum: %1").arg(raw_res.error()));
+            return;
+        }
+        raw_sha1 = std::move(raw_res).value();
+        entry->setStale(!assetIndexMatchesSha1(entry->getFullPath(), raw_sha1));
+    }
+    else
+    {
+        entry->setStale(true);
+    }
 
     auto download = Net::Request::makeCached(QUrl(assets->url), entry);
     if (assets->size > 0)
     {
         download->setExpectedSize(assets->size);
     }
-    download->addValidator(
-        new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
+    if (!raw_sha1.isEmpty())
+    {
+        download->addValidator(
+            new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
+    }
     job->addNetAction(std::move(download));
 
     qCDebug(lcMinecraft) << m_inst->name() << ": Starting asset index download";
