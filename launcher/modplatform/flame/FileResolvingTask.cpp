@@ -52,7 +52,8 @@ void applyModrinthFallbackBatch(Flame::Manifest& manifest,
 
     for (auto& out : manifest.files)
     {
-        if (out.resolved || out.hash.isEmpty())
+        if (out.resolved || out.hash.isEmpty() ||
+            out.hashAlgorithm != QCryptographicHash::Sha1)
         {
             continue;
         }

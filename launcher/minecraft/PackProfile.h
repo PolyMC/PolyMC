@@ -109,8 +109,8 @@ public:
 
     bool revertToBase(int index);
 
-    /// load component metadata from mmc-pack.json without running a resolve
-    /// task
+    /// load component metadata from mmc-pack.json and any local patches
+    /// without running a resolve task
     [[nodiscard]] Result<> ensureLoaded();
 
     /// reload the list, reload all components, resolve dependencies
@@ -134,7 +134,11 @@ public:
     QString patchFilePathForUid(const QString& uid) const;
 
     /// if there is a save scheduled, do it now.
-    void saveNow();
+    bool saveNow();
+
+    /// discard any unsaved mutations and reload from disk so destruction
+    /// cannot later persist a failed edit.
+    void discardPendingSaveAndReload();
 
     /// helper method, returns RuntimeContext of instance
     RuntimeContext runtimeContext() const;
@@ -170,7 +174,7 @@ private:
     QString patchesPattern() const;
 
 private Q_SLOTS:
-    void save_internal();
+    bool save_internal();
     void updateSucceeded();
     void updateFailed(const QString& error);
     void componentDataChanged();

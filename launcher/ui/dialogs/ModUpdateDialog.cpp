@@ -10,22 +10,15 @@
 #include "tasks/SequentialTask.h"
 #include "tasks/Task.h"
 
-#include "minecraft/Component.h"
 #include "minecraft/MinecraftInstance.h"
-#include "minecraft/PackProfile.h"
-#include "minecraft/mod/Mod.h"
-#include "minecraft/mod/ModDetails.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "minecraft/mod/Resource.h"
 
+#include "modplatform/ContentTasks.h"
 #include "modplatform/EnsureMetadataTask.h"
-#include "modplatform/ResolveDependenciesTask.h"
-#include "modplatform/flame/FlameCheckUpdate.h"
-#include "modplatform/modrinth/ModrinthCheckUpdate.h"
 
 #include "MMCStrings.h"
 #include "Markdown.h"
-#include "Version.h"
 #include "ui/widgets/RemoteTextBrowser.h"
 
 #include <QDebug>
@@ -37,46 +30,12 @@
 #include <QTextBrowser>
 #include <QTreeWidgetItem>
 #include <algorithm>
-#include <list>
 #include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
-std::list<Version> mcVersions(MinecraftInstance* instance)
-{
-    if (!instance)
-    {
-        return {};
-    }
-    auto profile = instance->getPackProfile();
-    if (!profile)
-    {
-        return {};
-    }
-    auto component = profile->getComponent(u"net.minecraft"_s);
-    if (!component)
-    {
-        return {};
-    }
-    return {component->getVersion()};
-}
-
-ModPlatform::ModLoaderTypes mcLoaders(MinecraftInstance* instance)
-{
-    if (!instance)
-    {
-        return {};
-    }
-    auto profile = instance->getPackProfile();
-    if (!profile)
-    {
-        return {};
-    }
-    return profile->getModLoaders();
-}
-
 // Resources to generate metadata for from one Modrinth source
 struct ModrinthMetadataBatch
 {
@@ -178,6 +137,7 @@ void ModUpdateDialog::checkCandidates()
 {
     m_status = CheckStatus::NothingChecked;
     m_checked_count = 0;
+    m_to_update.clear();
 
     // Ensure mods have valid metadata
     if (!ensureMetadata())
@@ -188,8 +148,7 @@ void ModUpdateDialog::checkCandidates()
 
     do
     {
-        const bool has_candidates =
-            !m_modrinth_to_update.isEmpty() || !m_flame_to_update.isEmpty();
+        const bool has_candidates = !m_to_update.isEmpty();
 
         // Report failed metadata generation
         if (!m_failed_metadata.empty())
@@ -228,35 +187,13 @@ void ModUpdateDialog::checkCandidates()
             break;
         }
 
-        const auto versions = mcVersions(m_instance);
-        const auto loaders = m_type == ModPlatform::Mod
-                                 ? mcLoaders(m_instance)
-                                 : ModPlatform::ModLoaderTypes();
+        ContentUpdateCheckTask::Options opts;
+        opts.type = m_type;
+        opts.include_locked = true;
+        opts.resolve_dependencies = false;
 
-        SequentialTask check_task(m_parent, tr("Checking for updates"));
-        ModrinthCheckUpdate* modrinth_check_task = nullptr;
-        FlameCheckUpdate* flame_check_task = nullptr;
-
-        if (!m_modrinth_to_update.empty())
-        {
-            auto task = makeUniqueQObjectPtr<ModrinthCheckUpdate>(
-                m_modrinth_to_update, versions, loaders, m_mod_model, m_type);
-            modrinth_check_task = task.get();
-            connect(modrinth_check_task, &CheckUpdateTask::checkFailed, this,
-                    &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(std::move(task));
-        }
-
-        if (!m_flame_to_update.empty())
-        {
-            auto task = makeUniqueQObjectPtr<FlameCheckUpdate>(
-                m_flame_to_update, versions, loaders, m_mod_model, m_type);
-            flame_check_task = task.get();
-            connect(flame_check_task, &CheckUpdateTask::checkFailed, this,
-                    &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(std::move(task));
-        }
-
+        ContentUpdateCheckTask check_task(m_instance, m_mod_model, m_to_update,
+                                          opts, m_parent);
         connect(&check_task, &Task::failed, this,
                 &ModUpdateDialog::onCheckTaskFailed);
 
@@ -285,28 +222,10 @@ void ModUpdateDialog::checkCandidates()
             break;
         }
 
-        m_checked_count =
-            m_modrinth_to_update.size() + m_flame_to_update.size();
+        m_checked_count = check_task.checkedCount();
 
-        // Collect and sort found updates before inserting into the tree so
-        // child rows stay in their logical order regardless of locale
-        std::vector<CheckUpdateTask::UpdatableMod> all_updates;
-        if (modrinth_check_task)
-        {
-            auto modrinth_updates = modrinth_check_task->getUpdatable();
-            for (auto& updatable : modrinth_updates)
-            {
-                all_updates.push_back(std::move(updatable));
-            }
-        }
-        if (flame_check_task)
-        {
-            auto flame_updates = flame_check_task->getUpdatable();
-            for (auto& updatable : flame_updates)
-            {
-                all_updates.push_back(std::move(updatable));
-            }
-        }
+        // Sort found updates before inserting into the tree so child rows stay
+        // in their logical order regardless of locale
         struct UpdatableNameLess
         {
             bool operator()(const CheckUpdateTask::UpdatableMod& first,
@@ -316,48 +235,69 @@ void ModUpdateDialog::checkCandidates()
                                                Qt::CaseInsensitive) < 0;
             }
         };
-        std::sort(all_updates.begin(), all_updates.end(), UpdatableNameLess{});
-        for (auto& updatable : all_updates)
+        auto& updates = check_task.updatable();
+        std::sort(updates.begin(), updates.end(), UpdatableNameLess{});
+
+        // Updated mods may need mods that aren't installed yet
+        if (auto dep_task = check_task.createDependencyTask())
         {
-            qCDebug(lcLauncher)
-                << u"Mod %1 has an update available!"_s.arg(updatable.name);
+            ProgressDialog dep_dialog(m_parent);
+            dep_dialog.setSkipButton(true, tr("Skip"));
+            dep_dialog.execWithTask(dep_task.get());
+            check_task.applyResolvedDependencies(*dep_task);
+        }
+
+        for (auto& updatable : check_task.updatable())
+        {
+            qCDebug(lcLauncher) << u"Mod %1 has an update available!"_s.arg(
+                updatable.name);
 
             auto* item = appendMod(updatable);
             m_tasks.emplace(item, std::move(updatable.download));
         }
 
-        // Updated mods may need mods that aren't installed yet
-        if (!resolveUpdateDependencies())
+        if (!check_task.unresolvedDependencies().isEmpty())
         {
-            m_status = CheckStatus::Cancelled;
-            break;
+            ScrollMessageBox message_dialog(
+                m_parent, tr("Missing dependencies"),
+                tr("The updates require the following dependencies, which "
+                   "could not be downloaded automatically and may need to be "
+                   "installed manually.<br>Do you want to continue?"),
+                check_task.unresolvedDependenciesText());
+            message_dialog.setModal(true);
+            if (message_dialog.exec() == QDialog::Rejected)
+            {
+                m_status = CheckStatus::Cancelled;
+                break;
+            }
         }
 
         // Report failed update checking
         QSet<Resource*> failed_resources;
-        if (!m_failed_check_update.empty())
+        const auto& failed_checks = check_task.failedChecks();
+        if (!failed_checks.isEmpty())
         {
             QString text;
-            for (const auto& failed : std::as_const(m_failed_check_update))
+            for (const auto& failed : failed_checks)
             {
-                failed_resources.insert(failed.m_resource);
+                failed_resources.insert(failed.resource);
 
-                qCDebug(lcLauncher) << failed.m_resource->name()
+                qCDebug(lcLauncher) << failed.resource->name()
                                     << " failed to check for updates!";
 
                 text += tr("Name: %1")
-                            .arg(failed.m_resource->name().toHtmlEscaped()) +
+                            .arg(failed.resource->name().toHtmlEscaped()) +
                         u"<br>"_s;
-                if (!failed.m_reason.isEmpty())
+                if (!failed.reason.isEmpty())
                 {
                     text +=
-                        tr("Reason: %1").arg(failed.m_reason.toHtmlEscaped()) +
+                        tr("Reason: %1").arg(failed.reason.toHtmlEscaped()) +
                         u"<br>"_s;
                 }
-                if (!failed.m_recovery_url.isEmpty())
+                if (!failed.recovery_url.isEmpty())
                 {
                     const QString escaped_url =
-                        failed.m_recovery_url.toString().toHtmlEscaped();
+                        failed.recovery_url.toString().toHtmlEscaped();
                     //: %1 is the link to download it manually
                     text += tr("Possible solution: Getting the latest version "
                                "manually:<br>%1<br>")
@@ -402,13 +342,6 @@ void ModUpdateDialog::checkCandidates()
     {
         QMetaObject::invokeMethod(this, &QDialog::reject, Qt::QueuedConnection);
     }
-}
-
-void ModUpdateDialog::onCheckFailed(Resource* resource, QString reason,
-                                    QUrl recovery)
-{
-    m_failed_check_update.append(
-        {resource, std::move(reason), std::move(recovery)});
 }
 
 void ModUpdateDialog::onCheckTaskFailed(QString reason)
@@ -570,15 +503,7 @@ void ModUpdateDialog::onMetadataEnsured(Resource* resource)
         return;
     }
 
-    switch (resource->metadata()->provider)
-    {
-        case ModPlatform::Provider::MODRINTH:
-            m_modrinth_to_update.push_back(resource);
-            break;
-        case ModPlatform::Provider::FLAME:
-            m_flame_to_update.push_back(resource);
-            break;
-    }
+    m_to_update.push_back(resource);
 }
 
 void ModUpdateDialog::onFirstMetadataFailed(Resource* resource)
@@ -674,83 +599,6 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
     }
 
     return item_top;
-}
-
-bool ModUpdateDialog::resolveUpdateDependencies()
-{
-    if (m_type != ModPlatform::Mod)
-    {
-        return true;
-    }
-    if (!m_mod_model || m_mod_model->kind() != ResourceFolderModel::Kind::Mod)
-    {
-        return true;
-    }
-
-    QList<ResolveDependenciesTask::Selected> selected;
-    for (const auto& [item, task] : m_tasks)
-    {
-        selected.append({task->getPack(), task->getVersion()});
-    }
-    if (selected.isEmpty())
-    {
-        return true;
-    }
-
-    ResolveDependenciesTask task(selected, m_instance, m_mod_model->allMods());
-    ProgressDialog progress_dialog(m_parent);
-    progress_dialog.setSkipButton(true, tr("Skip"));
-    progress_dialog.execWithTask(&task);
-
-    for (const auto& dependency : task.resolved())
-    {
-        bool already_added = false;
-        for (const auto& [item, download_task] : m_tasks)
-        {
-            if (item->text(0) == dependency.pack.name)
-            {
-                already_added = true;
-                break;
-            }
-        }
-        if (already_added)
-        {
-            continue;
-        }
-
-        auto download = makeUniqueQObjectPtr<ModDownloadTask>(
-            dependency.pack, dependency.version, m_mod_model);
-        const QString version = dependency.version.version_number.isEmpty()
-                                    ? dependency.version.version
-                                    : dependency.version.version_number;
-        CheckUpdateTask::UpdatableMod info(
-            dependency.pack.name, {}, {}, version, dependency.version.changelog,
-            dependency.pack.provider, std::move(download));
-        info.required_by = dependency.required_by;
-        if (!dependency.pack.apiUrl.isEmpty())
-        {
-            const auto source = Modrinth::findSource(dependency.pack.apiUrl);
-            info.source_name =
-                source ? source->displayName() : dependency.pack.apiUrl;
-        }
-
-        auto* item = appendMod(info);
-        m_tasks.emplace(item, std::move(info.download));
-    }
-
-    if (task.unresolved().isEmpty())
-    {
-        return true;
-    }
-
-    ScrollMessageBox message_dialog(
-        m_parent, tr("Missing dependencies"),
-        tr("The updates require the following dependencies, which could not "
-           "be downloaded automatically and may need to be installed "
-           "manually.<br>Do you want to continue?"),
-        task.unresolvedText());
-    message_dialog.setModal(true);
-    return message_dialog.exec() != QDialog::Rejected;
 }
 
 std::vector<unique_qobject_ptr<ModDownloadTask>> ModUpdateDialog::getTasks()

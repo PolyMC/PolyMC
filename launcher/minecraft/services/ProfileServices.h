@@ -37,8 +37,10 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringView>
 
 #include "QObjectPtr.h"
+#include "Result.h"
 #include "net/NetAction.h"
 
 class ProfileServiceAction final : public NetAction
@@ -52,6 +54,24 @@ public:
         Steve,
         Alex,
     };
+
+    enum class SkinLoadError
+    {
+        InvalidInput,
+        NotFound,
+        ReadError,
+    };
+
+    struct SkinLoadFailure
+    {
+        SkinLoadError kind = SkinLoadError::InvalidInput;
+        QString message;
+    };
+
+    static Result<SkinModel> parseSkinModel(QStringView value);
+    static QString skinModelName(SkinModel model);
+    static Result<QByteArray, SkinLoadFailure> loadSkinFile(
+        const QString& path_or_url, const QString& base_dir = {});
 
     static unique_qobject_ptr<ProfileServiceAction> uploadSkin(
         QString token, QByteArray skin, SkinModel model = SkinModel::Steve,
