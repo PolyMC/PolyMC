@@ -53,8 +53,10 @@ bool flameFilesContainDownloadableRelease(const QJsonArray& files) noexcept
     for (const auto& entry : files)
     {
         const QJsonObject obj = entry.toObject();
+        const QString url_str = Json::ensureString(obj, "downloadUrl");
         if (Json::ensureInteger(obj, "releaseType", 0) == 1 &&
-            !Json::ensureString(obj, "downloadUrl").isEmpty())
+            !url_str.isEmpty() &&
+            validateRemoteModpackUrl(QUrl(url_str, QUrl::TolerantMode), false))
         {
             return true;
         }
@@ -98,6 +100,10 @@ ModpackResolveTask::~ModpackResolveTask()
 
 bool ModpackResolveTask::abort()
 {
+    if (!isRunning())
+    {
+        return true;
+    }
     if (m_flame_key_task && m_flame_key_task->isRunning())
     {
         return m_flame_key_task->abort();
@@ -110,13 +116,12 @@ bool ModpackResolveTask::abort()
     {
         disconnect(m_meta_task.data(), nullptr, this, nullptr);
         m_meta_task.clear();
-        if (isRunning())
-        {
-            emitAborted();
-        }
-        return true;
     }
-    return Task::abort();
+    if (isRunning())
+    {
+        emitAborted();
+    }
+    return true;
 }
 
 InstanceTask* ModpackResolveTask::createInstallTask(
@@ -159,10 +164,12 @@ InstanceTask* ModpackResolveTask::createInstallTask(
         case PackPlatform::FTB:
         {
             bool id_ok = false;
-            const int version_id = m_resolved.version_id.toInt(&id_ok);
+            const qint64 version_id = m_resolved.version_id.toLongLong(&id_ok);
+            const std::optional<int64_t> parsed_id =
+                id_ok ? std::optional<int64_t>(version_id) : std::nullopt;
             auto* task = new FTB::PackInstallTask(
                 m_resolved.ftb_pack, m_resolved.version_name, nullptr,
-                id_ok ? version_id : 0);
+                parsed_id);
             task->setName(
                 InstanceName(m_resolved.pack_name, m_resolved.version_name));
             return task;
@@ -180,15 +187,16 @@ InstanceTask* ModpackResolveTask::createInstallTask(
         {
             if (m_resolved.is_solder)
             {
-                const QUrl solder_url(m_resolved.solder_url,
-                                      QUrl::TolerantMode);
-                if (!validateRemoteModpackUrl(solder_url, true))
+                const auto solder_res =
+                    validateSolderBaseUrl(m_resolved.solder_url);
+                if (!solder_res)
                 {
                     return nullptr;
                 }
                 auto* task = new Technic::SolderPackInstallTask(
-                    m_app->network(), solder_url, m_resolved.technic_slug,
-                    m_resolved.version_name, m_resolved.minecraft_version);
+                    m_app->network(), solder_res.value(),
+                    m_resolved.technic_slug, m_resolved.version_name,
+                    m_resolved.minecraft_version);
                 task->setName(InstanceName(m_resolved.pack_name,
                                            m_resolved.version_name));
                 return task;
@@ -502,8 +510,10 @@ void ModpackResolveTask::onModrinthProjectSucceeded()
     const ModrinthAPI api;
     if (!slug.isEmpty())
     {
-        m_resolved.website_url =
-            u"%1/modpack/%2"_s.arg(api.websiteRoot(), slug);
+        const QString encoded_slug =
+            QString::fromUtf8(QUrl::toPercentEncoding(slug));
+        m_resolved.website_url = sanitizeRemoteDisplayUrl(
+            u"%1/modpack/%2"_s.arg(api.websiteRoot(), encoded_slug));
     }
 
     setStatus(tr("Fetching Modrinth versions for '%1'").arg(m_resolved.pack_name));
@@ -564,10 +574,11 @@ void ModpackResolveTask::onModrinthVersionsSucceeded()
 void ModpackResolveTask::startFlame()
 {
     setStatus(tr("Looking up CurseForge modpack '%1'").arg(m_spec.pack));
-    if (isAllAsciiDigits(m_spec.pack))
+    int pack_id = 0;
+    if (parsePositiveInt32(m_spec.pack, pack_id))
     {
         const QUrl url(
-            u"https://api.curseforge.com/v1/mods/%1"_s.arg(m_spec.pack));
+            u"https://api.curseforge.com/v1/mods/%1"_s.arg(pack_id));
         startNetRequest(u"Flame::ResolvePack"_s, url,
                         &ModpackResolveTask::onFlamePackSucceeded);
         return;
@@ -657,7 +668,8 @@ void ModpackResolveTask::processFlamePackObject(const QJsonObject& obj)
     m_resolved.pack_id = QString::number(m_flame_addon_id);
     m_resolved.pack_name = Json::ensureString(obj, "name", m_resolved.pack_id);
     const QJsonObject links = Json::ensureObject(obj, "links");
-    m_resolved.website_url = Json::ensureString(links, "websiteUrl");
+    m_resolved.website_url =
+        sanitizeRemoteDisplayUrl(Json::ensureString(links, "websiteUrl"));
 
     if (!m_flame_allow_distribution)
     {
@@ -668,6 +680,33 @@ void ModpackResolveTask::processFlamePackObject(const QJsonObject& obj)
         return;
     }
 
+    int requested_file_id = 0;
+    if (parsePositiveInt32(m_spec.version, requested_file_id))
+    {
+        setStatus(tr("Fetching CurseForge file %1 for '%2'")
+                      .arg(requested_file_id)
+                      .arg(m_resolved.pack_name));
+        const QUrl url(u"https://api.curseforge.com/v1/mods/%1/files/%2"_s
+                           .arg(m_flame_addon_id)
+                           .arg(requested_file_id));
+        m_job.reset(new NetJob(u"Flame::ResolveFile"_s, m_app->network()));
+        m_primary_action =
+            m_job->addNetAction(Net::Request::makeByteArray(url));
+        connect(m_job.get(), &NetJob::succeeded, this,
+                &ModpackResolveTask::onFlameSingleFileSucceeded);
+        connect(m_job.get(), &NetJob::failed, this,
+                &ModpackResolveTask::onFlameSingleFileFailed);
+        connect(m_job.get(), &NetJob::aborted, this,
+                &ModpackResolveTask::onNetJobAborted);
+        m_job->start();
+        return;
+    }
+
+    startFlameFilesPagination();
+}
+
+void ModpackResolveTask::startFlameFilesPagination()
+{
     setStatus(tr("Fetching CurseForge files for '%1'").arg(m_resolved.pack_name));
     m_flame_files = {};
     m_flame_files_index = 0;
@@ -688,7 +727,7 @@ void ModpackResolveTask::requestFlameFilesPage(int index)
 }
 
 void ModpackResolveTask::finishFlameVersionSelection(
-    const QJsonArray& files_array, bool allow_single_file_fallback)
+    const QJsonArray& files_array)
 {
     const auto files_res = parseFlameFileList(files_array, m_flame_addon_id);
     if (!files_res)
@@ -702,19 +741,6 @@ void ModpackResolveTask::finishFlameVersionSelection(
         files_res.value(), m_spec.version, m_flame_allow_distribution, &kind);
     if (!chosen_res)
     {
-        // A numeric file ID may belong to an older page beyond the paginated
-        // window.
-        if (allow_single_file_fallback &&
-            kind == ResolveFailureKind::NotFound &&
-            isAllAsciiDigits(m_spec.version))
-        {
-            const QUrl url(u"https://api.curseforge.com/v1/mods/%1/files/%2"_s
-                               .arg(m_flame_addon_id)
-                               .arg(m_spec.version));
-            startNetRequest(u"Flame::ResolveFile"_s, url,
-                            &ModpackResolveTask::onFlameSingleFileSucceeded);
-            return;
-        }
         if (kind == ResolveFailureKind::ActionRequired)
         {
             failActionRequired(ActionRequiredKind::ThirdPartyDownloadsDisabled,
@@ -761,19 +787,10 @@ void ModpackResolveTask::onFlameFilesSucceeded()
         m_flame_files_pages_fetched);
 
     bool need_more_pages = page_info.has_more;
-    if (need_more_pages)
+    if (need_more_pages && m_spec.version.isEmpty() &&
+        flameFilesContainDownloadableRelease(page_data))
     {
-        if (m_spec.version.isEmpty() &&
-            flameFilesContainDownloadableRelease(m_flame_files))
-        {
-            need_more_pages = false;
-        }
-        else if (isAllAsciiDigits(m_spec.version))
-        {
-            // Numeric file IDs are either in page 1 or fetched directly via
-            // /v1/mods/{id}/files/{fileId}.
-            need_more_pages = false;
-        }
+        need_more_pages = false;
     }
 
     if (need_more_pages)
@@ -782,7 +799,7 @@ void ModpackResolveTask::onFlameFilesSucceeded()
         return;
     }
 
-    finishFlameVersionSelection(m_flame_files, true);
+    finishFlameVersionSelection(m_flame_files);
 }
 
 void ModpackResolveTask::onFlameSingleFileSucceeded()
@@ -796,23 +813,48 @@ void ModpackResolveTask::onFlameSingleFileSucceeded()
     const QJsonObject data_obj = Json::ensureObject(root, "data");
     if (data_obj.isEmpty())
     {
-        failWith(ResolveFailureKind::NotFound,
-                 tr("CurseForge file '%1' not found.").arg(m_spec.version));
+        startFlameFilesPagination();
         return;
     }
 
     QJsonArray single;
     single.append(data_obj);
-    finishFlameVersionSelection(single, false);
+    finishFlameVersionSelection(single);
+}
+
+void ModpackResolveTask::onFlameSingleFileFailed(QString reason)
+{
+    const int status = m_primary_action ? m_primary_action->httpStatusCode() : 0;
+    m_primary_action.clear();
+    m_job.reset();
+    if (!isRunning())
+    {
+        return;
+    }
+    if (status == 404 || status == 410)
+    {
+        // Numeric specifier may be a displayName rather than a fileId; fall
+        // back to paginated file-list matching.
+        startFlameFilesPagination();
+        return;
+    }
+    if (status == 401 || status == 403)
+    {
+        failWith(ResolveFailureKind::AuthFailure,
+                 tr("API authentication failed (%1).").arg(reason));
+        return;
+    }
+    failWith(ResolveFailureKind::NetworkFailure, reason);
 }
 
 void ModpackResolveTask::startFtb()
 {
     setStatus(tr("Looking up FTB modpack '%1'").arg(m_spec.pack));
-    if (isAllAsciiDigits(m_spec.pack))
+    int64_t pack_id = 0;
+    if (parsePositiveInt64(m_spec.pack, pack_id))
     {
-        const QUrl url(
-            u"%1/modpack/%2"_s.arg(BuildConfig.FTB_API_BASE_URL, m_spec.pack));
+        const QUrl url(u"%1/modpack/%2"_s.arg(BuildConfig.FTB_API_BASE_URL)
+                           .arg(pack_id));
         startNetRequest(u"FTB::ResolvePack"_s, url,
                         &ModpackResolveTask::onFtbPackSucceeded);
         return;
@@ -965,6 +1007,14 @@ void ModpackResolveTask::onFtbCandidatesFinished()
     const auto pack_res = selectFtbPack(packs, m_spec.pack, &kind);
     if (!pack_res)
     {
+        if (kind == ResolveFailureKind::NotFound && any_failed)
+        {
+            failWith(ResolveFailureKind::NetworkFailure,
+                     !fail_reason.isEmpty()
+                         ? fail_reason
+                         : tr("Failed to fetch FTB modpack details."));
+            return;
+        }
         failWith(kind, pack_res.error());
         return;
     }
@@ -1104,7 +1154,8 @@ void ModpackResolveTask::onTechnicPackSucceeded()
     m_resolved.technic_slug = slug;
     m_resolved.pack_name = display_name;
     m_resolved.minecraft_version = mc_version;
-    m_resolved.website_url = Json::ensureString(obj, "platformUrl");
+    m_resolved.website_url =
+        sanitizeRemoteDisplayUrl(Json::ensureString(obj, "platformUrl"));
 
     const QJsonValue url_val = obj.value("url"_L1);
     if (url_val.isString() && !url_val.toString().isEmpty())
@@ -1144,27 +1195,23 @@ void ModpackResolveTask::onTechnicPackSucceeded()
         return;
     }
 
-    QString solder_url = solder_val.toString();
-    while (solder_url.endsWith(u'/'))
+    const auto solder_res = validateSolderBaseUrl(solder_val.toString());
+    if (!solder_res)
     {
-        solder_url.chop(1);
-    }
-    if (const auto url_res = validateRemoteModpackUrl(
-            QUrl(solder_url, QUrl::TolerantMode), true);
-        !url_res)
-    {
-        failWith(ResolveFailureKind::GeneralFailure, url_res.error());
+        failWith(ResolveFailureKind::GeneralFailure, solder_res.error());
         return;
     }
+    const QUrl solder_base = solder_res.value();
     m_resolved.is_solder = true;
-    m_resolved.solder_url = solder_url;
+    m_resolved.solder_url = solder_base.toString(QUrl::FullyEncoded);
     m_resolved.version_name = current_version;
 
     setStatus(tr("Fetching Technic Solder builds for '%1'").arg(display_name));
     m_job.reset(new NetJob(u"Technic::ResolveSolder"_s, m_app->network()));
     const QString encoded_slug =
         QString::fromUtf8(QUrl::toPercentEncoding(slug));
-    const QUrl url(u"%1/modpack/%2"_s.arg(solder_url, encoded_slug));
+    const QUrl url =
+        appendEncodedUrlPath(solder_base, {u"modpack"_s, encoded_slug});
     m_primary_action = m_job->addNetAction(Net::Request::makeByteArray(url));
     connect(m_job.get(), &NetJob::aborted, this,
             &ModpackResolveTask::onNetJobAborted);
@@ -1199,7 +1246,9 @@ void ModpackResolveTask::onTechnicSolderFinished()
         const ResolveFailureKind kind =
             (status == 404 || status == 410)
                 ? ResolveFailureKind::NotFound
-                : ResolveFailureKind::NetworkFailure;
+                : ((status == 401 || status == 403)
+                       ? ResolveFailureKind::AuthFailure
+                       : ResolveFailureKind::NetworkFailure);
         failWith(kind,
                  !fail_reason.isEmpty()
                      ? fail_reason
@@ -1348,8 +1397,8 @@ void ModpackResolveTask::onGtnhVersionFinished()
     m_resolved.version_name = m_gtnh_version->version();
     m_resolved.download_url = dl.url;
     m_resolved.gtnh_java = QString::number(dl.min_java);
-    m_resolved.website_url =
-        m_gtnh_version->data()->modpack.value("url"_L1).toString();
+    m_resolved.website_url = sanitizeRemoteDisplayUrl(
+        m_gtnh_version->data()->modpack.value("url"_L1).toString());
     emitSucceeded();
 }
 

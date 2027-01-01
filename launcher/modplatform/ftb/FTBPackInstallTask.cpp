@@ -45,6 +45,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "modplatform/flame/PackManifest.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 #include "settings/SettingsObject.h"
@@ -121,7 +122,8 @@ namespace
 }  // namespace
 
 PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
-                                 QWidget* parent, int version_id)
+                                 QWidget* parent,
+                                 std::optional<int64_t> version_id)
     : m_pack(pack),
       m_version_name(std::move(version)),
       m_version_id(version_id),
@@ -241,10 +243,10 @@ void PackInstallTask::executeTask()
     // Find pack version (prefer exact version_id when provided so duplicate
     // version names cannot select the wrong build).
     auto version_it = m_pack.versions.constBegin();
-    if (m_version_id > 0)
+    if (m_version_id.has_value())
     {
         while (version_it != m_pack.versions.constEnd() &&
-               version_it->id != m_version_id)
+               version_it->id != *m_version_id)
         {
             ++version_it;
         }
@@ -260,9 +262,11 @@ void PackInstallTask::executeTask()
 
     if (version_it == m_pack.versions.constEnd())
     {
-        emitFailed(tr("Failed to find pack version %1")
-                       .arg(m_version_id > 0 ? QString::number(m_version_id)
-                                             : m_version_name));
+        emitFailed(
+            tr("Failed to find pack version %1")
+                .arg(m_version_id.has_value()
+                         ? QString::number(*m_version_id)
+                         : m_version_name));
         return;
     }
 
@@ -777,10 +781,20 @@ void PackInstallTask::downloadPack()
             continue;
         }
 
+        const QUrl file_url(file.url, QUrl::TolerantMode);
+        if (const auto url_res =
+                ModPlatform::validateRemoteModpackUrl(file_url, true);
+            !url_res)
+        {
+            delete download_job;
+            emitFailed(url_res.error());
+            return;
+        }
+
         qCDebug(lcModPlatform) << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
 
-        auto download = Net::Request::makeCached(QUrl(file.url), entry);
+        auto download = Net::Request::makeCached(file_url, entry);
         if (file.size > 0)
         {
             download->setExpectedSize(file.size);

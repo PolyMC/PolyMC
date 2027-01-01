@@ -21,6 +21,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QUrl>
 
 #include <algorithm>
@@ -109,6 +110,38 @@ bool isAllAsciiDigits(QStringView value) noexcept
     return true;
 }
 
+bool parsePositiveInt32(QStringView value, int& out) noexcept
+{
+    if (!isAllAsciiDigits(value))
+    {
+        return false;
+    }
+    bool ok = false;
+    const int parsed = value.toInt(&ok);
+    if (!ok || parsed <= 0)
+    {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
+bool parsePositiveInt64(QStringView value, int64_t& out) noexcept
+{
+    if (!isAllAsciiDigits(value))
+    {
+        return false;
+    }
+    bool ok = false;
+    const qint64 parsed = value.toLongLong(&ok);
+    if (!ok || parsed <= 0)
+    {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
 Result<> validateRemoteModpackUrl(const QUrl& url, bool allow_http)
 {
     if (!url.isValid() || url.isEmpty())
@@ -136,7 +169,82 @@ Result<> validateRemoteModpackUrl(const QUrl& url, bool allow_http)
     {
         return Unexpected(u"Refusing modpack URL without a host."_s);
     }
+    if (!url.userInfo().isEmpty())
+    {
+        return Unexpected(
+            u"Refusing modpack URL containing embedded credentials."_s);
+    }
     return {};
+}
+
+Result<QUrl> validateSolderBaseUrl(const QString& raw)
+{
+    const QString trimmed = raw.trimmed();
+    const QUrl url(trimmed, QUrl::TolerantMode);
+    if (const auto res = validateRemoteModpackUrl(url, true); !res)
+    {
+        return Unexpected(res.error());
+    }
+    if (url.hasQuery() || url.hasFragment())
+    {
+        return Unexpected(
+            u"Refusing Technic Solder base URL with query or fragment."_s);
+    }
+    QUrl normalized = url;
+    QString path = normalized.path(QUrl::FullyEncoded);
+    while (path.endsWith(u'/'))
+    {
+        path.chop(1);
+    }
+    normalized.setPath(path, QUrl::StrictMode);
+    return normalized;
+}
+
+QUrl appendEncodedUrlPath(const QUrl& base,
+                          const QStringList& encoded_segments)
+{
+    QUrl out = base;
+    QString path = out.path(QUrl::FullyEncoded);
+    while (path.endsWith(u'/'))
+    {
+        path.chop(1);
+    }
+    for (const QString& seg : encoded_segments)
+    {
+        path.append(u'/');
+        path.append(seg);
+    }
+    out.setPath(path, QUrl::TolerantMode);
+    return out;
+}
+
+QString sanitizeRemoteDisplayUrl(const QString& raw)
+{
+    const QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty())
+    {
+        return {};
+    }
+    for (const QChar ch : trimmed)
+    {
+        const ushort code = ch.unicode();
+        if (code < 0x20U || code == 0x7fU)
+        {
+            return {};
+        }
+    }
+    const QUrl url(trimmed, QUrl::TolerantMode);
+    if (!url.isValid() || url.isLocalFile() || url.host().isEmpty())
+    {
+        return {};
+    }
+    const QString scheme = url.scheme().toLower();
+    if (scheme != "http"_L1 && scheme != "https"_L1)
+    {
+        return {};
+    }
+    return url.toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery |
+                        QUrl::RemoveFragment);
 }
 
 FlameFilesPageInfo parseFlameFilesPagination(const QJsonObject& root,
@@ -159,26 +267,21 @@ FlameFilesPageInfo parseFlameFilesPagination(const QJsonObject& root,
         return {};
     }
 
-    const int index = Json::ensureInteger(pagination, "index", current_index);
     const int result_count =
         Json::ensureInteger(pagination, "resultCount", fetched_count);
     const int total_count = Json::ensureInteger(pagination, "totalCount", 0);
     const int page_size =
         Json::ensureInteger(pagination, "pageSize", k_default_page_size);
 
-    const int effective_count = result_count > 0 ? result_count : fetched_count;
-    if (index < 0 || effective_count <= 0 ||
-        index > std::numeric_limits<int>::max() - effective_count)
+    const int effective_count =
+        result_count > 0 ? qMin(result_count, fetched_count) : fetched_count;
+    if (effective_count <= 0 ||
+        current_index > std::numeric_limits<int>::max() - effective_count)
     {
         return {};
     }
 
-    const int next_index = index + effective_count;
-    if (next_index <= current_index)
-    {
-        return {};
-    }
-
+    const int next_index = current_index + effective_count;
     const bool has_more = total_count > 0
                               ? (next_index < total_count)
                               : (page_size > 0 && effective_count >= page_size);
@@ -340,6 +443,7 @@ Result<QVector<Flame::IndexedVersion>> parseFlameFileList(
 {
     QVector<Flame::IndexedVersion> versions;
     versions.reserve(array.size());
+    QSet<int> seen_ids;
     for (const auto& entry : array)
     {
         auto obj_res = Json::requireObject(entry);
@@ -357,6 +461,11 @@ Result<QVector<Flame::IndexedVersion>> parseFlameFileList(
             return Unexpected(std::move(id_res).error());
         }
         file.fileId = id_res.value();
+        if (seen_ids.contains(file.fileId))
+        {
+            continue;
+        }
+        seen_ids.insert(file.fileId);
 
         const QJsonArray game_versions = Json::ensureArray(obj, "gameVersions");
         if (!game_versions.isEmpty())
@@ -425,12 +534,15 @@ Result<Flame::IndexedVersion> selectFlameVersion(
             "Download it manually from CurseForge and import the archive."_s);
     }
 
+    int requested_id = 0;
+    const bool has_requested_id = parsePositiveInt32(requested, requested_id);
     QVector<int> exact;
     QVector<int> ci;
     for (int i = 0; i < all_versions.size(); ++i)
     {
         const auto& ver = all_versions.at(i);
-        if (QString::number(ver.fileId) == requested)
+        if ((has_requested_id && ver.fileId == requested_id) ||
+            QString::number(ver.fileId) == requested)
         {
             exact = {i};
             break;

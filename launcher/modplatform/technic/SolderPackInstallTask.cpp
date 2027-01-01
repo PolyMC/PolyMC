@@ -49,6 +49,7 @@
 
 #include "TechnicPackProcessor.h"
 #include "SolderPackManifest.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
@@ -120,19 +121,22 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
 
-    m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
-    QString base_solder = m_solderUrl.toString();
-    while (base_solder.endsWith(u'/'))
+    const auto solder_res = ModPlatform::validateSolderBaseUrl(
+        m_solderUrl.toString(QUrl::FullyEncoded));
+    if (!solder_res)
     {
-        base_solder.chop(1);
+        emitFailed(solder_res.error());
+        return;
     }
+
+    m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
     const QString encoded_pack =
         QString::fromUtf8(QUrl::toPercentEncoding(m_pack));
     const QString encoded_version =
         QString::fromUtf8(QUrl::toPercentEncoding(m_version));
-    const QString source_url =
-        u"%1/modpack/%2/%3"_s.arg(base_solder, encoded_pack, encoded_version);
-    m_filesNetJob->addNetAction(Net::Request::makeByteArray(QUrl(source_url)));
+    const QUrl source_url = ModPlatform::appendEncodedUrlPath(
+        solder_res.value(), {u"modpack"_s, encoded_pack, encoded_version});
+    m_filesNetJob->addNetAction(Net::Request::makeByteArray(source_url));
 
     auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
@@ -206,14 +210,12 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     for (const auto& mod : std::as_const(build.mods))
     {
         const QUrl mod_url(mod.url, QUrl::TolerantMode);
-        const QString scheme = mod_url.scheme().toLower();
-        if (!mod_url.isValid() || mod_url.isLocalFile() ||
-            (scheme != "http"_L1 && scheme != "https"_L1) ||
-            mod_url.host().isEmpty())
+        if (const auto url_res =
+                ModPlatform::validateRemoteModpackUrl(mod_url, true);
+            !url_res)
         {
             m_filesNetJob.reset();
-            emitFailed(
-                tr("Refusing invalid or non-HTTP(S) Solder mod download URL."));
+            emitFailed(url_res.error());
             return;
         }
         const QString path =

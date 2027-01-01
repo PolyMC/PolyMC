@@ -38,6 +38,8 @@
 #include <QList>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
+#include <QUrl>
 #include <QVector>
 
 #include <memory>
@@ -69,8 +71,14 @@ struct ModpackSpec
 
 [[nodiscard]] Result<ModpackSpec> parseModpackSpec(const QString& raw);
 [[nodiscard]] bool isAllAsciiDigits(QStringView value) noexcept;
+[[nodiscard]] bool parsePositiveInt32(QStringView value, int& out) noexcept;
+[[nodiscard]] bool parsePositiveInt64(QStringView value, int64_t& out) noexcept;
 [[nodiscard]] Result<> validateRemoteModpackUrl(const QUrl& url,
                                                 bool allow_http = false);
+[[nodiscard]] Result<QUrl> validateSolderBaseUrl(const QString& raw);
+[[nodiscard]] QUrl appendEncodedUrlPath(const QUrl& base,
+                                        const QStringList& encoded_segments);
+[[nodiscard]] QString sanitizeRemoteDisplayUrl(const QString& raw);
 
 struct FlameFilesPageInfo
 {
@@ -203,6 +211,7 @@ private Q_SLOTS:
     void onFlamePackSucceeded();
     void onFlameFilesSucceeded();
     void onFlameSingleFileSucceeded();
+    void onFlameSingleFileFailed(QString reason);
 
     void onFtbPackSucceeded();
     void onFtbSearchSucceeded();
@@ -239,9 +248,9 @@ private:
     void startGtnh();
 
     void processFlamePackObject(const QJsonObject& obj);
+    void startFlameFilesPagination();
     void requestFlameFilesPage(int index);
-    void finishFlameVersionSelection(const QJsonArray& files_array,
-                                     bool allow_single_file_fallback);
+    void finishFlameVersionSelection(const QJsonArray& files_array);
     void finishFtbResolution(FTB::Modpack pack);
 
     Application* m_app = nullptr;

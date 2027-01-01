@@ -677,7 +677,8 @@ private Q_SLOTS:
         QCOMPARE(kind, ModPlatform::ResolveFailureKind::ActionRequired);
 
         // Remote modpack URL validation explicitly rejects file:// (including
-        // UNC file://), empty hosts, and unsupported schemes.
+        // UNC file://), empty hosts, embedded credentials, and unsupported
+        // schemes.
         {
             QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
                 QUrl(u"https://cdn.modrinth.com/pack.mrpack"_s), false)));
@@ -686,6 +687,9 @@ private Q_SLOTS:
             QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
                 QUrl(u"http://technic.example/pack.zip"_s), true)));
             QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https://user:pass@cdn.modrinth.com/pack.mrpack"_s),
+                true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
                 QUrl(u"file:///etc/passwd"_s), true));
             QVERIFY(!ModPlatform::validateRemoteModpackUrl(
                 QUrl(u"file://evil-smb/share/pack.zip"_s), true));
@@ -693,6 +697,75 @@ private Q_SLOTS:
                 QUrl(u"ftp://example.invalid/pack.zip"_s), true));
             QVERIFY(!ModPlatform::validateRemoteModpackUrl(
                 QUrl(u"https:///no-host.zip"_s), true));
+
+            // Solder base URL normalization rejects query/fragment/credentials
+            // and safely appends encoded path segments.
+            const auto solder_ok = ModPlatform::validateSolderBaseUrl(
+                u"  https://solder.example/api///  "_s);
+            QVERIFY(static_cast<bool>(solder_ok));
+            QCOMPARE(ModPlatform::appendEncodedUrlPath(
+                         solder_ok.value(),
+                         {u"modpack"_s,
+                          QString::fromUtf8(
+                              QUrl::toPercentEncoding(u"my pack"_s)),
+                          QString::fromUtf8(
+                              QUrl::toPercentEncoding(u"../1.0"_s))})
+                         .toString(QUrl::FullyEncoded),
+                     u"https://solder.example/api/modpack/my%20pack/..%2F1.0"_s);
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"https://solder.example/api?foo=1"_s));
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"https://solder.example/api#frag"_s));
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"file:///tmp/solder"_s));
+
+            // Display website URL sanitization strips credentials/query/frag
+            // and drops javascript:/file:/control-char URLs.
+            QCOMPARE(
+                ModPlatform::sanitizeRemoteDisplayUrl(
+                    u"https://user:secret@example.invalid/pack?token=abc#f"_s),
+                u"https://example.invalid/pack"_s);
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"javascript:alert(1)"_s)
+                        .isEmpty());
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"file:///etc/passwd"_s)
+                        .isEmpty());
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"https://example.invalid/a\nb"_s)
+                        .isEmpty());
+        }
+
+        // Positive integer parsing rejects 0 and overflow; leading-zero
+        // CurseForge file IDs match numerically; duplicate page-boundary file
+        // IDs are deduplicated instead of falsely flagged as ambiguous.
+        {
+            int parsed32 = 0;
+            QVERIFY(!ModPlatform::parsePositiveInt32(u"0"_s, parsed32));
+            QVERIFY(!ModPlatform::parsePositiveInt32(
+                u"99999999999999999"_s, parsed32));
+            QVERIFY(ModPlatform::parsePositiveInt32(u"0012345"_s, parsed32));
+            QCOMPARE(parsed32, 12345);
+
+            const QByteArray dup_json =
+                "["
+                "{\"id\":12345,\"displayName\":\"1.0.0\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/12345.zip\"},"
+                "{\"id\":12345,\"displayName\":\"1.0.0\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/12345.zip\"}"
+                "]";
+            const auto deduped = ModPlatform::parseFlameFileList(
+                QJsonDocument::fromJson(dup_json).array(), 42);
+            QVERIFY(static_cast<bool>(deduped));
+            QCOMPARE(deduped.value().size(), 1);
+
+            const auto by_name = ModPlatform::selectFlameVersion(
+                deduped.value(), u"1.0.0"_s, true, &kind);
+            QVERIFY(static_cast<bool>(by_name));
+            QCOMPARE(by_name.value().fileId, 12345);
+
+            const auto by_padded_id = ModPlatform::selectFlameVersion(
+                deduped.value(), u"0012345"_s, true, &kind);
+            QVERIFY(static_cast<bool>(by_padded_id));
+            QCOMPARE(by_padded_id.value().fileId, 12345);
         }
 
         // CurseForge file-list pagination helper follows pagination metadata up
@@ -721,12 +794,17 @@ private Q_SLOTS:
                 ModPlatform::parseFlameFilesPagination(p20, 950, 50, 20);
             QVERIFY(!next20.has_more);
 
-            // Missing pagination or non-advancing index stops safely.
+            // Missing pagination or empty page stops safely; oversized
+            // resultCount clamps to fetched_count so items are not skipped.
             QVERIFY(!ModPlatform::parseFlameFilesPagination(
                          QJsonObject{}, 0, 50, 1)
                          .has_more);
-            QVERIFY(!ModPlatform::parseFlameFilesPagination(p1, 50, 50, 2)
+            QVERIFY(!ModPlatform::parseFlameFilesPagination(p1, 50, 0, 2)
                          .has_more);
+            const auto clamped =
+                ModPlatform::parseFlameFilesPagination(p1, 0, 25, 1);
+            QVERIFY(clamped.has_more);
+            QCOMPARE(clamped.next_index, 25);
         }
 
         // FTB versions are oldest-first; latest picks the last entry.
@@ -1122,11 +1200,14 @@ private Q_SLOTS:
             QVERIFY(msg.contains(site));
         }
 
-        // Mutually exclusive ATLauncher options and invalid --java rejected.
+        // Mutually exclusive ATLauncher options, empty --optional-mod, and
+        // invalid --java rejected.
         {
             const QList<QStringList> bad_invocations = {
                 {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
                  u"--share-code"_s, u"ABC"_s, u"--optional-mod"_s, u"ModA"_s},
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
+                 u"--optional-mod"_s, u"   "_s},
                 {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
                  u"--optional-mods"_s, u"invalid-preset"_s},
                 {u"polymc"_s, u"modpack"_s, u"install"_s, u"modrinth:pack"_s,

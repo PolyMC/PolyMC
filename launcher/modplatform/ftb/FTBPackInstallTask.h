@@ -57,6 +57,9 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <cstdint>
+#include <optional>
+
 namespace FTB
 {
 
@@ -66,7 +69,8 @@ class PackInstallTask final : public InstanceTask
 
 public:
     explicit PackInstallTask(const Modpack& pack, QString version,
-                             QWidget* parent = nullptr, int version_id = 0);
+                             QWidget* parent = nullptr,
+                             std::optional<int64_t> version_id = std::nullopt);
     ~PackInstallTask() override;
 
     bool canAbort() const override
@@ -117,7 +121,7 @@ private:
 
     Modpack m_pack;
     QString m_version_name;
-    int m_version_id = 0;
+    std::optional<int64_t> m_version_id;
     Version m_version;
 
     bool m_explicit_target = false;

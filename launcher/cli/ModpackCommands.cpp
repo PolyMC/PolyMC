@@ -103,7 +103,7 @@ ExitCode exitCodeForResolveFailure(ModPlatform::ResolveFailureKind kind) noexcep
     switch (kind)
     {
         case ModPlatform::ResolveFailureKind::None:
-            return ExitCode::Success;
+            return ExitCode::GeneralFailure;
         case ModPlatform::ResolveFailureKind::UsageError:
             return ExitCode::UsageError;
         case ModPlatform::ResolveFailureKind::NotFound:
@@ -1004,9 +1004,20 @@ private:
         }
         else if (has_opt_mod)
         {
-            m_atl_options.optional_mode = ATLauncher::OptionalModMode::Explicit;
-            m_atl_options.optional_mods =
+            const QStringList raw_mods =
                 m_context.m_args.optionValues(u"optional-mod"_s);
+            for (const QString& raw_mod : raw_mods)
+            {
+                if (raw_mod.trimmed().isEmpty())
+                {
+                    failError(
+                        ExitCode::UsageError,
+                        u"Option '--optional-mod' must not be empty."_s);
+                    return false;
+                }
+            }
+            m_atl_options.optional_mode = ATLauncher::OptionalModMode::Explicit;
+            m_atl_options.optional_mods = raw_mods;
         }
         else if (has_opt_preset)
         {
@@ -1065,11 +1076,14 @@ class ModpackOptionalModsCommand : public Command
 
 public:
     explicit ModpackOptionalModsCommand(QObject* parent = nullptr)
-        : Command(parent)
+        : Command(parent), m_interrupt(this)
     {
+        connect(&m_interrupt, &InterruptWatcher::interrupted, this,
+                &ModpackOptionalModsCommand::onInterrupted);
     }
     ~ModpackOptionalModsCommand() override
     {
+        m_interrupt.uninstall();
         if (m_resolve && m_resolve->isRunning())
         {
             m_resolve->disconnect(this);
@@ -1145,6 +1159,7 @@ public:
             return;
         }
 
+        m_interrupt.install();
         m_resolve.reset(new ModPlatform::ModpackResolveTask(
             m_context.m_app, spec_res.value(), 0, true));
         connect(m_resolve.get(), &Task::status, this,
@@ -1155,6 +1170,23 @@ public:
     }
 
 private Q_SLOTS:
+    void onInterrupted()
+    {
+        if (m_interrupted)
+        {
+            return;
+        }
+        m_interrupted = true;
+        if (m_context.m_output)
+        {
+            m_context.m_output->writeStatus(u"Interrupted, cleaning up..."_s);
+        }
+        if (m_resolve && m_resolve->isRunning())
+        {
+            m_resolve->abort();
+        }
+    }
+
     void onStatus(QString status)
     {
         if (m_context.m_output && !status.isEmpty() && status != m_last_status)
@@ -1166,7 +1198,19 @@ private Q_SLOTS:
 
     void onFinished()
     {
+        m_interrupt.uninstall();
         auto resolve = std::move(m_resolve);
+        if (m_interrupted ||
+            (resolve && resolve->getState() == Task::State::AbortedByUser))
+        {
+            if (m_context.m_output)
+            {
+                m_context.m_output->writeError(ExitCode::GeneralFailure,
+                                               u"Interrupted."_s);
+            }
+            finish(ExitCode::GeneralFailure);
+            return;
+        }
         if (!resolve || !m_context.m_output)
         {
             if (m_context.m_output)
@@ -1282,6 +1326,8 @@ private Q_SLOTS:
 private:
     Context m_context;
     QString m_last_status;
+    InterruptWatcher m_interrupt;
+    bool m_interrupted = false;
     unique_qobject_ptr<ModPlatform::ModpackResolveTask> m_resolve;
 };
 
