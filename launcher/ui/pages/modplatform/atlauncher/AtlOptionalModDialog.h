@@ -38,13 +38,14 @@
 #include <memory>
 #include <QDialog>
 #include <QAbstractListModel>
-#include <QMap>
 #include <QString>
 #include <QVariant>
 #include <QVector>
 
+#include "QObjectPtr.h"
+#include "modplatform/atlauncher/ATLOptionalModSelection.h"
 #include "modplatform/atlauncher/ATLPackManifest.h"
-#include "net/NetJob.h"
+#include "modplatform/atlauncher/ATLShareCode.h"
 
 namespace Ui
 {
@@ -95,20 +96,15 @@ public Q_SLOTS:
 
 private:
     void toggleMod(const ATLauncher::VersionMod& mod, int index);
-    void setMod(const ATLauncher::VersionMod& mod, int index, bool enable,
-                bool notify = true);
+    void setMod(int index, bool enable, bool notify = true);
 
 private:
-    NetJob::Ptr m_jobPtr;
+    unique_qobject_ptr<ATLauncher::ShareCodeFetchTask> m_share_code_task;
 
     QString m_pack_name;
     QString m_pack_safe_name;
     ATLauncher::PackVersion m_version;
-    QVector<ATLauncher::VersionMod> m_mods;
-
-    QMap<QString, bool> m_selection;
-    QMap<QString, int> m_index;
-    QMap<QString, QVector<QString>> m_dependants;
+    ATLauncher::OptionalModSelection m_selection;
 };
 
 class AtlOptionalModDialog : public QDialog

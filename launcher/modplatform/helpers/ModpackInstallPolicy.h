@@ -58,6 +58,7 @@ enum class ActionRequiredKind
     UntrustedMods,
     MissingIndexFile,
     DangerousOverride,
+    LoaderVersionRequired,
     CurseForgeKeyRequired,
 };
 
@@ -67,6 +68,7 @@ struct ModpackActionRequired
     QString message;
     QList<BlockedModInfo> blocked_mods;
     QList<UntrustedModInfo> untrusted_mods;
+    QStringList available_loader_versions;
 
     [[nodiscard]] bool active() const noexcept
     {

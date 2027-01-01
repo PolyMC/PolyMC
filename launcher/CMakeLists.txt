@@ -125,6 +125,7 @@ set(LAUNCHER_SOURCES
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp
     modplatform/ResolveDependenciesTask.cpp
+    modplatform/atlauncher/ATLOptionalModSelection.cpp
     modplatform/atlauncher/ATLPackIndex.cpp
     modplatform/atlauncher/ATLPackInstallTask.cpp
     modplatform/atlauncher/ATLPackManifest.cpp

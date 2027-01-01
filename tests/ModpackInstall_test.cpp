@@ -36,6 +36,9 @@
 #include "cli/Parser.h"
 #include "cli/Registry.h"
 #include "minecraft/MinecraftInstance.h"
+#include "modplatform/atlauncher/ATLOptionalModSelection.h"
+#include "modplatform/atlauncher/ATLPackInstallTask.h"
+#include "modplatform/atlauncher/ATLShareCode.h"
 #include "modplatform/helpers/ModpackInstallPolicy.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
 #include "settings/SettingsObject.h"
@@ -167,6 +170,330 @@ private Q_SLOTS:
                               u"libraries/local-lib.jar"_s,
                               u"mods/normal.jar"_s,
                               u"patches/net.minecraft.json"_s}));
+    }
+
+    void testAtlOptionalModSelectionAndShareCode()
+    {
+        ATLauncher::VersionMod lib;
+        lib.name = u"SharedLib"_s;
+        lib.optional = true;
+        lib.effectively_hidden = true;
+
+        ATLauncher::VersionMod map_a;
+        map_a.name = u"MapA"_s;
+        map_a.optional = true;
+        map_a.selected = true;
+        map_a.recommended = true;
+        map_a.group = u"maps"_s;
+        map_a.depends = {u"SharedLib"_s};
+
+        ATLauncher::VersionMod map_b;
+        map_b.name = u"MapB"_s;
+        map_b.optional = true;
+        map_b.group = u"maps"_s;
+        map_b.warning = u"beta"_s;
+
+        ATLauncher::VersionMod addon;
+        addon.name = u"MapAAddon"_s;
+        addon.optional = true;
+        addon.depends = {u"MapA"_s};
+
+        ATLauncher::PackVersion version;
+        version.warnings.insert(u"beta"_s, u"Experimental mod"_s);
+        version.mods = {lib, map_a, map_b, addon};
+
+        ATLauncher::OptionalModSelection sel(
+            ATLauncher::collectOptionalMods(version));
+        // Default selection enables MapA and its hidden dependency SharedLib.
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s}));
+
+        // Enabling MapAAddon succeeds and keeps MapA + SharedLib.
+        sel.setMod(sel.indexOf(u"MapAAddon"_s), true);
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s, u"MapAAddon"_s}));
+
+        // Enabling MapB (same group as MapA) disables MapA, cascades to
+        // MapAAddon, and disables effectively_hidden SharedLib.
+        sel.setMod(sel.indexOf(u"MapB"_s), true);
+        QCOMPARE(sel.selectedMods(), QVector<QString>({u"MapB"_s}));
+        QCOMPARE(sel.warningsForSelected(version),
+                 QStringList({u"MapB: Experimental mod"_s}));
+
+        // Explicit selection validates names and pulls dependencies.
+        QVERIFY(!sel.applyExplicitMods({u"NoSuchMod"_s}));
+        QVERIFY(sel.applyExplicitMods({u"mapaaddon"_s}));
+        QCOMPARE(sel.selectedMods(),
+                 QVector<QString>({u"SharedLib"_s, u"MapA"_s, u"MapAAddon"_s}));
+
+        // Mutually exclusive group conflicts (direct and via dependency) fail
+        // with an error naming the dropped mod instead of silently dropping it.
+        const auto direct_conflict =
+            sel.applyExplicitMods({u"MapA"_s, u"MapB"_s});
+        QVERIFY(!direct_conflict);
+        QVERIFY(direct_conflict.error().contains(u"MapA"_s));
+
+        const auto dep_conflict =
+            sel.applyExplicitMods({u"MapB"_s, u"MapAAddon"_s});
+        QVERIFY(!dep_conflict);
+        QVERIFY(dep_conflict.error().contains(u"MapB"_s));
+
+        const auto reverse_dep_conflict =
+            sel.applyExplicitMods({u"MapAAddon"_s, u"MapB"_s});
+        QVERIFY(!reverse_dep_conflict);
+        QVERIFY(reverse_dep_conflict.error().contains(u"MapAAddon"_s));
+
+        // Share code JSON parsing and application.
+        const QByteArray good_reply =
+            "{"
+            "\"error\":false,"
+            "\"code\":200,"
+            "\"message\":null,"
+            "\"data\":{"
+            "\"pack\":\"Example Pack\","
+            "\"version\":\"1.2.3\","
+            "\"mods\":{\"optional\":["
+            "{\"name\":\"MapB\",\"selected\":true},"
+            "{\"name\":\"MapA\",\"selected\":false}"
+            "]}"
+            "}"
+            "}";
+        const auto parsed = ATLauncher::parseShareCodeReply(good_reply);
+        QVERIFY(static_cast<bool>(parsed));
+        QVERIFY(ATLauncher::shareCodeMatchesPack(
+            parsed.value(), u"Example Pack"_s, u"ExamplePack"_s));
+        QVERIFY(!ATLauncher::shareCodeMatchesPack(
+            parsed.value(), u"Other Pack"_s, u"OtherPack"_s));
+
+        sel.applyShareCode(parsed.value());
+        QCOMPARE(sel.selectedMods(), QVector<QString>({u"MapB"_s}));
+
+        const QByteArray error_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":404,"
+            "\"message\":\"Share code not found\""
+            "}";
+        bool api_not_found = false;
+        const auto err =
+            ATLauncher::parseShareCodeReply(error_reply, &api_not_found);
+        QVERIFY(!err);
+        QVERIFY(api_not_found);
+        QCOMPARE(err.error(), u"Share code not found"_s);
+
+        // Non-404 API error does not flag api_not_found, while 410 does.
+        const QByteArray gone_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":410,"
+            "\"message\":\"Share code expired\""
+            "}";
+        api_not_found = false;
+        const auto err410 =
+            ATLauncher::parseShareCodeReply(gone_reply, &api_not_found);
+        QVERIFY(!err410);
+        QVERIFY(api_not_found);
+
+        const QByteArray server_err_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":500,"
+            "\"message\":\"Internal error\""
+            "}";
+        api_not_found = true;
+        const auto err500 =
+            ATLauncher::parseShareCodeReply(server_err_reply, &api_not_found);
+        QVERIFY(!err500);
+        QVERIFY(!api_not_found);
+
+        // Empty share_code.pack must never match any pack.
+        ATLauncher::ShareCode empty_pack_code;
+        empty_pack_code.pack = QString();
+        QVERIFY(!ATLauncher::shareCodeMatchesPack(
+            empty_pack_code, u"Example Pack"_s, u"ExamplePack"_s));
+
+        // applyExplicitMods rolls back selection cleanly on conflict.
+        {
+            const auto before = sel.selectedMods();
+            QVERIFY(!sel.applyExplicitMods({u"MapA"_s, u"MapB"_s}));
+            QCOMPARE(sel.selectedMods(), before);
+        }
+
+        // Cyclic exclusive-group + dependency edges must terminate cleanly
+        // without stack overflow or unsatisfied dependencies.
+        {
+            ATLauncher::VersionMod cyc_a;
+            cyc_a.name = u"CycA"_s;
+            cyc_a.optional = true;
+            cyc_a.group = u"exclusive"_s;
+            cyc_a.depends = {u"CycB"_s};
+
+            ATLauncher::VersionMod cyc_b;
+            cyc_b.name = u"CycB"_s;
+            cyc_b.optional = true;
+            cyc_b.group = u"exclusive"_s;
+            cyc_b.depends = {u"CycA"_s};
+
+            ATLauncher::OptionalModSelection cyc_sel({cyc_a, cyc_b});
+            cyc_sel.setMod(cyc_sel.indexOf(u"CycA"_s), true);
+            QVERIFY(cyc_sel.selectedMods().isEmpty());
+        }
+
+        // Self-conflicting mod (depends on another mod in its own exclusive
+        // group) is unsatisfiable and leaves state invariant-clean (no stuck
+        // hidden deps, no group violations).
+        {
+            ATLauncher::VersionMod hidden_dep;
+            hidden_dep.name = u"HiddenDep"_s;
+            hidden_dep.optional = true;
+            hidden_dep.effectively_hidden = true;
+
+            ATLauncher::VersionMod mod_b;
+            mod_b.name = u"PeerB"_s;
+            mod_b.optional = true;
+            mod_b.group = u"grp"_s;
+            mod_b.depends = {u"HiddenDep"_s};
+
+            ATLauncher::VersionMod mod_a;
+            mod_a.name = u"PeerA"_s;
+            mod_a.optional = true;
+            mod_a.group = u"grp"_s;
+            mod_a.depends = {u"HiddenDep"_s, u"PeerB"_s};
+
+            ATLauncher::OptionalModSelection conflict_sel(
+                {hidden_dep, mod_b, mod_a});
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerA"_s), true);
+            QVERIFY(conflict_sel.selectedMods().isEmpty());
+            QVERIFY(!conflict_sel.isSelected(u"HiddenDep"_s));
+
+            // PeerB itself is valid and cleanly enables PeerB + HiddenDep.
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerB"_s), true);
+            QCOMPARE(conflict_sel.selectedMods(),
+                     QVector<QString>({u"HiddenDep"_s, u"PeerB"_s}));
+        }
+
+        // Acyclic DAG counterexamples:
+        // (1) Unsatisfiable B depending on conflicting groups g1/g2 must NOT
+        //     leave Y enabled with disabled dependency Z.
+        {
+            ATLauncher::VersionMod z;
+            z.name = u"Z"_s;
+            z.optional = true;
+            z.group = u"g2"_s;
+
+            ATLauncher::VersionMod y;
+            y.name = u"Y"_s;
+            y.optional = true;
+            y.group = u"g1"_s;
+            y.depends = {u"Z"_s};
+
+            ATLauncher::VersionMod k;
+            k.name = u"K"_s;
+            k.optional = true;
+            k.group = u"g2"_s;
+
+            ATLauncher::VersionMod c;
+            c.name = u"C"_s;
+            c.optional = true;
+            c.depends = {u"Y"_s, u"K"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.group = u"g1"_s;
+            b.depends = {u"C"_s};
+
+            ATLauncher::OptionalModSelection dag_sel({z, y, k, c, b});
+            dag_sel.setMod(dag_sel.indexOf(u"Y"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+            dag_sel.setMod(dag_sel.indexOf(u"B"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+        }
+
+        // (2) Unsatisfiable G2 requiring two hidden/visible peers in group "h"
+        //     must NOT enable both H1 and H2 simultaneously.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.group = u"h"_s;
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.group = u"h"_s;
+
+            ATLauncher::VersionMod g1;
+            g1.name = u"G1"_s;
+            g1.optional = true;
+            g1.group = u"g"_s;
+            g1.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod g2;
+            g2.name = u"G2"_s;
+            g2.optional = true;
+            g2.group = u"g"_s;
+            g2.depends = {u"H1"_s, u"H2"_s};
+
+            ATLauncher::OptionalModSelection grp_sel({h1, h2, g1, g2});
+            grp_sel.setMod(grp_sel.indexOf(u"G1"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+            grp_sel.setMod(grp_sel.indexOf(u"G2"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+        }
+
+        // (3) Mutual cycle of hidden mods H1 <-> H2 depended on by visible A
+        //     must both auto-disable when A is disabled.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.depends = {u"H2"_s};
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.effectively_hidden = true;
+            h2.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod vis;
+            vis.name = u"Vis"_s;
+            vis.optional = true;
+            vis.depends = {u"H1"_s};
+
+            ATLauncher::OptionalModSelection hid_sel({h1, h2, vis});
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), true);
+            QCOMPARE(hid_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"H2"_s, u"Vis"_s}));
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), false);
+            QVERIFY(hid_sel.selectedMods().isEmpty());
+        }
+
+        // Non-exclusive dependency cycle A <-> B stays cleanly toggleable.
+        {
+            ATLauncher::VersionMod a;
+            a.name = u"A"_s;
+            a.optional = true;
+            a.depends = {u"B"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.depends = {u"A"_s};
+
+            ATLauncher::OptionalModSelection loop_sel({a, b});
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), true);
+            QCOMPARE(loop_sel.selectedMods(),
+                     QVector<QString>({u"A"_s, u"B"_s}));
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), false);
+            QVERIFY(loop_sel.selectedMods().isEmpty());
+        }
     }
 
     void testCliModpackParsingAndValidation()
@@ -628,9 +955,14 @@ private Q_SLOTS:
             QVERIFY(QFileInfo::exists(target_file));
         }
 
-        // Technic Solder remembers cancel even while unabortable
+        // ATLauncher and Technic Solder remember cancel even while unabortable
         // (e.g. during unpacking).
         {
+            ATLauncher::PackInstallTask atl(nullptr, u"Pack"_s, u"1.0"_s);
+            QVERIFY(!atl.isAbortRequested());
+            QVERIFY(!atl.abort());
+            QVERIFY(atl.isAbortRequested());
+
             Technic::SolderPackInstallTask solder(nullptr, QUrl(), u"pack"_s,
                                                   u"1.0"_s, u"1.20.1"_s);
             QVERIFY(!solder.isAbortRequested());
