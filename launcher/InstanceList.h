@@ -105,7 +105,9 @@ public:
     QString getStagedInstancePath();
     bool commitStagedInstance(const QString& path, const InstanceName& name,
                               const QString& group, bool overwrite,
-                              const QString& target = QString());
+                              const QString& target = QString(),
+                              bool* permanent = nullptr,
+                              bool* preserved = nullptr);
     bool destroyStagingPath(const QString& path);
 
     int64_t getTotalPlayTime();
