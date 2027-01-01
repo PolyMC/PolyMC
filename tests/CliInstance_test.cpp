@@ -552,11 +552,11 @@ private Q_SLOTS:
                      .exit_code,
                  Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
-                          u"Bad\x1b" "[31mName"_s})
+                          u"Bad\x1b" u"[31mName"_s})
                      .exit_code,
                  Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
-                          u"Bad\x7f" "Name"_s})
+                          u"Bad\x7f" u"Name"_s})
                      .exit_code,
                  Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"--clear"_s},

@@ -5856,8 +5856,28 @@ bool test_legacyImportActionRequiredHint()
                             .toObject()
                             .value("message"_L1)
                             .toString();
+    const QFileInfo pack_info(untrusted_pack);
+    const QString canonical_pack = pack_info.canonicalFilePath();
+    QString quoted_source = canonical_pack.isEmpty()
+                                ? pack_info.absoluteFilePath()
+                                : canonical_pack;
+    bool needs_quotes = false;
+    for (const QChar ch : std::as_const(quoted_source))
+    {
+        if (ch.isSpace() || ch == u'"' || ch == u'\'')
+        {
+            needs_quotes = true;
+            break;
+        }
+    }
+    if (needs_quotes)
+    {
+        quoted_source.replace(u'\\', u"\\\\"_s);
+        quoted_source.replace(u'"', u"\\\""_s);
+        quoted_source = u'"' + quoted_source + u'"';
+    }
     const QString expected_cmd =
-        u"polymc modpack import %1 --allow-untrusted"_s.arg(untrusted_pack);
+        u"polymc modpack import %1 --allow-untrusted"_s.arg(quoted_source);
     if (rc != Cli::toInt(Cli::ExitCode::UserActionNeeded) ||
         !msg.contains(expected_cmd))
     {

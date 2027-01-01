@@ -365,7 +365,7 @@ void ModDownloadTask::executeTask()
 
     const quint64 token = QRandomGenerator::global()->generate64();
     m_staged_path = mods->dir().absoluteFilePath(
-        u".polymc-dl-%1.tmp"_s.arg(token, 16, 16, u'0'));
+        u".polymc-dl-%1.tmp"_s.arg(token, 16, 16, QChar(u'0')));
 
     QNetworkAccessManager* net = m_network;
     if (net == nullptr)
@@ -475,7 +475,7 @@ Result<> ModDownloadTask::commitDownload()
     {
         const quint64 bak_token = QRandomGenerator::global()->generate64();
         backup_path = dir.absoluteFilePath(
-            u".polymc-bak-%1.tmp"_s.arg(bak_token, 16, 16, u'0'));
+            u".polymc-bak-%1.tmp"_s.arg(bak_token, 16, 16, QChar(u'0')));
         if (!FS::replaceFile(target_path, backup_path))
         {
             if (created_index_dir)

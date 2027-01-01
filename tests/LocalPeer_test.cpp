@@ -1,6 +1,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDataStream>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QLocalServer>
@@ -59,7 +60,20 @@ protected:
         ds.writeBytes(m_payload.constData(),
                       static_cast<uint>(m_payload.size()));
         socket.flush();
-        m_wrote = socket.waitForBytesWritten(2000);
+        QDeadlineTimer deadline(2000);
+        while (socket.bytesToWrite() > 0)
+        {
+            const qint64 remaining = deadline.remainingTime();
+            if (remaining <= 0 ||
+                !socket.waitForBytesWritten(static_cast<int>(remaining)))
+            {
+                return;
+            }
+        }
+        m_wrote = (ds.status() == QDataStream::Ok &&
+                   socket.bytesToWrite() == 0 &&
+                   socket.state() == QLocalSocket::ConnectedState &&
+                   socket.error() == QLocalSocket::UnknownSocketError);
         // Close immediately without waiting for ack to exercise server-side
         // disconnect-before-dispatch handling.
         socket.disconnectFromServer();

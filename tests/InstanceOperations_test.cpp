@@ -1054,8 +1054,9 @@ private Q_SLOTS:
                  u"\"plain\""_s);
         QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\"b$c`d\\e%f\ng"_s),
                  u"\"a\\\\\"b\\\\$c\\\\`d\\\\\\\\e%%f g\""_s);
-        QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\tb\x1b" "c\x7f" "d"_s),
-                 u"\"a b c d\""_s);
+        QCOMPARE(
+            DesktopShortcut::quoteDesktopExecArg(u"a\tb\x1b" u"c\x7f" u"d"_s),
+            u"\"a b c d\""_s);
         QCOMPARE(DesktopShortcut::quoteDesktopExecArg(
                      u"x\u0085y\u2028z\u2029w"_s),
                  u"\"x y z w\""_s);
@@ -1142,7 +1143,7 @@ private Q_SLOTS:
 
         // Backslash, leading/trailing space, and C0/C1/Unicode control chars in
         // Name= are escaped/sanitized
-        QVERIFY(inst->setName(u" Bad\\Name\tCtrl\x1b" "End\u2028 "_s));
+        QVERIFY(inst->setName(u" Bad\\Name\tCtrl\x1b" u"End\u2028 "_s));
         const auto escaped_created = DesktopShortcut::create(*inst, opts);
         QVERIFY(escaped_created.hasValue());
         const auto escaped_content = FS::read(escaped_created.value());
@@ -1691,7 +1692,7 @@ private Q_SLOTS:
             for (const QString& bad_uid :
                  {u"org.bad*uid"_s, u"org.bad?uid"_s, u"org.bad<uid"_s,
                   u"org.bad>uid"_s, u"org.bad\"uid"_s, u"org.bad|uid"_s,
-                  u"org.bad#uid"_s, u"org.bad\x7f" "uid"_s, u"foo."_s,
+                  u"org.bad#uid"_s, u"org.bad\x7f" u"uid"_s, u"foo."_s,
                   u"net.minecraft."_s, u"CON"_s, u"NUL.txt"_s, u"COM1"_s,
                   u"fabric"_s, u"Forge"_s, u"minecraft"_s, u"mc"_s})
             {
