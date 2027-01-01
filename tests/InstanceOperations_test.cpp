@@ -241,6 +241,8 @@ private Q_SLOTS:
                  u"\"plain\""_s);
         QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\"b$c`d\\e%f\ng"_s),
                  u"\"a\\\\\"b\\\\$c\\\\`d\\\\\\\\e%%f g\""_s);
+        QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\tb\x1b" "c\x7f" "d"_s),
+                 u"\"a b c d\""_s);
 
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
@@ -262,7 +264,17 @@ private Q_SLOTS:
         missing_opts.executable_path = u"/usr/bin/polymc"_s;
         QVERIFY(!DesktopShortcut::create(*inst, missing_opts).hasValue());
 
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
+        DesktopShortcut::Options win_opts;
+        win_opts.directory = desktop_dir;
+        win_opts.executable_path = QCoreApplication::applicationFilePath();
+        win_opts.data_dir = temp.path();
+        const auto win_created = DesktopShortcut::create(*inst, win_opts);
+        QVERIFY2(win_created.hasValue(),
+                 win_created ? "" : qPrintable(win_created.error()));
+        QVERIFY(QFileInfo::exists(win_created.value()));
+        QVERIFY(win_created.value().endsWith(u".lnk"_s));
+#elif !defined(Q_OS_MACOS)
         DesktopShortcut::Options opts;
         opts.directory = desktop_dir;
         opts.executable_path = u"/opt/PolyMC/polymc"_s;
@@ -305,6 +317,28 @@ private Q_SLOTS:
             QString::fromUtf8(custom_dir_content.value())
                 .contains("Exec=\"/opt/PolyMC/polymc\" -d \"/tmp/my "
                           "data/\\\\$dir\" -l \"my-inst\" %U\n"_L1));
+
+        // Backslash and C0 control chars in Name= are escaped/sanitized
+        QVERIFY(inst->setName(u"Bad\\Name\tCtrl\x1b" "End"_s));
+        const auto escaped_created = DesktopShortcut::create(*inst, opts);
+        QVERIFY(escaped_created.hasValue());
+        const auto escaped_content = FS::read(escaped_created.value());
+        QVERIFY(escaped_content.hasValue());
+        QVERIFY(QString::fromUtf8(escaped_content.value())
+                    .contains("Name=Bad\\\\Name Ctrl End\n"_L1));
+
+        // Pre-existing symlink at .desktop path must be refused without
+        // overwriting the target file
+        const QString victim = FS::pathCombine(temp.path(), u"victim.txt"_s);
+        QVERIFY(FS::write(victim, "keep-me").hasValue());
+        QVERIFY(QFile::remove(escaped_created.value()));
+        QCOMPARE(::symlink(QFile::encodeName(victim).constData(),
+                           QFile::encodeName(escaped_created.value())
+                               .constData()),
+                 0);
+        const auto sym_res = DesktopShortcut::create(*inst, opts);
+        QVERIFY(!sym_res.hasValue());
+        QCOMPARE(FS::read(victim).value(), QByteArray("keep-me"));
 #endif
     }
 

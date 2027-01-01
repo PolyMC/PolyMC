@@ -783,6 +783,11 @@ QString PackInstallTask::getPathForBase(const QString& base) const
 bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
                                  const QString& candidate) const
 {
+    if (InstanceTask::isProtectedWorldPath(deleteTargetRoot(), candidate))
+    {
+        return true;
+    }
+
     for (const auto& item : keeps.files)
     {
         const auto base_path = getPathForBase(item.base);

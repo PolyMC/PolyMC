@@ -2833,6 +2833,22 @@ void MainWindow::checkInstancePathForProblems()
     }
 }
 
+void MainWindow::checkAccountLoadProblems()
+{
+    const AccountList* accounts = APPLICATION->accounts();
+    if (!accounts || !accounts->hasLoadError())
+    {
+        return;
+    }
+    CustomMessageBox::selectable(
+        this, tr("Account list warning"),
+        tr("%1\n\nThe old account file is kept as accounts-damaged.json (or "
+           "with a number) when accounts are saved.")
+            .arg(accounts->loadError()),
+        QMessageBox::Warning)
+        ->open();
+}
+
 void MainWindow::updateStatusCenter()
 {
     m_statusCenter->setVisible(

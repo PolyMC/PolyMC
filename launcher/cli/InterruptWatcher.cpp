@@ -22,6 +22,7 @@
 #include <QMutexLocker>
 #include <QSocketNotifier>
 
+#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <utility>
@@ -44,18 +45,24 @@ namespace InterruptWatcherDetail
 {
 
 #ifndef Q_OS_WIN
+static_assert(std::atomic<bool>::is_always_lock_free,
+              "Interrupt signal handler requires lock-free atomic<bool>");
+
 QMutex g_interrupt_mutex;
 bool g_interrupt_in_use = false;
-volatile sig_atomic_t g_interrupt_write_fd = -1;
+// Process-lifetime self-pipe: never closed after creation so a signal handler
+// executing concurrently on another thread can never write to a reused FD.
+int g_pipe_read_fd = -1;
+int g_pipe_write_fd = -1;
+std::atomic<bool> g_interrupt_armed{false};
 
 void posixInterruptSignalHandler(int sig) noexcept
 {
     const int saved_errno = errno;
-    const int fd = g_interrupt_write_fd;
-    if (fd >= 0)
+    if (g_interrupt_armed.load(std::memory_order_acquire))
     {
         const unsigned char byte = static_cast<unsigned char>(sig);
-        if (::write(fd, &byte, 1) < 0)
+        if (::write(g_pipe_write_fd, &byte, 1) < 0)
         {
         }
     }
@@ -76,6 +83,50 @@ bool setFdFlags(int fd) noexcept
         return false;
     }
     return true;
+}
+
+bool ensureInterruptPipeLocked() noexcept
+{
+    if (g_pipe_read_fd >= 0 && g_pipe_write_fd >= 0)
+    {
+        return true;
+    }
+    int fds[2] = {-1, -1};
+    if (::pipe(fds) != 0)
+    {
+        return false;
+    }
+    if (!setFdFlags(fds[0]) || !setFdFlags(fds[1]))
+    {
+        ::close(fds[0]);
+        ::close(fds[1]);
+        return false;
+    }
+    g_pipe_read_fd = fds[0];
+    g_pipe_write_fd = fds[1];
+    return true;
+}
+
+void drainInterruptPipeLocked() noexcept
+{
+    if (g_pipe_read_fd < 0)
+    {
+        return;
+    }
+    unsigned char buffer[32];
+    for (;;)
+    {
+        const ssize_t n = ::read(g_pipe_read_fd, buffer, sizeof(buffer));
+        if (n > 0)
+        {
+            continue;
+        }
+        if (n == -1 && errno == EINTR)
+        {
+            continue;
+        }
+        break;
+    }
 }
 #else
 QMutex g_win_interrupt_mutex;
@@ -131,20 +182,13 @@ bool InterruptWatcher::install()
         return false;
     }
 
-    int fds[2] = {-1, -1};
-    if (::pipe(fds) != 0)
+    if (!InterruptWatcherDetail::ensureInterruptPipeLocked())
     {
         return false;
     }
-    if (!InterruptWatcherDetail::setFdFlags(fds[0]) ||
-        !InterruptWatcherDetail::setFdFlags(fds[1]))
-    {
-        ::close(fds[0]);
-        ::close(fds[1]);
-        return false;
-    }
-
-    InterruptWatcherDetail::g_interrupt_write_fd = fds[1];
+    InterruptWatcherDetail::drainInterruptPipeLocked();
+    InterruptWatcherDetail::g_interrupt_armed.store(true,
+                                                    std::memory_order_release);
 
     auto saved = std::make_unique<SavedSignals>();
     struct sigaction action{};
@@ -154,25 +198,22 @@ bool InterruptWatcher::install()
 
     if (::sigaction(SIGINT, &action, &saved->m_sigint) != 0)
     {
-        InterruptWatcherDetail::g_interrupt_write_fd = -1;
-        ::close(fds[0]);
-        ::close(fds[1]);
+        InterruptWatcherDetail::g_interrupt_armed.store(
+            false, std::memory_order_release);
         return false;
     }
     if (::sigaction(SIGTERM, &action, &saved->m_sigterm) != 0)
     {
         ::sigaction(SIGINT, &saved->m_sigint, nullptr);
-        InterruptWatcherDetail::g_interrupt_write_fd = -1;
-        ::close(fds[0]);
-        ::close(fds[1]);
+        InterruptWatcherDetail::g_interrupt_armed.store(
+            false, std::memory_order_release);
         return false;
     }
 
     InterruptWatcherDetail::g_interrupt_in_use = true;
-    m_read_fd = fds[0];
-    m_write_fd = fds[1];
     m_saved_signals = std::move(saved);
-    m_notifier = new QSocketNotifier(m_read_fd, QSocketNotifier::Read, this);
+    m_notifier = new QSocketNotifier(InterruptWatcherDetail::g_pipe_read_fd,
+                                     QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated, this,
             &InterruptWatcher::onPipeReadable);
     m_installed = true;
@@ -211,30 +252,22 @@ void InterruptWatcher::uninstall()
 
 #ifndef Q_OS_WIN
     QMutexLocker locker(&InterruptWatcherDetail::g_interrupt_mutex);
-    InterruptWatcherDetail::g_interrupt_write_fd = -1;
     if (m_saved_signals)
     {
         ::sigaction(SIGINT, &m_saved_signals->m_sigint, nullptr);
         ::sigaction(SIGTERM, &m_saved_signals->m_sigterm, nullptr);
         m_saved_signals.reset();
     }
-    InterruptWatcherDetail::g_interrupt_in_use = false;
+    InterruptWatcherDetail::g_interrupt_armed.store(false,
+                                                    std::memory_order_release);
     if (m_notifier)
     {
         m_notifier->setEnabled(false);
         delete m_notifier;
         m_notifier = nullptr;
     }
-    if (m_read_fd >= 0)
-    {
-        ::close(m_read_fd);
-        m_read_fd = -1;
-    }
-    if (m_write_fd >= 0)
-    {
-        ::close(m_write_fd);
-        m_write_fd = -1;
-    }
+    InterruptWatcherDetail::drainInterruptPipeLocked();
+    InterruptWatcherDetail::g_interrupt_in_use = false;
 #else
     SetConsoleCtrlHandler(&InterruptWatcherDetail::winConsoleCtrlHandler,
                           FALSE);
@@ -252,20 +285,6 @@ void InterruptWatcher::onPipeReadable()
     if (m_notifier)
     {
         m_notifier->setEnabled(false);
-    }
-    unsigned char buffer[16];
-    while (m_read_fd >= 0)
-    {
-        const ssize_t n = ::read(m_read_fd, buffer, sizeof(buffer));
-        if (n > 0)
-        {
-            continue;
-        }
-        if (n == -1 && errno == EINTR)
-        {
-            continue;
-        }
-        break;
     }
     uninstall();
     Q_EMIT interrupted();

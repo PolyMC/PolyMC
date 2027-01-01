@@ -17,6 +17,7 @@
 
 #include "cli/Registry.h"
 
+#include "cli/AccountCommands.h"
 #include "cli/InfoCommand.h"
 
 #include <QSet>
@@ -146,6 +147,7 @@ void registerBuiltinCommands(Registry& registry)
 {
     registerInfoCommand(registry);
     // Register additional command groups below (one line per group).
+    registerAccountCommands(registry);
 }
 
 }  // namespace Cli

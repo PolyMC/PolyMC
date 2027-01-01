@@ -37,6 +37,12 @@
 #include <windows.h>
 #include <objbase.h>
 #include <shobjidl.h>
+#elif !defined(Q_OS_MACOS)
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 using namespace Qt::StringLiterals;
@@ -64,17 +70,25 @@ HRESULT createWindowsLink(const LPCWSTR target, const LPCWSTR shortcut,
                                       IID_PPV_ARGS_Helper(&shell_link));
     if (SUCCEEDED(result))
     {
-        IPersistFile* persist_file = nullptr;
-        shell_link->SetPath(target);
-        shell_link->SetArguments(arguments);
-        shell_link->SetDescription(description);
-
-        result = shell_link->QueryInterface(
-            IID_IPersistFile, IID_PPV_ARGS_Helper(&persist_file));
+        result = shell_link->SetPath(target);
         if (SUCCEEDED(result))
         {
-            result = persist_file->Save(shortcut, TRUE);
-            persist_file->Release();
+            result = shell_link->SetArguments(arguments);
+        }
+        if (SUCCEEDED(result))
+        {
+            result = shell_link->SetDescription(description);
+        }
+        if (SUCCEEDED(result))
+        {
+            IPersistFile* persist_file = nullptr;
+            result = shell_link->QueryInterface(
+                IID_IPersistFile, IID_PPV_ARGS_Helper(&persist_file));
+            if (SUCCEEDED(result))
+            {
+                result = persist_file->Save(shortcut, TRUE);
+                persist_file->Release();
+            }
         }
         shell_link->Release();
     }
@@ -123,6 +137,7 @@ QString quoteWindowsCommandLineArg(QString arg)
 }
 #endif
 
+#if !defined(Q_OS_MACOS)
 QString sanitizeShortcutStem(QStringView raw, const QString& fallback)
 {
     QString stem = FS::removeInvalidFilenameChars(raw);
@@ -133,12 +148,18 @@ QString sanitizeShortcutStem(QStringView raw, const QString& fallback)
     }
     return stem;
 }
+#endif
 }  // namespace
 
 QString quoteDesktopExecArg(QString arg)
 {
-    arg.replace(u'\r', u' ');
-    arg.replace(u'\n', u' ');
+    for (QChar& ch : arg)
+    {
+        if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        {
+            ch = u' ';
+        }
+    }
     arg.replace(u'\\', u"\\\\\\\\"_s);
     arg.replace(u'"', u"\\\\\""_s);
     arg.replace(u'`', u"\\\\`"_s);
@@ -231,8 +252,23 @@ Result<QString> create(const MinecraftInstance& instance,
     const QString exec_command =
         options.is_flatpak ? u"flatpak run org.polymc.PolyMC"_s
                            : quoteDesktopExecArg(executable_path);
-    QString desktop_name = name;
-    desktop_name.replace(u'\r', u' ').replace(u'\n', u' ');
+    QString desktop_name;
+    desktop_name.reserve(name.size());
+    for (const QChar ch : name)
+    {
+        if (ch == u'\\')
+        {
+            desktop_name.append(u"\\\\"_s);
+        }
+        else if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        {
+            desktop_name.append(u' ');
+        }
+        else
+        {
+            desktop_name.append(ch);
+        }
+    }
     QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
     if (icon_name.endsWith(".desktop"_L1))
     {
@@ -240,9 +276,36 @@ Result<QString> create(const MinecraftInstance& instance,
     }
 
     const QString shortcut_path = FS::pathCombine(desktop, filename);
-    QFile shortcut_file(shortcut_path);
-    if (!shortcut_file.open(QFile::WriteOnly | QFile::Truncate))
+    if (QFileInfo(shortcut_path).isSymLink())
     {
+        return Unexpected(
+            QObject::tr("Refusing to overwrite symlink '%1'.")
+                .arg(shortcut_path));
+    }
+
+    const QByteArray native_path = QFile::encodeName(shortcut_path);
+    const int fd = ::open(native_path.constData(),
+                          O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC,
+                          0755);
+    if (fd < 0)
+    {
+        const int open_errno = errno;
+        if (open_errno == ELOOP)
+        {
+            return Unexpected(
+                QObject::tr("Refusing to overwrite symlink '%1'.")
+                    .arg(shortcut_path));
+        }
+        return Unexpected(
+            QObject::tr("Failed to write desktop shortcut '%1': %2")
+                .arg(shortcut_path,
+                     QString::fromLocal8Bit(std::strerror(open_errno))));
+    }
+
+    QFile shortcut_file;
+    if (!shortcut_file.open(fd, QFile::WriteOnly, QFileDevice::AutoCloseHandle))
+    {
+        ::close(fd);
         return Unexpected(
             QObject::tr("Failed to write desktop shortcut '%1': %2")
                 .arg(shortcut_path, shortcut_file.errorString()));
@@ -261,19 +324,33 @@ Result<QString> create(const MinecraftInstance& instance,
     out << " -l " << quoteDesktopExecArg(instance_id) << " %U\n"
         << "Terminal=false\n";
     out.flush();
-    const bool write_ok = (out.status() == QTextStream::Ok) &&
-                          (shortcut_file.error() == QFileDevice::NoError);
-    if (write_ok)
+    const bool stream_ok = (out.status() == QTextStream::Ok);
+    const bool flushed = shortcut_file.flush();
+    const bool file_ok = (shortcut_file.error() == QFileDevice::NoError);
+    bool perms_ok = true;
+    int perms_errno = 0;
+    if (stream_ok && flushed && file_ok)
     {
-        shortcut_file.setPermissions(shortcut_file.permissions() |
-                                     QFileDevice::ExeOwner);
+        struct stat st{};
+        if (::fstat(fd, &st) != 0 ||
+            ::fchmod(fd, (st.st_mode & 07777) | S_IXUSR) != 0)
+        {
+            perms_ok = false;
+            perms_errno = errno;
+        }
     }
     shortcut_file.close();
+    const bool write_ok = stream_ok && flushed && file_ok && perms_ok &&
+                          (shortcut_file.error() == QFileDevice::NoError);
     if (!write_ok)
     {
+        const QString reason =
+            (!perms_ok && shortcut_file.error() == QFileDevice::NoError)
+                ? QString::fromLocal8Bit(std::strerror(perms_errno))
+                : shortcut_file.errorString();
         return Unexpected(
             QObject::tr("Failed to write desktop shortcut '%1': %2")
-                .arg(shortcut_path, shortcut_file.errorString()));
+                .arg(shortcut_path, reason));
     }
     return shortcut_path;
 #endif
