@@ -18,6 +18,7 @@
 #include "cli/ContentCommands.h"
 
 #include "Application.h"
+#include "BuildConfig.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "ModDownloadTask.h"
@@ -225,13 +226,17 @@ std::optional<Modrinth::Source> resolveModrinthSource(
         app ? Modrinth::allSources()
             : QList<Modrinth::Source>{Modrinth::Source{}};
     const QString normalized_url = Modrinth::normalizeApiUrl(query);
+    const QString official_url =
+        Modrinth::normalizeApiUrl(BuildConfig.MODRINTH_PROD_URL);
 
     QList<Modrinth::Source> exact_matches;
     for (const auto& source : sources)
     {
         if (source.isOfficial() &&
             (query.compare("official"_L1, Qt::CaseInsensitive) == 0 ||
-             query.compare("modrinth"_L1, Qt::CaseInsensitive) == 0))
+             query.compare("modrinth"_L1, Qt::CaseInsensitive) == 0 ||
+             (!official_url.isEmpty() &&
+              normalized_url.compare(official_url, Qt::CaseInsensitive) == 0)))
         {
             exact_matches.append(source);
             continue;
@@ -855,6 +860,10 @@ protected:
     {
         return !changesData();
     }
+    [[nodiscard]] virtual bool validateBeforeLoadFolder()
+    {
+        return true;
+    }
     virtual void onFolderMissing()
     {
     }
@@ -953,12 +962,18 @@ protected:
 
         m_folder_path = folder->m_path;
         m_world_folder = folder->m_world_folder;
+        m_folder_indexed = folder->m_indexed;
 
         if (m_instance->isRunning() && !allowWhileRunning())
         {
             fail(ExitCode::AlreadyRunning,
                  u"Cannot %1 %2 while instance '%3' is running."_s.arg(
                      action(), QString(m_spec.m_plural), m_instance->id()));
+            return false;
+        }
+
+        if (!validateBeforeLoadFolder())
+        {
             return false;
         }
 
@@ -972,7 +987,7 @@ protected:
                                (m_instance && m_instance->settings() &&
                                 m_instance->settings()->isReadOnly());
         m_model = std::make_unique<ResourceFolderModel>(
-            QDir(m_folder_path), m_spec.m_folder_kind, folder->m_indexed,
+            QDir(m_folder_path), m_spec.m_folder_kind, m_folder_indexed,
             nullptr, read_only);
         if (m_spec.m_allow_add_while_running)
         {
@@ -1035,6 +1050,7 @@ protected:
     InstancePtr m_instance;
     QString m_folder_path;
     QString m_world_folder;
+    bool m_folder_indexed = false;
     std::unique_ptr<ResourceFolderModel> m_model;
 
 private Q_SLOTS:
@@ -1610,11 +1626,6 @@ public:
         return true;
     }
 
-    bool changesData(const ParsedCommandArgs& args) const noexcept override
-    {
-        return !args.hasOption(u"dry-run"_s);
-    }
-
     void start(const Context& context) override
     {
         m_targets = context.m_args.m_positional.mid(1);
@@ -1679,6 +1690,90 @@ protected:
     bool allowWhileRunning() const noexcept override
     {
         return m_spec.m_allow_add_while_running;
+    }
+
+    bool validateBeforeLoadFolder() override
+    {
+        if (m_local_mode)
+        {
+            m_validated_local_files.clear();
+            m_validated_local_files.reserve(m_targets.size());
+            const QDir target_dir(m_folder_path);
+            for (const QString& raw : m_targets)
+            {
+                const QString resolved = ContentDetail::resolveUserPath(
+                    m_context.m_original_cwd, raw);
+                const QFileInfo info(resolved);
+                if (!info.exists())
+                {
+                    fail(ExitCode::NotFound,
+                         u"Local file not found: %1"_s.arg(raw));
+                    return false;
+                }
+                if (!info.isReadable())
+                {
+                    fail(ExitCode::GeneralFailure,
+                         u"Local file is not readable: %1"_s.arg(raw));
+                    return false;
+                }
+                Resource check(info);
+                if (!check.valid())
+                {
+                    fail(ExitCode::UsageError,
+                         u"Not a valid resource file or directory: %1"_s.arg(
+                             raw));
+                    return false;
+                }
+                if (const auto target_res = ModDownloadTask::resolveTargetPath(
+                        target_dir, info.fileName());
+                    !target_res)
+                {
+                    fail(ExitCode::UsageError, target_res.error());
+                    return false;
+                }
+                m_validated_local_files.append(info);
+            }
+            return true;
+        }
+
+        m_mc_version = m_context.m_args.optionValue(u"mc-version"_s).trimmed();
+        if (m_mc_version.isEmpty())
+        {
+            m_mc_version = ModPlatform::instanceMcVersion(m_instance.get());
+        }
+
+        m_effective_loaders = ModPlatform::Unspecified;
+        if (m_spec.m_supports_loaders)
+        {
+            if (m_context.m_args.hasOption(u"loader"_s))
+            {
+                m_effective_loaders = m_explicit_loaders;
+            }
+            else
+            {
+                m_effective_loaders =
+                    ModPlatform::instanceModLoaders(m_instance.get());
+                if (m_effective_loaders == ModPlatform::Unspecified &&
+                    !m_context.m_args.hasOption(u"allow-no-loader"_s))
+                {
+                    fail(ExitCode::UserActionNeeded,
+                         u"No recognized mod loader detected on instance '%1'. "
+                         "Pass '--loader <loader>' or '--allow-no-loader' to "
+                         "continue."_s.arg(m_instance->id()));
+                    return false;
+                }
+            }
+        }
+
+        if (m_provider == ModPlatform::Provider::FLAME &&
+            !ContentDetail::hasFlameSupport(m_context.m_app))
+        {
+            fail(ExitCode::AuthFailure,
+                 u"CurseForge API key is not configured."_s);
+            return false;
+        }
+
+        return true;
     }
 
     void onModelReady() override
@@ -1929,44 +2024,11 @@ private:
 
     void installLocalTargets()
     {
-        QList<QFileInfo> files;
-        files.reserve(m_targets.size());
-        for (const QString& raw : m_targets)
-        {
-            const QString resolved =
-                ContentDetail::resolveUserPath(m_context.m_original_cwd, raw);
-            const QFileInfo info(resolved);
-            if (!info.exists())
-            {
-                return fail(ExitCode::NotFound,
-                            u"Local file not found: %1"_s.arg(raw));
-            }
-            if (!info.isReadable())
-            {
-                return fail(ExitCode::GeneralFailure,
-                            u"Local file is not readable: %1"_s.arg(raw));
-            }
-            Resource check(info);
-            if (!check.valid())
-            {
-                return fail(
-                    ExitCode::UsageError,
-                    u"Not a valid resource file or directory: %1"_s.arg(raw));
-            }
-            if (const auto target_res = ModDownloadTask::resolveTargetPath(
-                    m_model->dir(), info.fileName());
-                !target_res)
-            {
-                return fail(ExitCode::UsageError, target_res.error());
-            }
-            files.append(info);
-        }
-
         QJsonArray installed;
         QJsonArray failed;
         QStringList installed_names;
         QStringList failed_names;
-        for (const QFileInfo& info : files)
+        for (const QFileInfo& info : std::as_const(m_validated_local_files))
         {
             const QString src_path = info.absoluteFilePath();
             if (const auto install_res = m_model->installResource(src_path);
@@ -2029,42 +2091,6 @@ private:
 
     void startRemoteResolution()
     {
-        m_mc_version = m_context.m_args.optionValue(u"mc-version"_s).trimmed();
-        if (m_mc_version.isEmpty())
-        {
-            m_mc_version = ModPlatform::instanceMcVersion(m_instance.get());
-        }
-
-        m_effective_loaders = ModPlatform::Unspecified;
-        if (m_spec.m_supports_loaders)
-        {
-            if (m_context.m_args.hasOption(u"loader"_s))
-            {
-                m_effective_loaders = m_explicit_loaders;
-            }
-            else
-            {
-                m_effective_loaders =
-                    ModPlatform::instanceModLoaders(m_instance.get());
-                if (m_effective_loaders == ModPlatform::Unspecified &&
-                    !m_context.m_args.hasOption(u"allow-no-loader"_s))
-                {
-                    return fail(
-                        ExitCode::UserActionNeeded,
-                        u"No recognized mod loader detected on instance '%1'. "
-                        "Pass '--loader <loader>' or '--allow-no-loader' to "
-                        "continue."_s.arg(m_instance->id()));
-                }
-            }
-        }
-
-        if (m_provider == ModPlatform::Provider::FLAME &&
-            !ContentDetail::hasFlameSupport(m_context.m_app))
-        {
-            return fail(ExitCode::AuthFailure,
-                        u"CurseForge API key is not configured."_s);
-        }
-
         m_pending_targets = m_targets;
         m_resolved_items.clear();
         m_unresolved_deps.clear();
@@ -2139,6 +2165,7 @@ private:
     }
 
     QStringList m_targets;
+    QList<QFileInfo> m_validated_local_files;
     bool m_local_mode = false;
     ModPlatform::Provider m_provider = ModPlatform::Provider::MODRINTH;
     Modrinth::Source m_source;
@@ -2293,12 +2320,26 @@ public:
         }
 
         m_options.try_other_provider = try_other;
+        m_options.skip_not_installed = true;
         m_requested_items = context.m_args.m_positional.mid(1);
+        for (const QString& query : std::as_const(m_requested_items))
+        {
+            if (query.trimmed().isEmpty())
+            {
+                return fail(context, ExitCode::UsageError,
+                            u"Item name must not be empty."_s);
+            }
+        }
 
         beginLoadFolder(context);
     }
 
 protected:
+    bool skipIfFolderMissing() const noexcept override
+    {
+        return true;
+    }
+
     bool readOnlyModel() const noexcept override
     {
         return m_dry_run;
@@ -2307,6 +2348,39 @@ protected:
     bool allowWhileRunning() const noexcept override
     {
         return m_dry_run;
+    }
+
+    bool validateBeforeLoadFolder() override
+    {
+        if (!m_folder_indexed)
+        {
+            fail(ExitCode::GeneralFailure,
+                 u"Mod metadata is disabled in settings "
+                 "('ModMetadataDisabled=true'); cannot check for updates."_s);
+            return false;
+        }
+        return true;
+    }
+
+    void onFolderMissing() override
+    {
+        if (!m_requested_items.isEmpty())
+        {
+            fail(ExitCode::NotFound,
+                 u"Content '%1' was not found."_s.arg(
+                     m_requested_items.first().trimmed()));
+            return;
+        }
+        m_checked_count = 0;
+        m_succeeded_check_count = 0;
+        m_update_records.clear();
+        m_failed_records.clear();
+        m_skipped_locked.clear();
+        m_unindexed.clear();
+        m_unresolved_deps.clear();
+        m_has_blocked = false;
+        emitSummary(false);
+        finishWithCleanup(ExitCode::Success);
     }
 
     void onModelReady() override
@@ -2718,6 +2792,17 @@ private:
                 u"Skipped %1 update-locked item(s) (pass --include-locked to "
                 "include)."_s.arg(QString::number(m_skipped_locked.size())));
         }
+        for (const auto& unresolved : m_unresolved_deps)
+        {
+            QString note = u"Unresolved dependency '%1' (required by %2): %3"_s
+                               .arg(unresolved.name, unresolved.required_by,
+                                    unresolved.reason);
+            if (!unresolved.url.isEmpty())
+            {
+                note += u" (%1)"_s.arg(unresolved.url);
+            }
+            m_context.m_output->writeStatus(note);
+        }
         writeFailedRecords();
     }
 
@@ -2797,11 +2882,6 @@ public:
         return true;
     }
 
-    bool changesData(const ParsedCommandArgs& args) const noexcept override
-    {
-        return !args.hasOption(u"dry-run"_s);
-    }
-
     void start(const Context& context) override
     {
         m_queries = context.m_args.m_positional.mid(1);
@@ -2818,6 +2898,17 @@ public:
     }
 
 protected:
+    bool skipIfFolderMissing() const noexcept override
+    {
+        return true;
+    }
+
+    void onFolderMissing() override
+    {
+        fail(ExitCode::NotFound,
+             u"Content '%1' was not found."_s.arg(m_queries.first().trimmed()));
+    }
+
     void onModelReady() override
     {
         const auto rows = resolveItems(m_queries);
@@ -2840,6 +2931,7 @@ protected:
             m_enable ? EnableAction::ENABLE : EnableAction::DISABLE;
         QJsonArray results;
         QStringList plain_lines;
+        QStringList changed_before_failure;
 
         for (const int row : *rows)
         {
@@ -2853,11 +2945,24 @@ protected:
                 const QModelIndexList idx_list = {m_model->index(row, 0)};
                 if (!m_model->setResourceEnabled(idx_list, op))
                 {
+                    if (!m_context.m_output->isJson() &&
+                        !changed_before_failure.isEmpty())
+                    {
+                        m_context.m_output->writeStatus(
+                            u"Changed before failure: %1"_s.arg(
+                                changed_before_failure.join(u", "_s)));
+                    }
+                    QJsonObject details = baseResult();
+                    details.insert(u"action"_s, action());
+                    details.insert(u"items"_s, results);
+                    details.insert(u"failedItem"_s, previous_filename);
                     return fail(ExitCode::GeneralFailure,
                                 u"Failed to %1 '%2'."_s.arg(action(),
-                                                            previous_filename));
+                                                            previous_filename),
+                                details);
                 }
                 changed = true;
+                changed_before_failure.append(resource->fileinfo().fileName());
             }
 
             results.append(QJsonObject{
@@ -2948,11 +3053,6 @@ public:
         return true;
     }
 
-    bool changesData(const ParsedCommandArgs& args) const noexcept override
-    {
-        return !args.hasOption(u"dry-run"_s);
-    }
-
     void start(const Context& context) override
     {
         m_queries = context.m_args.m_positional.mid(1);
@@ -2970,9 +3070,20 @@ public:
     }
 
 protected:
+    bool skipIfFolderMissing() const noexcept override
+    {
+        return true;
+    }
+
     bool readOnlyModel() const noexcept override
     {
         return !m_confirmed;
+    }
+
+    void onFolderMissing() override
+    {
+        fail(ExitCode::NotFound,
+             u"Content '%1' was not found."_s.arg(m_queries.first().trimmed()));
     }
 
     void onModelReady() override

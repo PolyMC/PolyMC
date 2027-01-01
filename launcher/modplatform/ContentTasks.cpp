@@ -449,11 +449,7 @@ void ContentResolveTask::onVersionsFinished()
         selected.append({m_pack, m_selected_version});
         m_dep_task = makeUniqueQObjectPtr<ResolveDependenciesTask>(
             std::move(selected), m_instance.data(), std::move(installed));
-        if (!m_request.mc_version.isEmpty() ||
-            m_request.loaders != ModPlatform::Unspecified)
-        {
-            m_dep_task->setTarget(m_request.mc_version, m_request.loaders);
-        }
+        m_dep_task->setTarget(m_request.mc_version, m_request.loaders);
         connect(m_dep_task.get(), &Task::finished, this,
                 &ContentResolveTask::onDependenciesFinished);
         m_dep_task->start();
@@ -551,7 +547,8 @@ void ContentUpdateCheckTask::executeTask()
     QList<Resource*> needs_metadata;
     for (auto* candidate : std::as_const(m_candidates))
     {
-        if (!candidate || candidate->status() == ModStatus::NotInstalled)
+        if (!candidate || (m_options.skip_not_installed &&
+                           candidate->status() == ModStatus::NotInstalled))
         {
             continue;
         }
@@ -637,7 +634,8 @@ bool ContentUpdateCheckTask::isMultiStep() const
     bool needs_metadata = false;
     for (const auto* candidate : m_candidates)
     {
-        if (!candidate || candidate->status() == ModStatus::NotInstalled)
+        if (!candidate || (m_options.skip_not_installed &&
+                           candidate->status() == ModStatus::NotInstalled))
         {
             continue;
         }
@@ -798,10 +796,16 @@ void ContentUpdateCheckTask::onMetadataPhaseFinished()
 
 void ContentUpdateCheckTask::startUpdateChecks()
 {
+    qsizetype skipped_flame_count = 0;
     if (!m_flame_to_update.isEmpty() && !hasFlameSupport())
     {
+        skipped_flame_count = m_flame_to_update.size();
         for (auto* res : std::as_const(m_flame_to_update))
         {
+            if (res)
+            {
+                m_failed_checked_resources.insert(res);
+            }
             m_failed_checks.append(
                 {res, tr("CurseForge requires an API key."), {}});
         }
@@ -810,6 +814,7 @@ void ContentUpdateCheckTask::startUpdateChecks()
 
     if (m_modrinth_to_update.isEmpty() && m_flame_to_update.isEmpty())
     {
+        m_checked_count = skipped_flame_count;
         emitSucceeded();
         return;
     }
@@ -851,7 +856,8 @@ void ContentUpdateCheckTask::startUpdateChecks()
         check_sequence->addTask(std::move(task));
     }
 
-    m_checked_count = m_modrinth_to_update.size() + m_flame_to_update.size();
+    m_checked_count = m_modrinth_to_update.size() + m_flame_to_update.size() +
+                      skipped_flame_count;
     m_active_task = std::move(check_sequence);
     forwardSubtaskSignals(m_active_task.get());
     connect(m_active_task.get(), &Task::finished, this,

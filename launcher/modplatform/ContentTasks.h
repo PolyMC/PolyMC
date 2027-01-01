@@ -197,6 +197,7 @@ public:
         bool try_other_provider = false;
         bool resolve_dependencies = true;
         bool include_locked = false;
+        bool skip_not_installed = false;
     };
 
     struct FailedCheck

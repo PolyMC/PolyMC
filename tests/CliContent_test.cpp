@@ -411,6 +411,14 @@ private Q_SLOTS:
         QVERIFY(registry.find(u"server"_s, u"add"_s)->changesData());
         QVERIFY(registry.find(u"server"_s, u"remove"_s) != nullptr);
         QVERIFY(registry.find(u"server"_s, u"remove"_s)->changesData());
+
+        const auto srv_rm_short = Cli::Parser::parse(
+            {u"polymc"_s, u"server"_s, u"remove"_s, u"inst"_s, u"--index"_s,
+             u"0"_s, u"-y"_s},
+            registry);
+        QCOMPARE(srv_rm_short.m_mode, Cli::ParseMode::Command);
+        QCOMPARE(srv_rm_short.m_command_args.optionValue(u"index"_s), u"0"_s);
+        QVERIFY(srv_rm_short.m_command_args.hasOption(u"yes"_s));
     }
 
     void worldListJsonPlainAndMissing()
@@ -1171,11 +1179,40 @@ private Q_SLOTS:
                      .m_code,
                  Cli::ExitCode::UsageError);
 
-        // Update on empty folder -> Success (0)
+        // Failed/empty commands must NOT eagerly create missing mods/ on disk.
+        QVERIFY(QDir(inst->modsRoot()).removeRecursively());
+        QVERIFY(!QDir(inst->modsRoot()).exists());
+        QCOMPARE(runCli({u"mod"_s, u"disable"_s, u"vanilla"_s, u"missing"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"mod"_s, u"remove"_s, u"vanilla"_s, u"missing"_s,
+                         u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"mod"_s, u"add"_s, u"vanilla"_s, u"--file"_s,
+                         u"does-not-exist.jar"_s},
+                        &list, cwd_dir)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"mod"_s, u"add"_s, u"vanilla"_s, u"--provider"_s,
+                         u"curseforge"_s, u"--loader"_s, u"fabric"_s,
+                         u"jei"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::AuthFailure);
+        QCOMPARE(runCli({u"mod"_s, u"update"_s, u"vanilla"_s, u""_s}, &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QVERIFY(!QDir(inst->modsRoot()).exists());
+
+        // Update on empty/missing folder -> Success (0) without creating mods/
         const auto upd_empty =
             runCli({u"--json"_s, u"mod"_s, u"update"_s, u"vanilla"_s}, &list);
         QCOMPARE(upd_empty.m_code, Cli::ExitCode::Success);
         QCOMPARE(upd_empty.jsonObject().value("checkedCount"_L1).toInt(), 0);
+        QVERIFY(!QDir(inst->modsRoot()).exists());
 
         // Update option validation
         QCOMPARE(runCli({u"mod"_s, u"update"_s, u"vanilla"_s,
@@ -1265,10 +1302,22 @@ private Q_SLOTS:
             QVERIFY(parsed_apply.m_command != nullptr);
             QVERIFY(parsed_apply.m_command->changesData(
                 parsed_apply.m_command_args));
+
+            // Non-update mutating commands always report changesData(args)==true
+            for (const QString& act :
+                 {u"add"_s, u"enable"_s, u"disable"_s, u"remove"_s})
+            {
+                Cli::Command* cmd = reg.find(u"mod"_s, act);
+                QVERIFY(cmd != nullptr);
+                Cli::ParsedCommandArgs fake_args;
+                fake_args.m_options.insert(u"dry-run"_s, {QString()});
+                QVERIFY(cmd->changesData(fake_args));
+            }
         }
 
         // Update-locked CurseForge mod must not trigger missing CF API key
-        // error, and orphan NotInstalled metadata must not leak into --dry-run.
+        // error, and orphan NotInstalled metadata must not leak into --dry-run
+        // or be matched by findResource() (explicit update --dry-run / remove).
         {
             const QString locked_cf_jar =
                 FS::pathCombine(inst->modsRoot(), u"locked-cf.jar"_s);
@@ -1314,7 +1363,26 @@ private Q_SLOTS:
                 dry.jsonObject().value("skippedLocked"_L1).toArray().size(), 2);
             QVERIFY(QFileInfo::exists(
                 FS::pathCombine(index_path, u"orphan-cf.pw.toml"_s)));
+
+            // Explicit lookup of orphan in read-only modes must return NotFound
+            QCOMPARE(runCli({u"mod"_s, u"update"_s, u"vanilla"_s,
+                             u"orphan-cf"_s, u"--dry-run"_s},
+                            &list)
+                         .m_code,
+                     Cli::ExitCode::NotFound);
+            QCOMPARE(runCli({u"mod"_s, u"remove"_s, u"vanilla"_s,
+                             u"orphan-cf"_s},
+                            &list)
+                         .m_code,
+                     Cli::ExitCode::NotFound);
         }
+
+        // Official Modrinth API URL must be accepted by --source
+        QCOMPARE(runCli({u"mod"_s, u"add"_s, u"vanilla"_s, u"--source"_s,
+                         u"https://api.modrinth.com/v2"_s, u"sodium"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UserActionNeeded);
 
         // Strict --offset / --limit reject -0, +1, whitespace
         QCOMPARE(runCli({u"mod"_s, u"search"_s, u"sodium"_s, u"--offset"_s,
@@ -1353,13 +1421,21 @@ private Q_SLOTS:
         QCOMPARE(default_task.targetMcVersion(), u"1.21.1"_s);
         QCOMPARE(default_task.targetLoaders(), ModPlatform::Fabric);
 
-        // With explicit target override, task uses overridden version & loader.
+        // With explicit target override, task uses overridden version & loader,
+        // including Unspecified / empty even when instance is non-null.
         ResolveDependenciesTask override_task({}, mc_inst, {});
         override_task.setTarget(u"1.20.4"_s, ModPlatform::Forge);
         override_task.start();
         QVERIFY(override_task.wasSuccessful());
         QCOMPARE(override_task.targetMcVersion(), u"1.20.4"_s);
         QCOMPARE(override_task.targetLoaders(), ModPlatform::Forge);
+
+        ResolveDependenciesTask unspec_task({}, mc_inst, {});
+        unspec_task.setTarget(QString(), ModPlatform::Unspecified);
+        unspec_task.start();
+        QVERIFY(unspec_task.wasSuccessful());
+        QVERIFY(unspec_task.targetMcVersion().isEmpty());
+        QCOMPARE(unspec_task.targetLoaders(), ModPlatform::Unspecified);
     }
 
     void serverUntrimmedTargetCaseInsensitivePlainOutputAndCorruptDat()

@@ -167,15 +167,8 @@ void ResolveDependenciesTask::executeTask()
     }
     if (m_has_target_override)
     {
-        m_minecraft_version =
-            !m_target_mc_version.isEmpty()
-                ? m_target_mc_version
-                : (instance ? ModPlatform::instanceMcVersion(instance)
-                            : QString());
-        m_loaders = m_target_loaders != ModPlatform::Unspecified
-                        ? m_target_loaders
-                        : (instance ? ModPlatform::instanceModLoaders(instance)
-                                    : ModPlatform::ModLoaderTypes());
+        m_minecraft_version = m_target_mc_version;
+        m_loaders = m_target_loaders;
     }
     else
     {

@@ -617,6 +617,10 @@ ResourceLookupResult findResource(ResourceFolderModel& model, QStringView query)
     for (int i = 0; i < model.rowCount(); ++i)
     {
         const Resource* item = model.at(i);
+        if (!item || item->status() == ModStatus::NotInstalled)
+        {
+            continue;
+        }
         const QString file_name = item->fileinfo().fileName();
         if (file_name == raw)
         {

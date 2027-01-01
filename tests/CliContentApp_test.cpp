@@ -254,7 +254,7 @@ private Q_SLOTS:
         {
             return;
         }
-        qsizetype content_length = 0;
+        qint64 content_length = 0;
         const QList<QByteArray> header_lines = data.left(header_end).split('\n');
         for (const QByteArray& raw_line : header_lines)
         {
@@ -262,10 +262,17 @@ private Q_SLOTS:
             if (line.startsWith("Content-Length:") ||
                 line.startsWith("content-length:"))
             {
-                content_length = line.mid(15).trimmed().toLongLong();
+                bool ok = false;
+                const qint64 parsed = line.mid(15).trimmed().toLongLong(&ok);
+                if (ok && parsed >= 0)
+                {
+                    content_length = parsed;
+                }
             }
         }
-        if (data.size() < header_end + 4 + content_length)
+        const qint64 header_end_i64 = header_end;
+        const qint64 data_size_i64 = data.size();
+        if (data_size_i64 < header_end_i64 + 4 + content_length)
         {
             return;
         }
@@ -1364,8 +1371,20 @@ public:
         return false;
     }
 
-    void start(const Cli::Context& /*context*/) override
+    void start(const Cli::Context& context) override
     {
+        m_inst = context.m_app->instances()->getInstanceById(u"demo"_s);
+        if (!m_inst)
+        {
+            *m_error = u"missing demo instance"_s;
+            finish(Cli::ExitCode::GeneralFailure);
+            return;
+        }
+        if (auto* profile = m_inst->getPackProfile())
+        {
+            (void)profile->ensureLoaded();
+        }
+
         ModPlatform::IndexedPack root_pack;
         root_pack.addonId = u"ROOT1"_s;
         root_pack.slug = u"root"_s;
@@ -1383,10 +1402,10 @@ public:
         root_ver.dependencies.append(dep);
 
         // Unspecified loader + Modrinth pre-release MC version mapping
-        // ("1.21 Pre-Release 2" -> "1.21-pre2") + empty mc_version fallback
+        // ("1.21 Pre-Release 2" -> "1.21-pre2") with a non-null Fabric instance
         m_task_prerel = makeUniqueQObjectPtr<ResolveDependenciesTask>(
             QList<ResolveDependenciesTask::Selected>{{root_pack, root_ver}},
-            nullptr, QList<Mod*>{});
+            m_inst.get(), QList<Mod*>{});
         m_task_prerel->setTarget(u"1.21 Pre-Release 2"_s,
                                  ModPlatform::Unspecified);
         connect(m_task_prerel.get(), &Task::finished, this,
@@ -1425,10 +1444,11 @@ private Q_SLOTS:
         dep.type = ModPlatform::DependencyType::Required;
         root_ver.dependencies.append(dep);
 
-        // Empty mc_version + Unspecified loader must also resolve cleanly.
+        // Empty mc_version + Unspecified loader with non-null instance must
+        // also resolve cleanly (not fall back to instance's 1.21.1 / Fabric).
         m_task_empty = makeUniqueQObjectPtr<ResolveDependenciesTask>(
             QList<ResolveDependenciesTask::Selected>{{root_pack, root_ver}},
-            nullptr, QList<Mod*>{});
+            m_inst.get(), QList<Mod*>{});
         m_task_empty->setTarget(QString(), ModPlatform::Unspecified);
         connect(m_task_empty.get(), &Task::finished, this,
                 &DepCompatProbeCommand::onEmptyFinished);
@@ -1456,6 +1476,7 @@ private:
     quint16 m_port = 0;
     bool* m_ok = nullptr;
     QString* m_error = nullptr;
+    InstancePtr m_inst;
     unique_qobject_ptr<ResolveDependenciesTask> m_task_prerel;
     unique_qobject_ptr<ResolveDependenciesTask> m_task_empty;
 };
