@@ -59,3 +59,15 @@ foreach(test_name IN LISTS TEST_NAMES)
     string(REPLACE "_test" "" display_name "${test_name}")
     add_test(NAME "${display_name}" COMMAND LauncherTests "${test_name}")
 endforeach()
+
+# Skipped on Windows: the WIN32 AttachConsole/freopen_s path redirects stdout
+# away from pipes, so --help output cannot be captured in CI there.
+if(NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    add_test(
+        NAME CliDocsSync
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPOLYMC_EXECUTABLE=$<TARGET_FILE:${Launcher_Name}>"
+            "-DMAN_PAGE=${Launcher_SOURCE_DIR}/program_info/polymc.6.scd"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckCliDocsSync.cmake"
+    )
+endif()
