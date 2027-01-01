@@ -274,9 +274,108 @@ private Q_SLOTS:
             "\"code\":404,"
             "\"message\":\"Share code not found\""
             "}";
-        const auto err = ATLauncher::parseShareCodeReply(error_reply);
+        bool api_not_found = false;
+        const auto err =
+            ATLauncher::parseShareCodeReply(error_reply, &api_not_found);
         QVERIFY(!err);
+        QVERIFY(api_not_found);
         QCOMPARE(err.error(), u"Share code not found"_s);
+
+        // Non-404 API error does not flag api_not_found.
+        const QByteArray server_err_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":500,"
+            "\"message\":\"Internal error\""
+            "}";
+        api_not_found = true;
+        const auto err500 =
+            ATLauncher::parseShareCodeReply(server_err_reply, &api_not_found);
+        QVERIFY(!err500);
+        QVERIFY(!api_not_found);
+
+        // Empty share_code.pack must never match any pack.
+        ATLauncher::ShareCode empty_pack_code;
+        empty_pack_code.pack = QString();
+        QVERIFY(!ATLauncher::shareCodeMatchesPack(
+            empty_pack_code, u"Example Pack"_s, u"ExamplePack"_s));
+
+        // Cyclic exclusive-group + dependency edges must terminate cleanly
+        // without stack overflow or unsatisfied dependencies.
+        {
+            ATLauncher::VersionMod cyc_a;
+            cyc_a.name = u"CycA"_s;
+            cyc_a.optional = true;
+            cyc_a.group = u"exclusive"_s;
+            cyc_a.depends = {u"CycB"_s};
+
+            ATLauncher::VersionMod cyc_b;
+            cyc_b.name = u"CycB"_s;
+            cyc_b.optional = true;
+            cyc_b.group = u"exclusive"_s;
+            cyc_b.depends = {u"CycA"_s};
+
+            ATLauncher::OptionalModSelection cyc_sel({cyc_a, cyc_b});
+            cyc_sel.setMod(cyc_sel.indexOf(u"CycA"_s), true);
+            QVERIFY(cyc_sel.selectedMods().isEmpty());
+        }
+
+        // Non-cyclic group conflict must not leak disabled mod into
+        // m_dependants or leave hidden dependencies stuck enabled.
+        {
+            ATLauncher::VersionMod hidden_dep;
+            hidden_dep.name = u"HiddenDep"_s;
+            hidden_dep.optional = true;
+            hidden_dep.effectively_hidden = true;
+
+            ATLauncher::VersionMod mod_b;
+            mod_b.name = u"PeerB"_s;
+            mod_b.optional = true;
+            mod_b.group = u"grp"_s;
+
+            ATLauncher::VersionMod mod_a;
+            mod_a.name = u"PeerA"_s;
+            mod_a.optional = true;
+            mod_a.group = u"grp"_s;
+            mod_a.depends = {u"PeerB"_s, u"HiddenDep"_s};
+
+            ATLauncher::OptionalModSelection conflict_sel(
+                {hidden_dep, mod_b, mod_a});
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerA"_s), true);
+            QCOMPARE(conflict_sel.selectedMods(), QVector<QString>({u"PeerB"_s}));
+            QVERIFY(!conflict_sel.isSelected(u"HiddenDep"_s));
+
+            // Reverse order (HiddenDep before PeerB): PeerB disables PeerA,
+            // HiddenDep is auto-disabled, and PeerA is not leaked into
+            // PeerB's dependants.
+            ATLauncher::VersionMod mod_a_rev = mod_a;
+            mod_a_rev.depends = {u"HiddenDep"_s, u"PeerB"_s};
+            ATLauncher::OptionalModSelection rev_sel(
+                {hidden_dep, mod_b, mod_a_rev});
+            rev_sel.setMod(rev_sel.indexOf(u"PeerA"_s), true);
+            QCOMPARE(rev_sel.selectedMods(), QVector<QString>({u"PeerB"_s}));
+            QVERIFY(!rev_sel.isSelected(u"HiddenDep"_s));
+        }
+
+        // Non-exclusive dependency cycle A <-> B stays cleanly toggleable.
+        {
+            ATLauncher::VersionMod a;
+            a.name = u"A"_s;
+            a.optional = true;
+            a.depends = {u"B"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.depends = {u"A"_s};
+
+            ATLauncher::OptionalModSelection loop_sel({a, b});
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), true);
+            QCOMPARE(loop_sel.selectedMods(),
+                     QVector<QString>({u"A"_s, u"B"_s}));
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), false);
+            QVERIFY(loop_sel.selectedMods().isEmpty());
+        }
     }
 
     void testCliModpackParsingAndValidation()

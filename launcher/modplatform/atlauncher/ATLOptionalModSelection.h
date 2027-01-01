@@ -36,6 +36,8 @@
 #pragma once
 
 #include <QMap>
+#include <QPair>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -79,6 +81,9 @@ public:
         const PackVersion& version) const;
 
 private:
+    void setModImpl(int index, bool enable, QSet<QPair<int, bool>>& visited,
+                    QVector<int>* changed_rows);
+
     QVector<VersionMod> m_mods;
     QMap<QString, bool> m_selection;
     QMap<QString, int> m_index;

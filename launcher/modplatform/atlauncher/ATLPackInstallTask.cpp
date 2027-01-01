@@ -400,6 +400,11 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 PackInstallTask::~PackInstallTask()
 {
     m_progress_reporter.stop();
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
     if (m_share_code_task && m_share_code_task->isRunning())
     {
         m_share_code_task->disconnect(this);
@@ -434,6 +439,7 @@ void PackInstallTask::disconnectMetaTasks()
 bool PackInstallTask::abort()
 {
     requestAbort();
+    QPointer<PackInstallTask> self(this);
     if (m_share_code_task && m_share_code_task->isRunning())
     {
         return m_share_code_task->abort();
@@ -442,7 +448,10 @@ bool PackInstallTask::abort()
     {
         disconnectMetaTasks();
         m_meta_versions_to_load.clear();
-        emitAborted();
+        if (self && isRunning())
+        {
+            emitAborted();
+        }
         return true;
     }
     if (abortable && jobPtr)
@@ -450,6 +459,50 @@ bool PackInstallTask::abort()
         return jobPtr->abort();
     }
     return false;
+}
+
+Result<> PackInstallTask::applyPreCommitChanges()
+{
+    if (m_install_mode == InstallMode::Reinstall ||
+        m_install_mode == InstallMode::Update)
+    {
+        PTRY(deleteExistingFiles());
+    }
+    if (m_target_instance)
+    {
+        const QDir old_patches_dir(
+            FS::pathCombine(m_target_instance->instanceRoot(), u"patches"_s));
+        if (old_patches_dir.exists())
+        {
+            const auto old_patches = old_patches_dir.entryInfoList(
+                {u"org.multimc.atlauncher.*.json"_s}, QDir::Files);
+            for (const auto& info : old_patches)
+            {
+                if (!FS::deletePath(info.absoluteFilePath()))
+                {
+                    return Unexpected(
+                        tr("Failed to remove old ATLauncher patch '%1'.")
+                            .arg(info.fileName()));
+                }
+            }
+        }
+    }
+    return {};
+}
+
+void PackInstallTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
+                           m_version_name, m_version_name);
+    target->setManagedPackSource({});
 }
 
 void PackInstallTask::executeTask()
@@ -466,6 +519,10 @@ void PackInstallTask::executeTask()
         {
             emitFailed(tr("Target instance no longer exists."));
             return;
+        }
+        if (m_install_mode == InstallMode::Install)
+        {
+            m_install_mode = InstallMode::Update;
         }
     }
     else if (auto existing = APPLICATION->instances()->findManagedPackInstance(
@@ -862,7 +919,7 @@ bool PackInstallTask::isInsideInstance(const QString& path) const
     return FS::isPathInside(deleteTargetRoot(), path);
 }
 
-void PackInstallTask::deleteExistingFiles()
+Result<> PackInstallTask::deleteExistingFiles()
 {
     setStatus(tr("Deleting existing files"));
 
@@ -979,7 +1036,11 @@ void PackInstallTask::deleteExistingFiles()
     // Delete the files
     for (const auto& item : files_to_delete)
     {
-        FS::deletePath(item);
+        if (!FS::deletePath(item))
+        {
+            return Unexpected(
+                tr("Failed to remove old conflicting files."));
+        }
     }
 
     // Prune now-empty subdirectories bottom-up
@@ -1021,6 +1082,7 @@ void PackInstallTask::deleteExistingFiles()
             }
         }
     }
+    return {};
 }
 
 Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
@@ -2169,44 +2231,41 @@ void PackInstallTask::install()
     {
         instance.setName(name());
         instance.setIconKey(m_instIcon);
+        instance.setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
+                                m_version_name, m_version_name);
+        instance_settings->resumeSave();
     }
-    else if (!m_install_policy.isHeadless() && !m_explicit_target)
+    else
     {
-        const QString old_version =
-            m_target_instance->getManagedPackVersionName();
-        if (!old_version.isEmpty() &&
-            m_target_instance->name().contains(old_version) &&
-            askForChangingInstanceName(
-                m_support ? m_support->parentWidget() : nullptr,
-                m_target_instance->name(),
-                name()) == InstanceNameChange::ShouldChange)
+        m_pending_rename = false;
+        if (!m_install_policy.isHeadless() && !m_explicit_target)
         {
-            instance.setName(name());
-            m_target_instance->setName(name());
-        }
-    }
-    instance.setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
-                            m_version_name, m_version_name);
-    instance_settings->resumeSave();
-
-    if (m_install_mode == InstallMode::Reinstall ||
-        m_install_mode == InstallMode::Update)
-    {
-        deleteExistingFiles();
-    }
-    if (m_target_instance)
-    {
-        const QDir old_patches_dir(
-            FS::pathCombine(m_target_instance->instanceRoot(), u"patches"_s));
-        if (old_patches_dir.exists())
-        {
-            const auto old_patches = old_patches_dir.entryInfoList(
-                {u"org.multimc.atlauncher.*.json"_s}, QDir::Files);
-            for (const auto& info : old_patches)
+            const QString old_version =
+                m_target_instance->getManagedPackVersionName();
+            if (!old_version.isEmpty() &&
+                m_target_instance->name().contains(old_version))
             {
-                QFile::remove(info.absoluteFilePath());
+                QPointer<PackInstallTask> self(this);
+                const auto change = askForChangingInstanceName(
+                    m_support ? m_support->parentWidget() : nullptr,
+                    m_target_instance->name(), name());
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                if (isAbortRequested())
+                {
+                    emitAborted();
+                    return;
+                }
+                if (change == InstanceNameChange::ShouldChange)
+                {
+                    m_pending_rename = true;
+                }
             }
         }
+        m_pending_metadata_update = true;
+        QFile::remove(instance_config_path);
         setOverride(true);
     }
 

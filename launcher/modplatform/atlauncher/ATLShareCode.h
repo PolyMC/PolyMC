@@ -45,10 +45,10 @@ struct ShareCode
 };
 
 [[nodiscard]] Result<ShareCode> loadShareCode(
-    const QJsonObject& object) noexcept;
+    const QJsonObject& object, bool* is_not_found = nullptr) noexcept;
 
 [[nodiscard]] Result<ShareCode> parseShareCodeReply(
-    const QByteArray& data) noexcept;
+    const QByteArray& data, bool* is_not_found = nullptr) noexcept;
 
 class ShareCodeFetchTask : public Task
 {

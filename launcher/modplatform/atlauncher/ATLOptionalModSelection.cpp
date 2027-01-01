@@ -75,7 +75,7 @@ bool shareCodeMatchesPack(const ShareCode& share_code, const QString& pack_name,
 {
     if (share_code.pack.isEmpty())
     {
-        return true;
+        return false;
     }
     const QString share_key = normalizePackKey(share_code.pack);
     if (share_key.isEmpty())
@@ -158,7 +158,21 @@ void OptionalModSelection::selectRecommended()
 void OptionalModSelection::setMod(int index, bool enable,
                                   QVector<int>* changed_rows)
 {
+    QSet<QPair<int, bool>> visited;
+    setModImpl(index, enable, visited, changed_rows);
+}
+
+void OptionalModSelection::setModImpl(int index, bool enable,
+                                      QSet<QPair<int, bool>>& visited,
+                                      QVector<int>* changed_rows)
+{
     if (index < 0 || index >= m_mods.size())
+    {
+        return;
+    }
+
+    const QPair<int, bool> visit_key(index, enable);
+    if (visited.contains(visit_key))
     {
         return;
     }
@@ -169,6 +183,7 @@ void OptionalModSelection::setMod(int index, bool enable,
         return;
     }
 
+    visited.insert(visit_key);
     m_selection[mod.name] = enable;
 
     // Disable other mods in the same mutually exclusive group.
@@ -182,13 +197,17 @@ void OptionalModSelection::setMod(int index, bool enable,
             }
             if (mod.group == m_mods.at(i).group)
             {
-                setMod(i, false, changed_rows);
+                setModImpl(i, false, visited, changed_rows);
             }
         }
     }
 
     for (const auto& dependency_name : std::as_const(mod.depends))
     {
+        if (dependency_name == mod.name)
+        {
+            continue;
+        }
         // Only optional mods are in this list; a dependency on a required mod
         // isn't ours to change.
         if (!m_index.contains(dependency_name))
@@ -200,14 +219,27 @@ void OptionalModSelection::setMod(int index, bool enable,
 
         if (enable)
         {
-            setMod(dependency_index, true, changed_rows);
-        }
-
-        // Track dependants of effectively hidden dependencies so they are
-        // disabled again once no selected mod requires them.
-        auto& dependants = m_dependants[dependency_name];
-        if (enable)
-        {
+            setModImpl(dependency_index, true, visited, changed_rows);
+            // Enabling a dependency may have disabled this mod (e.g. via a
+            // mutually exclusive group conflict). Do not record a disabled mod
+            // as a dependant or keep enabling remaining dependencies.
+            if (!m_selection.value(mod.name, false))
+            {
+                if (dependency_mod.effectively_hidden &&
+                    m_dependants.value(dependency_name).isEmpty())
+                {
+                    setModImpl(dependency_index, false, visited, changed_rows);
+                }
+                break;
+            }
+            if (!m_selection.value(dependency_name, false))
+            {
+                // Dependency could not remain enabled (e.g. impossible cyclic
+                // mutually exclusive conflict); disable this mod cleanly.
+                setModImpl(index, false, visited, changed_rows);
+                break;
+            }
+            auto& dependants = m_dependants[dependency_name];
             if (!dependants.contains(mod.name))
             {
                 dependants.append(mod.name);
@@ -215,10 +247,11 @@ void OptionalModSelection::setMod(int index, bool enable,
         }
         else
         {
+            auto& dependants = m_dependants[dependency_name];
             dependants.removeAll(mod.name);
             if (dependency_mod.effectively_hidden && dependants.isEmpty())
             {
-                setMod(dependency_index, false, changed_rows);
+                setModImpl(dependency_index, false, visited, changed_rows);
             }
         }
     }
@@ -234,11 +267,12 @@ void OptionalModSelection::setMod(int index, bool enable,
             {
                 continue;
             }
-            setMod(m_index.value(dependant_name), false, changed_rows);
+            setModImpl(m_index.value(dependant_name), false, visited,
+                       changed_rows);
         }
     }
 
-    if (changed_rows)
+    if (changed_rows && !changed_rows->contains(index))
     {
         changed_rows->append(index);
     }
