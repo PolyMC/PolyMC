@@ -495,8 +495,36 @@ private Q_SLOTS:
                         &list)
                      .m_code,
                  Cli::ExitCode::UsageError);
+        // C1 controls, Unicode line/paragraph separators, untrimmed address,
+        // and control chars in --resource-packs must all be rejected.
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Safe"_s,
+                         u"mc.example.net\u009b31m"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s,
+                         u"Line1\u2028Line2"_s, u"mc.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Good"_s,
+                         u" play.example.net "_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Good"_s,
+                         u"play.example.net\u00A0"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Good"_s,
+                         u"mc.example.net"_s, u"--resource-packs"_s,
+                         u"enabled\n"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
 
-        // Refuse while instance is running
+        // Refuse while instance is running (even when --yes is omitted!)
         inst->setRunning(true);
         const auto while_running =
             runCli({u"--json"_s, u"server"_s, u"add"_s, u"srv"_s, u"Blocked"_s,
@@ -508,6 +536,11 @@ private Q_SLOTS:
                     u"--index"_s, u"0"_s, u"--yes"_s},
                    &list);
         QCOMPARE(rm_running.m_code, Cli::ExitCode::AlreadyRunning);
+        const auto rm_running_no_yes =
+            runCli({u"--json"_s, u"server"_s, u"remove"_s, u"srv"_s,
+                    u"--index"_s, u"0"_s},
+                   &list);
+        QCOMPARE(rm_running_no_yes.m_code, Cli::ExitCode::AlreadyRunning);
         inst->setRunning(false);
 
         // Add a second server with same display name and resource-packs=enabled
@@ -529,7 +562,48 @@ private Q_SLOTS:
                      .toString(),
                  u"enabled"_s);
 
-        // Remove without --yes -> UserActionNeeded (8)
+        // Remove without --yes against missing instance/target or ambiguous
+        // target must report those errors before asking for --yes.
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"remove"_s, u"no-such"_s,
+                         u"two.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"remove"_s, u"srv"_s,
+                         u"missing.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"remove"_s, u"srv"_s,
+                         u"DupName"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+
+        // Strict --index parsing rejects -0, -1, +0, whitespace, and control
+        // chars, while large numeric indices return NotFound.
+        for (const QString& bad_idx :
+             {u"-0"_s, u"-1"_s, u"+0"_s, u" 0\n"_s, u"\t0\r"_s, u"   "_s,
+              u"abc"_s})
+        {
+            QCOMPARE(runCli({u"server"_s, u"remove"_s, u"srv"_s, u"--index"_s,
+                             bad_idx, u"--yes"_s},
+                            &list)
+                         .m_code,
+                     Cli::ExitCode::UsageError);
+        }
+        QCOMPARE(runCli({u"server"_s, u"remove"_s, u"srv"_s, u"--index"_s,
+                         u"2147483648"_s, u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runCli({u"server"_s, u"remove"_s, u"srv"_s, u"--index"_s,
+                         u"99999999999999999999999"_s, u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+
+        // Remove valid unique target without --yes -> UserActionNeeded (8)
         const auto no_yes =
             runCli({u"--json"_s, u"server"_s, u"remove"_s, u"srv"_s,
                     u"two.example.net"_s},
@@ -597,6 +671,95 @@ private Q_SLOTS:
         QVERIFY(first->find("customServerTag") != nullptr);
         constexpr int32_t expected_custom_tag = 777;
         QCOMPARE(first->find("customServerTag")->asInt(), expected_custom_tag);
+    }
+
+    void serverUntrimmedTargetCaseInsensitivePlainOutputAndCorruptDat()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString inst_dir = FS::pathCombine(dir.path(), u"instances"_s);
+        QVERIFY(createTestInstance(inst_dir, u"edge"_s, u"Edge"_s,
+                                   u"1.21.1"_s));
+
+        auto global =
+            createTestGlobalSettings(FS::pathCombine(dir.path(), u"poly.cfg"_s));
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const InstancePtr inst = list.getInstanceById(u"edge"_s);
+        QVERIFY(inst != nullptr);
+
+        // Seed world and test plain-text world list output
+        QVERIFY(createTestWorld(inst->worldDir(), u"w1"_s, u"Plain World"_s));
+        const auto plain_worlds =
+            runCli({u"world"_s, u"list"_s, u"edge"_s}, &list);
+        QCOMPARE(plain_worlds.m_code, Cli::ExitCode::Success);
+        QVERIFY(plain_worlds.m_stdout.contains("Plain World"));
+
+        // Seed servers.dat with a leading/trailing-space name plus normal entry
+        const QString servers_path =
+            ServersFile::pathForGameRoot(inst->gameRoot());
+        NBT::Compound root_nbt;
+        NBT::List srv_list;
+        {
+            NBT::Compound spaced;
+            spaced.set("name", NBT::Tag::makeString(u" Lobby "_s));
+            spaced.set("ip", NBT::Tag::makeString(u"lobby.example.net"_s));
+            srv_list.append(NBT::Tag::makeCompound(std::move(spaced)));
+        }
+        {
+            NBT::Compound mixed;
+            mixed.set("name", NBT::Tag::makeString(u"MainHub"_s));
+            mixed.set("ip", NBT::Tag::makeString(u"hub.example.net"_s));
+            srv_list.append(NBT::Tag::makeCompound(std::move(mixed)));
+        }
+        root_nbt.set("servers", NBT::Tag::makeList(std::move(srv_list)));
+        const auto serialized = NBT::serialize(root_nbt);
+        QVERIFY(bool(serialized));
+        QVERIFY(bool(FS::write(servers_path, serialized.value())));
+
+        // Plain-text server list
+        const auto plain_list =
+            runCli({u"server"_s, u"list"_s, u"edge"_s}, &list);
+        QCOMPARE(plain_list.m_code, Cli::ExitCode::Success);
+        QVERIFY(plain_list.m_stdout.contains("lobby.example.net"));
+        QVERIFY(plain_list.m_stdout.contains("MainHub"));
+
+        // Control chars in remove target must be rejected
+        QCOMPARE(runCli({u"server"_s, u"remove"_s, u"edge"_s, u"MainHub\n"_s,
+                         u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+
+        // Exact untrimmed name removes " Lobby " cleanly
+        const auto rm_spaced = runCli(
+            {u"server"_s, u"remove"_s, u"edge"_s, u" Lobby "_s, u"--yes"_s},
+            &list);
+        QCOMPARE(rm_spaced.m_code, Cli::ExitCode::Success);
+        QVERIFY(rm_spaced.m_stdout.contains("lobby.example.net"));
+
+        // Case-insensitive fallback removes "MainHub" via "mainhub"
+        const auto rm_ci = runCli(
+            {u"server"_s, u"remove"_s, u"edge"_s, u"mainhub"_s, u"--yes"_s},
+            &list);
+        QCOMPARE(rm_ci.m_code, Cli::ExitCode::Success);
+        QVERIFY(rm_ci.m_stdout.contains("hub.example.net"));
+
+        // Corrupt servers.dat fails list/add/remove with GeneralFailure
+        QVERIFY(bool(FS::write(servers_path, QByteArray("corrupt-nbt"))));
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"list"_s, u"edge"_s}, &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"add"_s, u"edge"_s,
+                         u"New"_s, u"new.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"remove"_s, u"edge"_s,
+                         u"--index"_s, u"0"_s, u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
     }
 
     void listCommandsDoNotModifyDiskSnapshot()

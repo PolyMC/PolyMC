@@ -221,7 +221,7 @@ only when a name is ambiguous.
 
 	- *list* <instance>
 	- *add* <instance> <name> <address> [--resource-packs ask|enabled|disabled]
-	- *remove* <instance> [target] [--index n] --yes
+	- *remove* <instance> [target] [--index n] -y/--yes
 
 # EXIT STATUS
 

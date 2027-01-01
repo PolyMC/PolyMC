@@ -32,6 +32,7 @@
 
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -46,7 +47,9 @@ bool hasControlChars(QStringView text) noexcept
 {
     for (const QChar ch : text)
     {
-        if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        const char16_t code = ch.unicode();
+        if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code == 0x2028 ||
+            code == 0x2029)
         {
             return true;
         }
@@ -56,13 +59,29 @@ bool hasControlChars(QStringView text) noexcept
 
 bool isValidServerAddress(QStringView address) noexcept
 {
-    if (address.isEmpty())
+    if (address.isEmpty() || hasControlChars(address))
     {
         return false;
     }
     for (const QChar ch : address)
     {
-        if (ch.isSpace() || ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        if (ch.isSpace())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isAsciiUnsignedInt(QStringView text) noexcept
+{
+    if (text.isEmpty())
+    {
+        return false;
+    }
+    for (const QChar ch : text)
+    {
+        if (ch < u'0' || ch > u'9')
         {
             return false;
         }
@@ -87,6 +106,10 @@ QString acceptsTexturesToString(ServerEntry::AcceptsTextures policy)
 std::optional<ServerEntry::AcceptsTextures> parseAcceptsTextures(
     QStringView value) noexcept
 {
+    if (hasControlChars(value))
+    {
+        return std::nullopt;
+    }
     const QStringView trimmed = value.trimmed();
     if (trimmed.compare("ask"_L1, Qt::CaseInsensitive) == 0 ||
         trimmed.compare("prompt"_L1, Qt::CaseInsensitive) == 0)
@@ -352,7 +375,6 @@ public:
         const QString raw_name = context.m_args.m_positional.value(1);
         const QString raw_address = context.m_args.m_positional.value(2);
         const QString name = raw_name.trimmed();
-        const QString address = raw_address.trimmed();
         if (name.isEmpty() || ServerDetail::hasControlChars(raw_name))
         {
             return fail(
@@ -360,14 +382,14 @@ public:
                 u"Server name must be non-empty and must not contain control "
                 "characters."_s);
         }
-        if (ServerDetail::hasControlChars(raw_address) ||
-            !ServerDetail::isValidServerAddress(address))
+        if (!ServerDetail::isValidServerAddress(raw_address))
         {
             return fail(
                 context, ExitCode::UsageError,
                 u"Server address must be non-empty and must not contain "
                 "whitespace or control characters."_s);
         }
+        const QString& address = raw_address;
 
         ServerEntry::AcceptsTextures policy = ServerEntry::AcceptsTextures::ASK;
         if (context.m_args.hasOption(u"resource-packs"_s))
@@ -488,37 +510,38 @@ public:
                 u"Specify either '<target>' or '--index <n>', not both."_s);
         }
 
-        int requested_index = -1;
+        qint64 requested_index = -1;
+        bool index_overflow = false;
+        QString raw_index;
         QString target;
         if (has_index)
         {
-            const QString raw_index =
-                context.m_args.optionValue(u"index"_s).trimmed();
-            bool ok = false;
-            requested_index = raw_index.toInt(&ok);
-            if (!ok || requested_index < 0)
+            raw_index = context.m_args.optionValue(u"index"_s);
+            if (!ServerDetail::isAsciiUnsignedInt(raw_index))
             {
                 return fail(
                     context, ExitCode::UsageError,
                     u"Invalid '--index' value '%1'. Expected a non-negative "
                     "integer."_s.arg(raw_index));
             }
+            bool ok = false;
+            requested_index = raw_index.toLongLong(&ok, 10);
+            if (!ok)
+            {
+                index_overflow = true;
+            }
         }
         else
         {
-            target = context.m_args.m_positional.at(1).trimmed();
-            if (target.isEmpty())
+            target = context.m_args.m_positional.at(1);
+            if (target.trimmed().isEmpty() ||
+                ServerDetail::hasControlChars(target))
             {
-                return fail(context, ExitCode::UsageError,
-                            u"Server target must not be empty."_s);
+                return fail(
+                    context, ExitCode::UsageError,
+                    u"Server target must be non-empty and must not contain "
+                    "control characters."_s);
             }
-        }
-
-        if (!context.m_args.hasOption(u"yes"_s))
-        {
-            return fail(
-                context, ExitCode::UserActionNeeded,
-                u"Removing a server entry requires '--yes' to confirm."_s);
         }
 
         InstancePtr instance;
@@ -532,15 +555,23 @@ public:
         qsizetype remove_index = -1;
         if (has_index)
         {
-            if (requested_index >= file.m_servers.size())
+            const qint64 server_count = file.m_servers.size();
+            if (index_overflow || requested_index >= server_count)
             {
                 return fail(
                     context, ExitCode::NotFound,
                     u"Server index %1 is out of range (servers.dat has %2 "
-                    "entries)."_s.arg(QString::number(requested_index),
-                                      QString::number(file.m_servers.size())));
+                    "entries)."_s.arg(raw_index,
+                                      QString::number(server_count)));
             }
-            remove_index = requested_index;
+            if constexpr (std::is_same_v<qsizetype, qint64>)
+            {
+                remove_index = requested_index;
+            }
+            else
+            {
+                remove_index = static_cast<qsizetype>(requested_index);
+            }
         }
         else
         {
@@ -570,6 +601,17 @@ public:
                     QJsonObject{{u"matches"_s, match_array}});
             }
             remove_index = matches.front();
+        }
+
+        if (!context.m_args.hasOption(u"yes"_s))
+        {
+            return fail(
+                context, ExitCode::UserActionNeeded,
+                u"Removing a server entry requires '--yes' to confirm."_s,
+                QJsonObject{{u"server"_s,
+                             ServerDetail::serverToJson(
+                                 remove_index,
+                                 file.m_servers.at(remove_index))}});
         }
 
         const ServerEntry removed = file.m_servers.takeAt(remove_index);
