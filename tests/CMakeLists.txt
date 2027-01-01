@@ -13,6 +13,7 @@ set(TEST_SOURCES
     ResourceFolderModel_test.cpp
     InstanceContentClassifier_test.cpp
     InstanceGroups_test.cpp
+    InstanceOperations_test.cpp
     ResourcePackParse_test.cpp
     TexturePackParse_test.cpp
     DataPackParse_test.cpp

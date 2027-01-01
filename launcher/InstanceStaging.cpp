@@ -144,11 +144,25 @@ void InstanceStaging::childSucceeded()
     const unsigned next_backoff = m_backoff * 2;
     m_backoff = qMin(next_backoff, k_max_backoff);
     bool permanent_failure = false;
+    bool group_saved = true;
     if (m_parent->commitStagedInstance(
             m_staging_path, m_instance_name, m_group_name,
             m_child->shouldOverride(), m_child->targetInstanceId(),
-            &permanent_failure, &m_worlds_preserved))
+            &permanent_failure, &m_worlds_preserved, &m_committed_id,
+            &group_saved))
     {
+        if (!group_saved)
+        {
+            emitFailed(
+                m_group_name.isEmpty()
+                    ? tr("Instance '%1' was created, but its group assignment "
+                         "could not be saved.")
+                          .arg(m_committed_id)
+                    : tr("Instance '%1' was created, but its group '%2' could "
+                         "not be saved.")
+                          .arg(m_committed_id, m_group_name));
+            return;
+        }
         emitSucceeded();
         return;
     }

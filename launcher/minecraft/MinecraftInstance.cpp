@@ -386,10 +386,11 @@ QString MinecraftInstance::name() const
     return m_settings->get(u"name"_s).toString();
 }
 
-void MinecraftInstance::setName(const QString& value)
+bool MinecraftInstance::setName(const QString& value)
 {
-    m_settings->set(u"name"_s, value);
+    const bool saved = m_settings->set(u"name"_s, value);
     Q_EMIT propertiesChanged(this);
+    return saved;
 }
 
 QString MinecraftInstance::windowTitle() const
@@ -404,10 +405,11 @@ QString MinecraftInstance::iconKey() const
     return m_settings->get(u"iconKey"_s).toString();
 }
 
-void MinecraftInstance::setIconKey(const QString& value)
+bool MinecraftInstance::setIconKey(const QString& value)
 {
-    m_settings->set(u"iconKey"_s, value);
+    const bool saved = m_settings->set(u"iconKey"_s, value);
     Q_EMIT propertiesChanged(this);
+    return saved;
 }
 
 QString MinecraftInstance::notes() const
@@ -415,9 +417,9 @@ QString MinecraftInstance::notes() const
     return m_settings->get(u"notes"_s).toString();
 }
 
-void MinecraftInstance::setNotes(const QString& value)
+bool MinecraftInstance::setNotes(const QString& value)
 {
-    m_settings->set(u"notes"_s, value);
+    return m_settings->set(u"notes"_s, value);
 }
 
 QString MinecraftInstance::getPreLaunchCommand()

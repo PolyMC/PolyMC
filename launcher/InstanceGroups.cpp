@@ -139,7 +139,7 @@ void InstanceGroups::setCollapsed(const GroupId& group, bool collapsed)
     }
 }
 
-void InstanceGroups::save(const QString& root,
+bool InstanceGroups::save(const QString& root,
                           const QSet<InstanceId>& present) const
 {
     qCDebug(lcLauncher) << "Will save group list now.";
@@ -190,11 +190,10 @@ void InstanceGroups::save(const QString& root,
     {
         qCCritical(lcLauncher)
             << "Failed to write instance group file :" << res.error();
+        return false;
     }
-    else
-    {
-        qCDebug(lcLauncher) << "Group list saved.";
-    }
+    qCDebug(lcLauncher) << "Group list saved.";
+    return true;
 }
 
 void InstanceGroups::load(const QString& root)

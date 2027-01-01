@@ -5,6 +5,7 @@ set(LAUNCHER_SOURCES
     BaseVersionList.cpp
     Commandline.cpp
     DesktopServices.cpp
+    DesktopShortcut.cpp
     FileSystem.cpp
     GZip.cpp
     InstanceCopyTask.cpp

@@ -111,6 +111,52 @@ bool matchesManagedPackScope(const InstancePtr& instance, QStringView type,
     return true;
 }
 
+bool instancePathEntryExists(const QString& path)
+{
+    const QFileInfo info(path);
+    return info.exists() || info.isSymLink() || info.isJunction();
+}
+
+bool isValidInstanceDirName(QStringView name) noexcept
+{
+    if (name.isEmpty() || name == "."_L1 || name == ".."_L1 ||
+        name.contains(u'/') || name.contains(QChar(u'\0')))
+    {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    if (name.contains(u'\\') || name.contains(u':'))
+    {
+        return false;
+    }
+#endif
+    return true;
+}
+
+bool isDirectInstanceChild(const QString& parent_canonical,
+                           const QString& child_path)
+{
+    if (parent_canonical.isEmpty() || child_path.isEmpty())
+    {
+        return false;
+    }
+    const QFileInfo info(child_path);
+    if (!isValidInstanceDirName(info.fileName()))
+    {
+        return false;
+    }
+    const QString parent = QDir(info.path()).canonicalPath();
+    if (parent.isEmpty())
+    {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    return parent.compare(parent_canonical, Qt::CaseInsensitive) == 0;
+#else
+    return parent == parent_canonical;
+#endif
+}
+
 bool isPlainDirectoryInfo(const QFileInfo& info)
 {
     return info.isDir() && !info.isSymLink() && !info.isJunction();
@@ -564,21 +610,22 @@ GroupId InstanceList::getInstanceGroup(const InstanceId& id) const
     return m_groups.groupFor(id);
 }
 
-void InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
+bool InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
 {
     const auto row_it = m_id_to_row.constFind(id);
     if (row_it == m_id_to_row.cend())
     {
         qCDebug(lcLauncher) << "Attempt to set a null instance's group";
-        return;
+        return false;
     }
 
     if (m_groups.setGroup(id, name))
     {
         const int row = row_it.value();
         Q_EMIT dataChanged(index(row), index(row), {GroupRole});
-        saveGroupList();
+        return saveGroupList();
     }
+    return true;
 }
 
 QStringList InstanceList::getGroups() const
@@ -701,6 +748,8 @@ void InstanceList::onPendingTaskFinished()
                                           result.trashed_location,
                                           task.group_name});
                 }
+                Q_EMIT trashInstanceFinished(task.id, true,
+                                             result.trashed_location);
             }
             else
             {
@@ -713,6 +762,7 @@ void InstanceList::onPendingTaskFinished()
                 }
                 Q_EMIT instancesChanged();
                 Q_EMIT trashInstanceFailed(task.id, task.name);
+                Q_EMIT trashInstanceFinished(task.id, false, {});
             }
             return;
 
@@ -726,6 +776,7 @@ void InstanceList::onPendingTaskFinished()
                 }
                 qCDebug(lcLauncher) << "Instance" << task.id
                                     << "has been deleted by the launcher.";
+                Q_EMIT deleteInstanceFinished(task.id, true);
             }
             else
             {
@@ -733,12 +784,13 @@ void InstanceList::onPendingTaskFinished()
                     << "Deletion of instance" << task.id
                     << "has not been completely successful ...";
                 if (!task.group_name.isEmpty() &&
-                    QFileInfo::exists(task.instance_root))
+                    instancePathEntryExists(task.instance_root))
                 {
                     m_groups.setGroup(task.id, task.group_name);
                 }
                 Q_EMIT instancesChanged();
                 Q_EMIT deleteInstanceFailed(task.id, task.name);
+                Q_EMIT deleteInstanceFinished(task.id, false);
             }
             return;
 
@@ -762,16 +814,32 @@ void InstanceList::onPendingTaskFinished()
     }
 }
 
-InstanceList::PendingResult InstanceList::runTrashWorker(QString instance_root)
+InstanceList::PendingResult InstanceList::runTrashWorker(QString inst_dir,
+                                                         QString instance_root)
 {
+    if (!isDirectInstanceChild(inst_dir, instance_root))
+    {
+        qCWarning(lcLauncher)
+            << "Refusing to trash path outside instances directory:"
+            << instance_root;
+        return {false, {}};
+    }
     QString trashed_location;
-    const bool ok = FS::trash(instance_root, &trashed_location);
+    const bool ok = FS::trash(instance_root, &trashed_location) &&
+                    !instancePathEntryExists(instance_root);
     return {ok, std::move(trashed_location)};
 }
 
 InstanceList::PendingResult InstanceList::runDeleteWorker(QString inst_dir,
                                                           QString instance_root)
 {
+    if (!isDirectInstanceChild(inst_dir, instance_root))
+    {
+        qCWarning(lcLauncher)
+            << "Refusing to delete path outside instances directory:"
+            << instance_root;
+        return {false, {}};
+    }
     QString path_to_delete = instance_root;
     const QString temp_root = FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s);
     if (FS::ensureFolderPathExists(temp_root))
@@ -784,7 +852,10 @@ InstanceList::PendingResult InstanceList::runDeleteWorker(QString inst_dir,
             path_to_delete = moved;
         }
     }
-    return {FS::deletePath(path_to_delete), {}};
+    const bool ok = FS::deletePath(path_to_delete) &&
+                    !instancePathEntryExists(instance_root) &&
+                    !instancePathEntryExists(path_to_delete);
+    return {ok, {}};
 }
 
 InstanceList::PendingResult InstanceList::runRestoreWorker(QString trash_path,
@@ -793,8 +864,13 @@ InstanceList::PendingResult InstanceList::runRestoreWorker(QString trash_path,
     return {FS::move(trash_path, poly_path), {}};
 }
 
-void InstanceList::trashInstance(const InstanceId& id)
+bool InstanceList::trashInstance(const InstanceId& id)
 {
+    if (!isValidInstanceDirName(id))
+    {
+        qCWarning(lcLauncher) << "Refusing to trash unsafe instance ID" << id;
+        return false;
+    }
     const GroupId cached_group_id = m_groups.groupFor(id);
     const auto instance = takeInstanceForRemoval(id);
     if (!instance)
@@ -802,17 +878,18 @@ void InstanceList::trashInstance(const InstanceId& id)
         qCDebug(lcLauncher)
             << "Cannot trash instance" << id
             << ". No such instance is present (deleted externally?).";
-        return;
+        return false;
     }
 
     qCDebug(lcLauncher) << "Will trash instance" << id;
     const QString instance_root = instance->instanceRoot();
     PendingTask task{PendingOp::Trash, id,     instance->name(), instance_root,
                      cached_group_id,  nullptr};
-    auto future =
-        QtConcurrent::run(QThreadPool::globalInstance(),
-                          &InstanceList::runTrashWorker, instance_root);
+    auto future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                    &InstanceList::runTrashWorker, m_inst_dir,
+                                    instance_root);
     startPendingTask(std::move(task), std::move(future));
+    return true;
 }
 
 bool InstanceList::trashedSomething() const
@@ -852,8 +929,13 @@ void InstanceList::undoTrashInstance()
     startPendingTask(std::move(task), std::move(future));
 }
 
-void InstanceList::deleteInstance(const InstanceId& id)
+bool InstanceList::deleteInstance(const InstanceId& id)
 {
+    if (!isValidInstanceDirName(id))
+    {
+        qCWarning(lcLauncher) << "Refusing to delete unsafe instance ID" << id;
+        return false;
+    }
     const GroupId cached_group_id = m_groups.groupFor(id);
     const auto instance = takeInstanceForRemoval(id);
     if (!instance)
@@ -861,7 +943,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
         qCDebug(lcLauncher)
             << "Cannot delete instance" << id
             << ". No such instance is present (deleted externally?).";
-        return;
+        return false;
     }
 
     qCDebug(lcLauncher) << "Will delete instance" << id;
@@ -872,6 +954,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
                                     &InstanceList::runDeleteWorker, m_inst_dir,
                                     instance_root);
     startPendingTask(std::move(task), std::move(future));
+    return true;
 }
 
 void InstanceList::rebuildRowIndex()
@@ -1213,21 +1296,21 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
     return instance;
 }
 
-void InstanceList::saveGroupList()
+bool InstanceList::saveGroupList()
 {
     if (m_read_only)
     {
-        return;
+        return true;
     }
     if (!m_instances_probed)
     {
         qCDebug(lcLauncher)
             << "Group saving prevented because we don't know the full list of "
                "instances yet.";
-        return;
+        return true;
     }
     WatchLock lock(*m_watcher, m_inst_dir);
-    m_groups.save(m_inst_dir, m_discovered_ids);
+    return m_groups.save(m_inst_dir, m_discovered_ids);
 }
 
 void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
@@ -1294,7 +1377,8 @@ bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& name,
                                         const QString& group, bool overwrite,
                                         const QString& target, bool* permanent,
-                                        bool* preserved)
+                                        bool* preserved, QString* committed_id,
+                                        bool* group_saved)
 {
     if (permanent != nullptr)
     {
@@ -1330,6 +1414,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         instance_id = FS::dirNameFromString(name.modifiedName(), m_inst_dir);
     }
 
+    bool group_changed = false;
     {
         WatchLock lock(*m_watcher, m_inst_dir);
         const QString destination = FS::pathCombine(m_inst_dir, instance_id);
@@ -1389,10 +1474,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
             {
                 m_groups.load(m_inst_dir);
             }
-            if (!group.isEmpty())
-            {
-                m_groups.setGroup(instance_id, group);
-            }
+            group_changed = m_groups.setGroup(instance_id, group);
         }
 
         m_discovered_ids.insert(instance_id);
@@ -1401,7 +1483,16 @@ bool InstanceList::commitStagedInstance(const QString& path,
         Q_EMIT instanceSelectRequest(instance_id);
     }
 
-    saveGroupList();
+    const bool saved_groups = saveGroupList();
+    if (committed_id)
+    {
+        *committed_id = instance_id;
+    }
+    if (group_saved)
+    {
+        *group_saved =
+            overwrite || (!group_changed && group.isEmpty()) || saved_groups;
+    }
     return true;
 }
 

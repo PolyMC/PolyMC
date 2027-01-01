@@ -158,6 +158,7 @@ public:
 
     [[nodiscard]] int exitCode() const noexcept;
     [[nodiscard]] bool isHeadless() const noexcept;
+    [[nodiscard]] QString customDataDir() const;
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
         const;
