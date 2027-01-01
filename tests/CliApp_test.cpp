@@ -24,16 +24,19 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/auth/AccountList.h"
 #include "tasks/Task.h"
+#include "ui/InstanceWindow.h"
 
 #include <LocalPeer.h>
 
 #include <QAbstractSocket>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDataStream>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -42,6 +45,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMessageBox>
 #include <QMetaObject>
 #include <QMutex>
 #include <QMutexLocker>
@@ -50,6 +54,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QWaitCondition>
+#include <QWidget>
 
 #include <algorithm>
 #include <cstdio>
@@ -59,6 +64,9 @@
 #ifdef Q_OS_WIN
 #include <io.h>
 #else
+#include <cerrno>
+#include <csignal>
+#include <signal.h>
 #include <unistd.h>
 #endif
 
@@ -368,7 +376,7 @@ public:
     }
 
 public Q_SLOTS:
-    void onMessage(const QByteArray& msg)
+    void onMessage(const QByteArray& msg, QByteArray* /*reply*/)
     {
         QMutexLocker locker(&m_mutex);
         m_messages.append(msg);
@@ -407,7 +415,7 @@ protected:
     {
         LocalPeer peer(nullptr, m_app_id);
         PeerMessageCollector collector;
-        QObject::connect(&peer, &LocalPeer::messageReceived, &collector,
+        QObject::connect(&peer, &LocalPeer::requestReceived, &collector,
                          &PeerMessageCollector::onMessage);
         const bool is_server = !peer.isClient();
         {
@@ -1043,7 +1051,7 @@ protected:
         bool listening = false;
         if (peer.tryAcquireLock())
         {
-            const QString sock_name = m_app_id.toString();
+            const QString sock_name = peer.socketPath();
             listening = server.listen(sock_name);
             if (!listening &&
                 server.serverError() == QAbstractSocket::AddressInUseError)
@@ -1376,6 +1384,8 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
         }
 
         const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path()}, nullptr);
+        const int launch_rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"-l"_s, u"demo"_s}, nullptr);
         slow_peer.stop();
 
         if (rc != 0)
@@ -1384,6 +1394,14 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
                          "FAIL [doubleStartSlowPeer]: expected exit 0, got "
                          "%d\n",
                          rc);
+            return false;
+        }
+        if (launch_rc != 0)
+        {
+            std::fprintf(stderr,
+                         "FAIL [doubleStartSlowPeer/-l]: expected exit 0, got "
+                         "%d\n",
+                         launch_rc);
             return false;
         }
     }
@@ -1821,7 +1839,7 @@ protected:
         bool listening = false;
         if (locked)
         {
-            const QString sock_name = m_app_id.toString();
+            const QString sock_name = lock_holder.socketPath();
             QLocalServer::removeServer(sock_name);
             listening = server.listen(sock_name);
         }
@@ -2205,6 +2223,1442 @@ bool test_taskFinishDoesNotDestroyCommandSynchronously()
     return true;
 }
 
+class PeerRequestClientThread : public QThread
+{
+public:
+    PeerRequestClientThread(const ApplicationId& app_id, QByteArray payload,
+                            int timeout_ms)
+        : m_app_id(app_id),
+          m_payload(std::move(payload)),
+          m_timeout_ms(timeout_ms)
+    {
+    }
+
+    LocalPeerRequestStatus status() const noexcept
+    {
+        return m_status;
+    }
+
+    const QByteArray& reply() const noexcept
+    {
+        return m_reply;
+    }
+
+    qint64 elapsedMs() const noexcept
+    {
+        return m_elapsed_ms;
+    }
+
+protected:
+    void run() override
+    {
+        QElapsedTimer timer;
+        timer.start();
+        LocalPeer sender(nullptr, m_app_id);
+        m_status =
+            sender.sendRequestToExisting(m_payload, m_reply, m_timeout_ms);
+        m_elapsed_ms = timer.elapsed();
+    }
+
+private:
+    ApplicationId m_app_id;
+    QByteArray m_payload;
+    int m_timeout_ms = 0;
+    LocalPeerRequestStatus m_status = LocalPeerRequestStatus::Failed;
+    QByteArray m_reply;
+    qint64 m_elapsed_ms = -1;
+};
+
+class DialogPeerDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    DialogPeerDriver(Application* app, const ApplicationId& app_id,
+                     const QByteArray& payload, int client_timeout_ms)
+        : QObject(app),
+          m_app(app),
+          m_client(app_id, payload, client_timeout_ms)
+    {
+    }
+
+    void start()
+    {
+        m_timer.start();
+        m_client.start();
+        QTimer::singleShot(30, this, &DialogPeerDriver::poll);
+    }
+
+    LocalPeerRequestStatus status() const noexcept
+    {
+        return m_client.status();
+    }
+
+    const QByteArray& reply() const noexcept
+    {
+        return m_client.reply();
+    }
+
+    qint64 elapsedMs() const noexcept
+    {
+        return m_client.elapsedMs();
+    }
+
+    bool sawModalDialog() const noexcept
+    {
+        return m_saw_modal_dialog;
+    }
+
+private Q_SLOTS:
+    void poll()
+    {
+        QWidget* modal = QApplication::activeModalWidget();
+        if (modal)
+        {
+            m_saw_modal_dialog = true;
+        }
+
+        // Wait until the peer request client finishes (or times out) before
+        // closing the modal dialog, proving whether the reply arrived while the
+        // dialog was open or blocked until the dialog closed.
+        if (m_client.isFinished())
+        {
+            m_client.wait();
+            if (modal)
+            {
+                if (auto* dlg = qobject_cast<QDialog*>(modal))
+                {
+                    dlg->done(QDialog::Rejected);
+                }
+                else
+                {
+                    modal->close();
+                }
+            }
+            if (m_saw_modal_dialog || m_timer.elapsed() > 1500)
+            {
+                QTimer::singleShot(50, this, &DialogPeerDriver::finishQuit);
+                return;
+            }
+        }
+        else if (m_timer.elapsed() > 3000)
+        {
+            if (modal)
+            {
+                modal->close();
+            }
+        }
+        QTimer::singleShot(30, this, &DialogPeerDriver::poll);
+    }
+
+    void finishQuit()
+    {
+        if (QWidget* modal = QApplication::activeModalWidget())
+        {
+            if (auto* dlg = qobject_cast<QDialog*>(modal))
+            {
+                dlg->done(QDialog::Rejected);
+            }
+            else
+            {
+                modal->close();
+            }
+        }
+        m_app->closeAllWindows();
+        QCoreApplication::exit(0);
+    }
+
+private:
+    Application* m_app = nullptr;
+    PeerRequestClientThread m_client;
+    QElapsedTimer m_timer;
+    bool m_saw_modal_dialog = false;
+};
+
+#ifndef Q_OS_WIN
+class SecondLaunchWhileDialogOpenDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    SecondLaunchWhileDialogOpenDriver(Application* app,
+                                      const ApplicationId& app_id,
+                                      const QByteArray& first_payload,
+                                      const QByteArray& second_payload,
+                                      QString marker_file)
+        : QObject(app),
+          m_app(app),
+          m_first_client(app_id, first_payload, 1000),
+          m_second_client(app_id, second_payload, 1000),
+          m_marker_file(std::move(marker_file))
+    {
+    }
+
+    void start()
+    {
+        m_timer.start();
+        m_first_client.start();
+        QTimer::singleShot(30, this, &SecondLaunchWhileDialogOpenDriver::poll);
+    }
+
+    LocalPeerRequestStatus secondStatus() const noexcept
+    {
+        return m_second_client.status();
+    }
+
+    const QByteArray& secondReply() const noexcept
+    {
+        return m_second_client.reply();
+    }
+
+    bool startedWhileDialogOpen() const noexcept
+    {
+        return m_started_while_dialog_open;
+    }
+
+private Q_SLOTS:
+    void poll()
+    {
+        QWidget* modal = QApplication::activeModalWidget();
+        if (!m_second_started && m_first_client.isFinished() && modal)
+        {
+            m_first_client.wait();
+            m_second_started = true;
+            m_second_timer.start();
+            m_second_client.start();
+        }
+        if (m_second_started && QFileInfo::exists(m_marker_file) && modal)
+        {
+            m_started_while_dialog_open = true;
+            if (m_second_client.isFinished())
+            {
+                m_second_client.wait();
+                closeModalAndQuit();
+                return;
+            }
+        }
+        if ((m_second_started && m_second_timer.elapsed() > 5000) ||
+            m_timer.elapsed() > 10000)
+        {
+            if (m_first_client.isRunning())
+            {
+                m_first_client.wait();
+            }
+            if (m_second_started && m_second_client.isRunning())
+            {
+                m_second_client.wait();
+            }
+            closeModalAndQuit();
+            return;
+        }
+        QTimer::singleShot(30, this, &SecondLaunchWhileDialogOpenDriver::poll);
+    }
+
+    void closeModalAndQuit()
+    {
+        if (QWidget* modal = QApplication::activeModalWidget())
+        {
+            if (auto* dlg = qobject_cast<QDialog*>(modal))
+            {
+                dlg->done(QDialog::Rejected);
+            }
+            else
+            {
+                modal->close();
+            }
+        }
+        m_app->closeAllWindows();
+        QCoreApplication::exit(0);
+    }
+
+private:
+    Application* m_app = nullptr;
+    PeerRequestClientThread m_first_client;
+    PeerRequestClientThread m_second_client;
+    QString m_marker_file;
+    QElapsedTimer m_timer;
+    QElapsedTimer m_second_timer;
+    bool m_second_started = false;
+    bool m_started_while_dialog_open = false;
+};
+#endif
+
+bool writeFakeOfflineAccount(const QString& data_dir);
+bool writeFakeLaunchInstance(const QString& data_dir, const QString& id,
+                             const QString& name, const QString& java_path,
+                             const QByteArray& extra_cfg = QByteArray());
+#ifndef Q_OS_WIN
+bool writeExecutableScript(const QString& path, const QByteArray& content);
+#endif
+
+bool test_peerInteractiveLaunchAndImportReplyBeforeDialog()
+{
+    // Place the data dir outside QDir::tempPath() so MainWindow's startup
+    // checkInstancePathForProblems() does not open a modal warning dialog.
+    QTemporaryDir tmp(QDir::currentPath() + u"/cliapp-dialog-XXXXXX"_s);
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    if (!writeFileWithPastMtime(
+            tmp.path() + u"/polymc.cfg"_s,
+            QByteArray("[General]\n"
+                       "Language=en_US\n"
+                       "AutomaticJava=true\n"
+                       "FlameKeyShouldBeFetchedOnStartup=false\n")))
+    {
+        return false;
+    }
+    if (!writeFileWithPastMtime(
+            tmp.path() + u"/instances/badjvm/instance.cfg"_s,
+            QByteArray("InstanceType=OneSix\n"
+                       "name=Bad JVM\n"
+                       "OverrideJavaArgs=true\n"
+                       "JvmArgs=-Xmx2G\n")))
+    {
+        return false;
+    }
+    if (!writeFileWithPastMtime(
+            tmp.path() + u"/instances/badjvm/mmc-pack.json"_s,
+            QByteArray(R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true}]})")))
+    {
+        return false;
+    }
+    const QString dummy_zip = tmp.path() + u"/pack.zip"_s;
+    if (!writeFileWithPastMtime(dummy_zip, QByteArray("not-a-zip")))
+    {
+        return false;
+    }
+
+    const QString saved_cwd = QDir::currentPath();
+    const QString canonical = QDir(tmp.path()).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+    // 1) Interactive launch whose JVM args trigger a modal QMessageBox must
+    // reply immediately instead of timing out the peer caller.
+    {
+        ApplicationMessage launch_msg;
+        launch_msg.command = u"launch"_s;
+        launch_msg.args.insert(u"id"_s, u"badjvm"_s);
+
+        LocalPeerRequestStatus status = LocalPeerRequestStatus::Failed;
+        QByteArray raw_reply;
+        bool saw_dialog = false;
+        qint64 elapsed_ms = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                std::fprintf(stderr,
+                             "FAIL [peerInteractiveLaunchDialog]: expected "
+                             "StartingUp, got %d\n",
+                             static_cast<int>(app.status()));
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            DialogPeerDriver driver(&app, app_id, launch_msg.serialize(), 1000);
+            driver.start();
+            app.exec();
+            status = driver.status();
+            raw_reply = driver.reply();
+            saw_dialog = driver.sawModalDialog();
+            elapsed_ms = driver.elapsedMs();
+        }
+        QDir::setCurrent(saved_cwd);
+
+        ApplicationMessageReply parsed;
+        if (status != LocalPeerRequestStatus::Ok || !parsed.parse(raw_reply) ||
+            !parsed.ok || parsed.exit_code != 0 || !saw_dialog)
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [peerInteractiveLaunchDialog]: status=%d ok=%d code=%d "
+                "saw_dialog=%d elapsed=%lldms reply=%s\n",
+                static_cast<int>(status), parsed.ok ? 1 : 0, parsed.exit_code,
+                saw_dialog ? 1 : 0, elapsed_ms,
+                raw_reply.constData());
+            return false;
+        }
+    }
+
+    // 2) Import peer message whose NewInstanceDialog is modal must also reply
+    // immediately before opening the dialog.
+    {
+        ApplicationMessage import_msg;
+        import_msg.command = u"import"_s;
+        import_msg.args.insert(u"path"_s, dummy_zip);
+
+        LocalPeerRequestStatus status = LocalPeerRequestStatus::Failed;
+        QByteArray raw_reply;
+        bool saw_dialog = false;
+        qint64 elapsed_ms = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                std::fprintf(stderr,
+                             "FAIL [peerImportDialog]: expected StartingUp, "
+                             "got %d\n",
+                             static_cast<int>(app.status()));
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            DialogPeerDriver driver(&app, app_id, import_msg.serialize(), 1000);
+            driver.start();
+            app.exec();
+            status = driver.status();
+            raw_reply = driver.reply();
+            saw_dialog = driver.sawModalDialog();
+            elapsed_ms = driver.elapsedMs();
+        }
+        QDir::setCurrent(saved_cwd);
+
+        ApplicationMessageReply parsed;
+        if (status != LocalPeerRequestStatus::Ok || !parsed.parse(raw_reply) ||
+            !parsed.ok || parsed.exit_code != 0 || !saw_dialog)
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [peerImportDialog]: status=%d ok=%d code=%d "
+                "saw_dialog=%d elapsed=%lldms reply=%s\n",
+                static_cast<int>(status), parsed.ok ? 1 : 0, parsed.exit_code,
+                saw_dialog ? 1 : 0, elapsed_ms,
+                raw_reply.constData());
+            return false;
+        }
+    }
+
+#ifndef Q_OS_WIN
+    // 3) Leaving badjvm's modal warning dialog open must NOT hold back a later
+    // interactive launch for another instance.
+    {
+        const QString marker_file = tmp.path() + u"/goodinst.started"_s;
+        const QString good_java = tmp.path() + u"/good-java.sh"_s;
+        const QByteArray good_script =
+            u"#!/bin/sh\n"
+                    "for arg in \"$@\"; do\n"
+                    "  case \"$arg\" in\n"
+                    "    *JavaCheck.jar)\n"
+                    "      echo os.arch=amd64\n"
+                    "      echo java.version=21.0.1\n"
+                    "      echo java.vendor=FakeVendor\n"
+                    "      exit 0\n"
+                    "      ;;\n"
+                    "  esac\n"
+                    "done\n"
+                    "echo started > \"%1\"\n"
+                    "exit 0\n"_s
+                .arg(marker_file)
+                .toUtf8();
+        if (!writeExecutableScript(good_java, good_script) ||
+            !writeFakeOfflineAccount(tmp.path()) ||
+            !writeFakeLaunchInstance(tmp.path(), u"goodinst"_s, u"Good Inst"_s,
+                                     good_java))
+        {
+            return false;
+        }
+
+        ApplicationMessage first_msg;
+        first_msg.command = u"launch"_s;
+        first_msg.args.insert(u"id"_s, u"badjvm"_s);
+
+        ApplicationMessage second_msg;
+        second_msg.command = u"launch"_s;
+        second_msg.args.insert(u"id"_s, u"goodinst"_s);
+        second_msg.args.insert(u"mode"_s, u"offline"_s);
+
+        LocalPeerRequestStatus second_status = LocalPeerRequestStatus::Failed;
+        QByteArray second_reply;
+        bool started_while_open = false;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            SecondLaunchWhileDialogOpenDriver driver(
+                &app, app_id, first_msg.serialize(), second_msg.serialize(),
+                marker_file);
+            driver.start();
+            app.exec();
+            second_status = driver.secondStatus();
+            second_reply = driver.secondReply();
+            started_while_open = driver.startedWhileDialogOpen();
+        }
+        QDir::setCurrent(saved_cwd);
+
+        ApplicationMessageReply parsed;
+        if (second_status != LocalPeerRequestStatus::Ok ||
+            !parsed.parse(second_reply) || !parsed.ok || !started_while_open)
+        {
+            std::fprintf(
+                stderr,
+                "FAIL [peerSecondLaunchWhileDialogOpen]: status=%d ok=%d "
+                "started=%d reply=%s\n",
+                static_cast<int>(second_status), parsed.ok ? 1 : 0,
+                started_while_open ? 1 : 0, second_reply.constData());
+            return false;
+        }
+    }
+#endif
+
+    std::fprintf(stderr, "PASS [peerInteractiveLaunchAndImportReplyBeforeDialog]\n");
+    return true;
+}
+
+bool writeFakeOfflineAccount(const QString& data_dir)
+{
+    const QByteArray accounts_json(R"({
+    "accounts": [
+        {
+            "active": true,
+            "entitlement": {
+                "canPlayMinecraft": true,
+                "ownsMinecraft": true
+            },
+            "profile": {
+                "capes": [],
+                "id": "11111111222233334444555566667777",
+                "name": "FakePlayer",
+                "skin": {
+                    "id": "",
+                    "url": "",
+                    "variant": ""
+                }
+            },
+            "type": "Offline",
+            "ygg": {
+                "extra": {
+                    "clientToken": "00000000111122223333444455556666",
+                    "userName": "FakePlayer"
+                },
+                "iat": 1700000000,
+                "token": "offline"
+            }
+        }
+    ],
+    "formatVersion": 3
+})");
+    return writeFileWithPastMtime(data_dir + u"/accounts.json"_s, accounts_json);
+}
+
+bool writeFakeLaunchInstance(const QString& data_dir, const QString& id,
+                             const QString& name, const QString& java_path,
+                             const QByteArray& extra_cfg)
+{
+    const QByteArray asset_json("{\"objects\":{}}");
+    if (!writeFileWithPastMtime(data_dir + u"/assets/indexes/fake.json"_s,
+                                asset_json))
+    {
+        return false;
+    }
+    const QString asset_sha1 = QString::fromLatin1(
+        QCryptographicHash::hash(asset_json, QCryptographicHash::Sha1).toHex());
+    const QString inst_root = data_dir + u"/instances/"_s + id;
+    if (!QDir().mkpath(inst_root + u"/.minecraft"_s))
+    {
+        return false;
+    }
+    static const char k_empty_zip[22] = {
+        'P', 'K', 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    if (!writeFileWithPastMtime(
+            inst_root + u"/libraries/minecraft-1.20.4-client.jar"_s,
+            QByteArray(k_empty_zip, sizeof(k_empty_zip))))
+    {
+        return false;
+    }
+    const QByteArray cfg =
+        u"InstanceType=OneSix\n"
+                "name=%1\n"
+                "OverrideJavaLocation=true\n"
+                "JavaPath=%2\n"
+                "AutoDetectJava=false\n"
+                "MCLaunchMethod=DirectJava\n"_s
+            .arg(name, java_path)
+            .toUtf8() +
+        extra_cfg;
+    if (!writeFileWithPastMtime(inst_root + u"/instance.cfg"_s, cfg))
+    {
+        return false;
+    }
+    if (!writeFileWithPastMtime(
+            inst_root + u"/mmc-pack.json"_s,
+            QByteArray(
+                R"({"components":[{"cachedName":"Minecraft","cachedVersion":"1.20.4","important":true,"uid":"net.minecraft","version":"1.20.4"}],"formatVersion":1})")))
+    {
+        return false;
+    }
+    const QByteArray patch =
+        uR"({"formatVersion":1,"name":"Minecraft","uid":"net.minecraft","version":"1.20.4","type":"release","releaseTime":"2023-12-07T00:00:00+00:00","mainClass":"net.minecraft.client.main.Main","minecraftArguments":"--username ${auth_player_name}","assetIndex":{"id":"fake","sha1":"%1","size":%2,"totalSize":0,"url":"https://example.invalid/fake.json"},"mainJar":{"MMC-filename":"minecraft-1.20.4-client.jar","MMC-hint":"local","name":"com.mojang:minecraft:1.20.4:client"},"libraries":[]})"_s
+            .arg(asset_sha1, QString::number(asset_json.size()))
+            .toUtf8();
+    return writeFileWithPastMtime(inst_root + u"/patches/net.minecraft.json"_s,
+                                  patch);
+}
+
+#ifndef Q_OS_WIN
+bool writeExecutableScript(const QString& path, const QByteArray& content)
+{
+    return writeFileWithPastMtime(path, content) &&
+           QFile::setPermissions(
+               path, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                         QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                         QFileDevice::ExeGroup);
+}
+#endif
+
+#ifndef Q_OS_WIN
+class ConsoleOnErrorPeerDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    ConsoleOnErrorPeerDriver(Application* app, const ApplicationId& app_id,
+                             const QByteArray& payload)
+        : QObject(app), m_app(app), m_client(app_id, payload, 2000)
+    {
+    }
+
+    void start()
+    {
+        m_timer.start();
+        m_client.start();
+        QTimer::singleShot(30, this, &ConsoleOnErrorPeerDriver::poll);
+    }
+
+    LocalPeerRequestStatus status() const noexcept
+    {
+        return m_client.status();
+    }
+
+    const QByteArray& reply() const noexcept
+    {
+        return m_client.reply();
+    }
+
+    bool sawInstanceWindow() const noexcept
+    {
+        return m_saw_instance_window;
+    }
+
+private Q_SLOTS:
+    void poll()
+    {
+        const auto widgets = QApplication::topLevelWidgets();
+        for (QWidget* widget : widgets)
+        {
+            if (qobject_cast<InstanceWindow*>(widget) && widget->isVisible())
+            {
+                m_saw_instance_window = true;
+                break;
+            }
+        }
+        if (m_client.isFinished() &&
+            (m_saw_instance_window || m_timer.elapsed() > 2500))
+        {
+            m_client.wait();
+            m_app->closeAllWindows();
+            QCoreApplication::exit(0);
+            return;
+        }
+        QTimer::singleShot(30, this, &ConsoleOnErrorPeerDriver::poll);
+    }
+
+private:
+    Application* m_app = nullptr;
+    PeerRequestClientThread m_client;
+    QElapsedTimer m_timer;
+    bool m_saw_instance_window = false;
+};
+
+bool test_forwardedLaunchRespectsGuiWindowSettings()
+{
+    QTemporaryDir tmp(QDir::currentPath() + u"/cliapp-fwd-XXXXXX"_s);
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString fake_java = tmp.path() + u"/fake-java-exit7.sh"_s;
+    const QByteArray script(
+        "#!/bin/sh\n"
+        "for arg in \"$@\"; do\n"
+        "  case \"$arg\" in\n"
+        "    *JavaCheck.jar)\n"
+        "      echo os.arch=amd64\n"
+        "      echo java.version=21.0.1\n"
+        "      echo java.vendor=FakeVendor\n"
+        "      exit 0\n"
+        "      ;;\n"
+        "  esac\n"
+        "done\n"
+        "exit 7\n");
+    if (!writeFileWithPastMtime(fake_java, script) ||
+        !QFile::setPermissions(
+            fake_java, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                           QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                           QFileDevice::ExeGroup))
+    {
+        return false;
+    }
+    if (!writeFileWithPastMtime(
+            tmp.path() + u"/polymc.cfg"_s,
+            QByteArray("[General]\n"
+                       "Language=en_US\n"
+                       "AutomaticJava=true\n"
+                       "FlameKeyShouldBeFetchedOnStartup=false\n"
+                       "ShowConsole=false\n"
+                       "ShowConsoleOnError=true\n")) ||
+        !writeFakeOfflineAccount(tmp.path()) ||
+        !writeFakeLaunchInstance(tmp.path(), u"fake-mc"_s, u"Fake MC"_s,
+                                 fake_java))
+    {
+        return false;
+    }
+
+    const QString saved_cwd = QDir::currentPath();
+    const QString canonical = QDir(tmp.path()).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+    ApplicationMessage msg;
+    msg.command = u"launch"_s;
+    msg.args.insert(u"id"_s, u"fake-mc"_s);
+    msg.args.insert(u"mode"_s, u"offline"_s);
+    msg.args.insert(u"noninteractive"_s, u"true"_s);
+
+    LocalPeerRequestStatus status = LocalPeerRequestStatus::Failed;
+    QByteArray raw_reply;
+    bool saw_console = false;
+    {
+        ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+        Application app(argv.m_argc, argv.m_ptrs.data());
+        if (app.status() != Application::StartingUp)
+        {
+            std::fprintf(stderr,
+                         "FAIL [forwardedLaunchShowConsoleOnError]: status=%d\n",
+                         static_cast<int>(app.status()));
+            QDir::setCurrent(saved_cwd);
+            return false;
+        }
+        QMetaObject::invokeMethod(&app, &Application::start,
+                                  Qt::QueuedConnection);
+        ConsoleOnErrorPeerDriver driver(&app, app_id, msg.serialize());
+        driver.start();
+        app.exec();
+        status = driver.status();
+        raw_reply = driver.reply();
+        saw_console = driver.sawInstanceWindow();
+    }
+    QDir::setCurrent(saved_cwd);
+
+    ApplicationMessageReply parsed;
+    if (status != LocalPeerRequestStatus::Ok || !parsed.parse(raw_reply) ||
+        !parsed.ok || parsed.exit_code != 0 || !saw_console)
+    {
+        std::fprintf(stderr,
+                     "FAIL [forwardedLaunchShowConsoleOnError]: status=%d "
+                     "ok=%d code=%d saw_console=%d reply=%s\n",
+                     static_cast<int>(status), parsed.ok ? 1 : 0,
+                     parsed.exit_code, saw_console ? 1 : 0,
+                     raw_reply.constData());
+        return false;
+    }
+
+    std::fprintf(stderr, "PASS [forwardedLaunchRespectsGuiWindowSettings]\n");
+    return true;
+}
+#endif
+
+struct PeerCheckCase
+{
+    const char* m_label = nullptr;
+    QByteArray m_payload;
+    bool m_expect_ok = false;
+    Cli::ExitCode m_expect_code = Cli::ExitCode::GeneralFailure;
+};
+
+class PeerSequenceThread : public QThread
+{
+public:
+    PeerSequenceThread(const ApplicationId& app_id,
+                       QList<PeerCheckCase> cases)
+        : m_app_id(app_id), m_cases(std::move(cases))
+    {
+    }
+
+    bool passed() const noexcept
+    {
+        return m_passed;
+    }
+
+    const QString& failureMessage() const noexcept
+    {
+        return m_failure;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer sender(nullptr, m_app_id);
+        for (const PeerCheckCase& tc : std::as_const(m_cases))
+        {
+            QByteArray raw_reply;
+            const auto status =
+                sender.sendRequestToExisting(tc.m_payload, raw_reply, 2000);
+            ApplicationMessageReply parsed;
+            if (status != LocalPeerRequestStatus::Ok ||
+                !parsed.parse(raw_reply) || parsed.ok != tc.m_expect_ok ||
+                parsed.exit_code != Cli::toInt(tc.m_expect_code))
+            {
+                m_failure = u"%1: status=%2 ok=%3 (expected %4) code=%5 "
+                            "(expected %6) reply=%7"_s.arg(
+                                QString::fromLatin1(tc.m_label),
+                                QString::number(static_cast<int>(status)),
+                                QString::number(parsed.ok ? 1 : 0),
+                                QString::number(tc.m_expect_ok ? 1 : 0),
+                                QString::number(parsed.exit_code),
+                                QString::number(Cli::toInt(tc.m_expect_code)),
+                                QString::fromUtf8(raw_reply));
+                m_passed = false;
+                return;
+            }
+        }
+        m_passed = true;
+    }
+
+private:
+    ApplicationId m_app_id;
+    QList<PeerCheckCase> m_cases;
+    bool m_passed = false;
+    QString m_failure;
+};
+
+class PeerSequenceDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    PeerSequenceDriver(Application* app, const ApplicationId& app_id,
+                       QList<PeerCheckCase> cases, bool close_dialogs)
+        : QObject(app),
+          m_app(app),
+          m_worker(app_id, std::move(cases)),
+          m_close_dialogs(close_dialogs)
+    {
+    }
+
+    void start()
+    {
+        QTimer::singleShot(40, this, &PeerSequenceDriver::launchWorker);
+    }
+
+    bool passed() const noexcept
+    {
+        return m_worker.passed();
+    }
+
+    const QString& failureMessage() const noexcept
+    {
+        return m_worker.failureMessage();
+    }
+
+private Q_SLOTS:
+    void launchWorker()
+    {
+        m_worker.start();
+        QTimer::singleShot(30, this, &PeerSequenceDriver::poll);
+    }
+
+    void poll()
+    {
+        if (!m_worker.isFinished())
+        {
+            QTimer::singleShot(30, this, &PeerSequenceDriver::poll);
+            return;
+        }
+        m_worker.wait();
+        if (m_close_dialogs)
+        {
+            const auto widgets = QApplication::topLevelWidgets();
+            for (QWidget* widget : widgets)
+            {
+                if (auto* dlg = qobject_cast<QDialog*>(widget))
+                {
+                    dlg->done(QDialog::Rejected);
+                }
+            }
+        }
+        QTimer::singleShot(50, this, &PeerSequenceDriver::finishQuit);
+    }
+
+    void finishQuit()
+    {
+        m_app->closeAllWindows();
+        QCoreApplication::exit(0);
+    }
+
+private:
+    Application* m_app = nullptr;
+    PeerSequenceThread m_worker;
+    bool m_close_dialogs = false;
+};
+
+#ifndef Q_OS_WIN
+class PeerLifecycleThread : public QThread
+{
+public:
+    PeerLifecycleThread(const ApplicationId& app_id, QString pid_file)
+        : m_app_id(app_id), m_pid_file(std::move(pid_file))
+    {
+    }
+
+    bool passed() const noexcept
+    {
+        return m_passed;
+    }
+
+    const QString& failureMessage() const noexcept
+    {
+        return m_failure;
+    }
+
+    qint64 observedPid() const noexcept
+    {
+        return m_pid;
+    }
+
+    bool sendExpect(LocalPeer& sender, const char* label,
+                    const ApplicationMessage& msg, bool expect_ok,
+                    Cli::ExitCode expect_code)
+    {
+        QByteArray raw_reply;
+        const auto status =
+            sender.sendRequestToExisting(msg.serialize(), raw_reply, 2000);
+        ApplicationMessageReply parsed;
+        if (status != LocalPeerRequestStatus::Ok || !parsed.parse(raw_reply) ||
+            parsed.ok != expect_ok ||
+            parsed.exit_code != Cli::toInt(expect_code))
+        {
+            m_failure = u"%1: status=%2 ok=%3 code=%4 reply=%5"_s.arg(
+                QString::fromLatin1(label),
+                QString::number(static_cast<int>(status)),
+                QString::number(parsed.ok ? 1 : 0),
+                QString::number(parsed.exit_code), QString::fromUtf8(raw_reply));
+            return false;
+        }
+        return true;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer sender(nullptr, m_app_id);
+
+        ApplicationMessage launch_msg;
+        launch_msg.command = u"launch"_s;
+        launch_msg.args.insert(u"id"_s, u"fake-mc"_s);
+        launch_msg.args.insert(u"mode"_s, u"offline"_s);
+        launch_msg.args.insert(u"noninteractive"_s, u"true"_s);
+        if (!sendExpect(sender, "launch start", launch_msg, true,
+                        Cli::ExitCode::Success))
+        {
+            return;
+        }
+
+        // Wait until the fake game writes its PID file.
+        QElapsedTimer wait_timer;
+        wait_timer.start();
+        while (wait_timer.elapsed() < 5000 && m_pid <= 0)
+        {
+            QFile file(m_pid_file);
+            if (file.open(QIODevice::ReadOnly))
+            {
+                bool ok = false;
+                const qint64 pid =
+                    QString::fromUtf8(file.readAll()).trimmed().toLongLong(&ok);
+                if (ok && pid > 0)
+                {
+                    m_pid = pid;
+                    break;
+                }
+            }
+            QThread::msleep(25);
+        }
+        if (m_pid <= 0)
+        {
+            m_failure = u"fake game never wrote pid file"_s;
+            return;
+        }
+
+        if (!sendExpect(sender, "launch while running", launch_msg, false,
+                        Cli::ExitCode::AlreadyRunning))
+        {
+            return;
+        }
+
+        ApplicationMessage resume_msg;
+        resume_msg.command = u"resume"_s;
+        resume_msg.args.insert(u"id"_s, u"fake-mc"_s);
+        if (!sendExpect(sender, "resume before pause", resume_msg, false,
+                        Cli::ExitCode::GeneralFailure))
+        {
+            return;
+        }
+
+        ApplicationMessage pause_msg;
+        pause_msg.command = u"pause"_s;
+        pause_msg.args.insert(u"id"_s, u"fake-mc"_s);
+        if (!sendExpect(sender, "pause running", pause_msg, true,
+                        Cli::ExitCode::Success))
+        {
+            return;
+        }
+        if (!sendExpect(sender, "pause already paused", pause_msg, false,
+                        Cli::ExitCode::GeneralFailure))
+        {
+            return;
+        }
+        if (!sendExpect(sender, "resume paused", resume_msg, true,
+                        Cli::ExitCode::Success))
+        {
+            return;
+        }
+
+        ApplicationMessage kill_msg;
+        kill_msg.command = u"kill"_s;
+        kill_msg.args.insert(u"id"_s, u"fake-mc"_s);
+        if (!sendExpect(sender, "kill running", kill_msg, true,
+                        Cli::ExitCode::Success))
+        {
+            return;
+        }
+
+        // Wait briefly for the process exit signal to update instance state.
+        QElapsedTimer stop_timer;
+        stop_timer.start();
+        bool saw_stopped = false;
+        while (stop_timer.elapsed() < 3000)
+        {
+            QByteArray raw_reply;
+            const auto status = sender.sendRequestToExisting(
+                kill_msg.serialize(), raw_reply, 2000);
+            ApplicationMessageReply parsed;
+            if (status == LocalPeerRequestStatus::Ok &&
+                parsed.parse(raw_reply) && !parsed.ok &&
+                parsed.exit_code == Cli::toInt(Cli::ExitCode::GeneralFailure))
+            {
+                saw_stopped = true;
+                break;
+            }
+            QThread::msleep(25);
+        }
+        if (!saw_stopped)
+        {
+            m_failure = u"kill after stop did not report not running"_s;
+            return;
+        }
+        m_passed = true;
+    }
+
+private:
+    ApplicationId m_app_id;
+    QString m_pid_file;
+    qint64 m_pid = -1;
+    bool m_passed = false;
+    QString m_failure;
+};
+
+class PeerLifecycleDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    PeerLifecycleDriver(Application* app, const ApplicationId& app_id,
+                        QString pid_file)
+        : QObject(app), m_app(app), m_worker(app_id, std::move(pid_file))
+    {
+    }
+
+    void start()
+    {
+        QTimer::singleShot(40, this, &PeerLifecycleDriver::launchWorker);
+    }
+
+    bool passed() const noexcept
+    {
+        return m_worker.passed();
+    }
+
+    const QString& failureMessage() const noexcept
+    {
+        return m_worker.failureMessage();
+    }
+
+    qint64 observedPid() const noexcept
+    {
+        return m_worker.observedPid();
+    }
+
+private Q_SLOTS:
+    void launchWorker()
+    {
+        m_worker.start();
+        QTimer::singleShot(30, this, &PeerLifecycleDriver::poll);
+    }
+
+    void poll()
+    {
+        if (!m_worker.isFinished())
+        {
+            QTimer::singleShot(30, this, &PeerLifecycleDriver::poll);
+            return;
+        }
+        m_worker.wait();
+        m_app->closeAllWindows();
+        QCoreApplication::exit(0);
+    }
+
+private:
+    Application* m_app = nullptr;
+    PeerLifecycleThread m_worker;
+};
+#endif
+
+QByteArray serializePeerMessage(const QString& cmd,
+                                const QMap<QString, QString>& args)
+{
+    ApplicationMessage m;
+    m.command = cmd;
+    m.args = args;
+    return m.serialize();
+}
+
+bool test_realPeerMessageHandlers()
+{
+    const QString saved_cwd = QDir::currentPath();
+
+    // 1) During SetupWizard (StartingUp): noninteractive launch and kill fail
+    // with AlreadyRunning (7), while interactive launch queues cleanly (0).
+    {
+        QTemporaryDir tmp(QDir::currentPath() + u"/cliapp-peerwiz-XXXXXX"_s);
+        if (!tmp.isValid() ||
+            !writeFileWithPastMtime(
+                tmp.path() + u"/polymc.cfg"_s,
+                QByteArray("[General]\n"
+                           "FlameKeyShouldBeFetchedOnStartup=false\n")))
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ApplicationMessage ni_launch;
+        ni_launch.command = u"launch"_s;
+        ni_launch.args.insert(u"id"_s, u"fake-mc"_s);
+        ni_launch.args.insert(u"noninteractive"_s, u"true"_s);
+
+        ApplicationMessage kill_during_wiz;
+        kill_during_wiz.command = u"kill"_s;
+        kill_during_wiz.args.insert(u"id"_s, u"fake-mc"_s);
+
+        ApplicationMessage queued_launch;
+        queued_launch.command = u"launch"_s;
+        queued_launch.args.insert(u"id"_s, u"missing-after-wizard"_s);
+
+        const QList<PeerCheckCase> cases = {
+            {"unknown command during startup",
+             serializePeerMessage(u"bogus"_s, {}), false,
+             Cli::ExitCode::UsageError},
+            {"activate extra arg during startup",
+             serializePeerMessage(u"activate"_s, {{u"extra"_s, u"1"_s}}), false,
+             Cli::ExitCode::UsageError},
+            {"import missing path during startup",
+             serializePeerMessage(u"import"_s, {}), false,
+             Cli::ExitCode::UsageError},
+            {"launch bad mode during startup",
+             serializePeerMessage(
+                 u"launch"_s,
+                 {{u"id"_s, u"fake-mc"_s}, {u"mode"_s, u"spectator"_s}}),
+             false, Cli::ExitCode::UsageError},
+            {"noninteractive launch during startup", ni_launch.serialize(),
+             false, Cli::ExitCode::AlreadyRunning},
+            {"kill during startup", kill_during_wiz.serialize(), false,
+             Cli::ExitCode::AlreadyRunning},
+            {"interactive launch queued during startup",
+             queued_launch.serialize(), true, Cli::ExitCode::Success},
+        };
+
+        bool ok = false;
+        QString err;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                std::fprintf(stderr,
+                             "FAIL [realPeerHandlers/startup]: expected "
+                             "StartingUp, got %d\n",
+                             static_cast<int>(app.status()));
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            PeerSequenceDriver driver(&app, app_id, cases, true);
+            driver.start();
+            app.exec();
+            ok = driver.passed();
+            err = driver.failureMessage();
+        }
+        QDir::setCurrent(saved_cwd);
+        if (!ok)
+        {
+            std::fprintf(stderr, "FAIL [realPeerHandlers/startup]: %s\n",
+                         qPrintable(err));
+            return false;
+        }
+    }
+
+    // 2) Initialized GUI peer: exercise error paths across handlePeerMessage,
+    // handlePeerLaunch, handlePeerKill, handlePeerPause, and handlePeerResume.
+    QTemporaryDir tmp(QDir::currentPath() + u"/cliapp-peer-XXXXXX"_s);
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString fake_java = tmp.path() + u"/fake-java.sh"_s;
+    const QString pid_file = tmp.path() + u"/game.pid"_s;
+    const QByteArray script =
+        u"#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  case \"$arg\" in\n"
+                "    *JavaCheck.jar)\n"
+                "      echo os.arch=amd64\n"
+                "      echo java.version=21.0.1\n"
+                "      echo java.vendor=FakeVendor\n"
+                "      exit 0\n"
+                "      ;;\n"
+                "  esac\n"
+                "done\n"
+                "echo $$ > \"%1\"\n"
+                "exec sleep 30\n"_s
+            .arg(pid_file)
+            .toUtf8();
+    if (!writeFileWithPastMtime(fake_java, script) ||
+        !QFile::setPermissions(
+            fake_java, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                           QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                           QFileDevice::ExeGroup) ||
+        !writeFileWithPastMtime(
+            tmp.path() + u"/polymc.cfg"_s,
+            QByteArray("[General]\n"
+                       "Language=en_US\n"
+                       "AutomaticJava=true\n"
+                       "FlameKeyShouldBeFetchedOnStartup=false\n"
+                       "ShowConsole=false\n"
+                       "ShowConsoleOnError=false\n")) ||
+        !writeFakeOfflineAccount(tmp.path()) ||
+        !writeFakeLaunchInstance(tmp.path(), u"fake-mc"_s, u"Fake MC"_s,
+                                 fake_java))
+    {
+        return false;
+    }
+
+    const QString canonical = QDir(tmp.path()).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+    const QList<PeerCheckCase> error_cases = {
+        {"malformed json", QByteArray("{not-json"), false,
+         Cli::ExitCode::UsageError},
+        {"unknown command", serializePeerMessage(u"bogus"_s, {}), false,
+         Cli::ExitCode::UsageError},
+        {"activate extra arg",
+         serializePeerMessage(u"activate"_s, {{u"extra"_s, u"1"_s}}), false,
+         Cli::ExitCode::UsageError},
+        {"import empty path", serializePeerMessage(u"import"_s, {}), false,
+         Cli::ExitCode::UsageError},
+        {"launch extra arg",
+         serializePeerMessage(u"launch"_s,
+                              {{u"id"_s, u"fake-mc"_s}, {u"bogus"_s, u"1"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch missing id", serializePeerMessage(u"launch"_s, {}), false,
+         Cli::ExitCode::UsageError},
+        {"launch unknown instance",
+         serializePeerMessage(u"launch"_s, {{u"id"_s, u"nope"_s}}), false,
+         Cli::ExitCode::NotFound},
+        {"launch bad mode",
+         serializePeerMessage(
+             u"launch"_s,
+             {{u"id"_s, u"fake-mc"_s}, {u"mode"_s, u"spectator"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch offlineName in online mode",
+         serializePeerMessage(
+             u"launch"_s,
+             {{u"id"_s, u"fake-mc"_s}, {u"offlineName"_s, u"Steve"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch offlineName without noninteractive",
+         serializePeerMessage(u"launch"_s,
+                              {{u"id"_s, u"fake-mc"_s},
+                               {u"mode"_s, u"offline"_s},
+                               {u"offlineName"_s, u"Steve"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch offlineName with noninteractive=false",
+         serializePeerMessage(u"launch"_s,
+                              {{u"id"_s, u"fake-mc"_s},
+                               {u"mode"_s, u"offline"_s},
+                               {u"offlineName"_s, u"Steve"_s},
+                               {u"noninteractive"_s, u"false"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch empty offlineName in online mode",
+         serializePeerMessage(
+             u"launch"_s,
+             {{u"id"_s, u"fake-mc"_s}, {u"offlineName"_s, u""_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch empty offlineName without noninteractive",
+         serializePeerMessage(u"launch"_s,
+                              {{u"id"_s, u"fake-mc"_s},
+                               {u"mode"_s, u"offline"_s},
+                               {u"offlineName"_s, u""_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch empty offlineName with noninteractive",
+         serializePeerMessage(u"launch"_s,
+                              {{u"id"_s, u"fake-mc"_s},
+                               {u"mode"_s, u"offline"_s},
+                               {u"offlineName"_s, u""_s},
+                               {u"noninteractive"_s, u"true"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch bad noninteractive",
+         serializePeerMessage(
+             u"launch"_s,
+             {{u"id"_s, u"fake-mc"_s}, {u"noninteractive"_s, u"maybe"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"launch bad server",
+         serializePeerMessage(
+             u"launch"_s,
+             {{u"id"_s, u"fake-mc"_s}, {u"server"_s, u"example.com:0"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"kill missing id", serializePeerMessage(u"kill"_s, {}), false,
+         Cli::ExitCode::UsageError},
+        {"kill extra arg",
+         serializePeerMessage(u"kill"_s,
+                              {{u"id"_s, u"fake-mc"_s}, {u"extra"_s, u"1"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"kill unknown instance",
+         serializePeerMessage(u"kill"_s, {{u"id"_s, u"nope"_s}}), false,
+         Cli::ExitCode::NotFound},
+        {"kill not running",
+         serializePeerMessage(u"kill"_s, {{u"id"_s, u"fake-mc"_s}}), false,
+         Cli::ExitCode::GeneralFailure},
+        {"pause extra arg",
+         serializePeerMessage(u"pause"_s,
+                              {{u"id"_s, u"fake-mc"_s}, {u"extra"_s, u"1"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"pause unknown instance",
+         serializePeerMessage(u"pause"_s, {{u"id"_s, u"nope"_s}}), false,
+         Cli::ExitCode::NotFound},
+        {"pause not running",
+         serializePeerMessage(u"pause"_s, {{u"id"_s, u"fake-mc"_s}}), false,
+         Cli::ExitCode::GeneralFailure},
+        {"resume extra arg",
+         serializePeerMessage(u"resume"_s,
+                              {{u"id"_s, u"fake-mc"_s}, {u"extra"_s, u"1"_s}}),
+         false, Cli::ExitCode::UsageError},
+        {"resume unknown instance",
+         serializePeerMessage(u"resume"_s, {{u"id"_s, u"nope"_s}}), false,
+         Cli::ExitCode::NotFound},
+        {"resume not running",
+         serializePeerMessage(u"resume"_s, {{u"id"_s, u"fake-mc"_s}}), false,
+         Cli::ExitCode::GeneralFailure},
+    };
+
+    {
+        bool ok = false;
+        QString err;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                std::fprintf(stderr,
+                             "FAIL [realPeerHandlers/errors]: expected "
+                             "StartingUp, got %d\n",
+                             static_cast<int>(app.status()));
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            PeerSequenceDriver driver(&app, app_id, error_cases, false);
+            driver.start();
+            app.exec();
+            ok = driver.passed();
+            err = driver.failureMessage();
+        }
+        QDir::setCurrent(saved_cwd);
+        if (!ok)
+        {
+            std::fprintf(stderr, "FAIL [realPeerHandlers/errors]: %s\n",
+                         qPrintable(err));
+            return false;
+        }
+    }
+
+#ifndef Q_OS_WIN
+    // 3) Full running lifecycle through the real handlers: launch -> reject
+    // duplicate launch -> reject resume -> pause -> reject second pause ->
+    // resume -> kill -> reject second kill.
+    {
+        QFile::remove(pid_file);
+        bool ok = false;
+        QString err;
+        qint64 pid = -1;
+        {
+            ArgvBuilder argv({u"polymc"_s, u"-d"_s, tmp.path()});
+            Application app(argv.m_argc, argv.m_ptrs.data());
+            if (app.status() != Application::StartingUp)
+            {
+                std::fprintf(stderr,
+                             "FAIL [realPeerHandlers/lifecycle]: status=%d\n",
+                             static_cast<int>(app.status()));
+                QDir::setCurrent(saved_cwd);
+                return false;
+            }
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            PeerLifecycleDriver driver(&app, app_id, pid_file);
+            driver.start();
+            app.exec();
+            ok = driver.passed();
+            err = driver.failureMessage();
+            pid = driver.observedPid();
+        }
+        QDir::setCurrent(saved_cwd);
+        if (pid > 0 && ::kill(static_cast<pid_t>(pid), 0) == 0)
+        {
+            ::kill(static_cast<pid_t>(pid), SIGKILL);
+        }
+        if (!ok)
+        {
+            std::fprintf(stderr, "FAIL [realPeerHandlers/lifecycle]: %s\n",
+                         qPrintable(err));
+            return false;
+        }
+    }
+#endif
+
+    std::fprintf(stderr, "PASS [realPeerMessageHandlers]\n");
+    return true;
+}
+
 class DryRunMutateCommand : public Cli::Command
 {
     Q_OBJECT
@@ -2404,6 +3858,20 @@ int main(int /*argc*/, char* /*argv*/[])
         ++failures;
     }
     if (!test_taskFinishDoesNotDestroyCommandSynchronously())
+    {
+        ++failures;
+    }
+    if (!test_peerInteractiveLaunchAndImportReplyBeforeDialog())
+    {
+        ++failures;
+    }
+#ifndef Q_OS_WIN
+    if (!test_forwardedLaunchRespectsGuiWindowSettings())
+    {
+        ++failures;
+    }
+#endif
+    if (!test_realPeerMessageHandlers())
     {
         ++failures;
     }
