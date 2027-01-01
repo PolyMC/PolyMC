@@ -33,12 +33,14 @@
 #include "ApplicationMessage.h"
 #include "cli/Command.h"
 #include "cli/ExitCode.h"
+#include "cli/InterruptWatcher.h"
 #include "cli/LaunchCommands.h"
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
 
 #ifndef Q_OS_WIN
+#include <csignal>
 #include <sys/stat.h>
 #endif
 
@@ -774,11 +776,50 @@ private Q_SLOTS:
             QVERIFY(resume_cmd != nullptr);
 
             QCOMPARE(start_cmd->changesData(), true);
+            QCOMPARE(start_cmd->supportsForwarding(), true);
             QCOMPARE(kill_cmd->changesData(), false);
+            QCOMPARE(kill_cmd->supportsForwarding(), false);
             QCOMPARE(pause_cmd->changesData(), false);
             QCOMPARE(resume_cmd->changesData(), false);
         }
     }
+
+#ifndef Q_OS_WIN
+    void test_interruptWatcherRepeatingDeliversRapidDoubleSignal()
+    {
+        // A7: in repeating (!m_one_shot) mode, two rapid back-to-back signals
+        // queued before the event loop runs must emit interrupted() twice so
+        // rapid double Ctrl+C triggers graceful stop -> force kill escalation.
+        {
+            Cli::InterruptWatcher watcher;
+            watcher.setOneShot(false);
+            QVERIFY(watcher.install());
+
+            QSignalSpy spy(&watcher, &Cli::InterruptWatcher::interrupted);
+            QCOMPARE(std::raise(SIGINT), 0);
+            QCOMPARE(std::raise(SIGINT), 0);
+
+            QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 1000);
+            watcher.uninstall();
+        }
+
+        // In one-shot mode, two rapid signals must still deliver only once.
+        {
+            Cli::InterruptWatcher watcher;
+            watcher.setOneShot(true);
+            QVERIFY(watcher.install());
+
+            QSignalSpy spy(&watcher, &Cli::InterruptWatcher::interrupted);
+            QCOMPARE(std::raise(SIGINT), 0);
+            QCOMPARE(std::raise(SIGINT), 0);
+
+            QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 1000);
+            QCoreApplication::processEvents();
+            QCOMPARE(spy.count(), 1);
+            watcher.uninstall();
+        }
+    }
+#endif
 
 #ifndef Q_OS_WIN
     void test_localPeerSocketPermissionsAndStaleSocket()

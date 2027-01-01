@@ -67,6 +67,13 @@ bool resolveLaunchTargets(Application& app, Output& output,
 
     if (!opts.m_profile.isEmpty())
     {
+        if (!app.accounts())
+        {
+            output.writeError(ExitCode::GeneralFailure,
+                              u"Account list is not available."_s);
+            out_code = ExitCode::GeneralFailure;
+            return false;
+        }
         const auto account_res =
             LaunchController::resolveAccount(*app.accounts(), opts.m_profile);
         if (!account_res)
@@ -210,6 +217,11 @@ public:
     }
 
     bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    bool supportsForwarding() const noexcept override
     {
         return true;
     }
@@ -366,6 +378,7 @@ public:
         m_max_log_lines = qMax(1, instance->getConsoleMaxLines());
         m_captured_logs = QJsonArray();
         m_logs_truncated = false;
+        m_abort_requested = false;
         m_game_stop_requested = false;
         m_post_game_interrupt_seen = false;
         m_pid = -1;
@@ -408,9 +421,12 @@ private Q_SLOTS:
         const bool game_finished =
             m_launch_task && m_launch_task->gameFinished();
 
+        const QPointer<LaunchStartCommand> self(this);
         if (!game_launched)
         {
-            if (!m_controller->abortNow() && m_output)
+            m_abort_requested = true;
+            const bool aborted = m_controller->abortNow();
+            if (!aborted && self && m_controller && m_output)
             {
                 m_output->writeStatus(
                     u"Interrupt received; waiting for launch step to stop..."_s);
@@ -425,7 +441,7 @@ private Q_SLOTS:
                 m_game_stop_requested = true;
                 if (m_controller->requestGameStop())
                 {
-                    if (m_output)
+                    if (self && m_controller && m_output)
                     {
                         m_output->writeStatus(
                             u"Interrupt received; asking game to exit cleanly "
@@ -434,7 +450,9 @@ private Q_SLOTS:
                     return;
                 }
             }
-            if (!m_controller->abortNow() && m_output)
+            m_abort_requested = true;
+            const bool aborted = m_controller->abortNow();
+            if (!aborted && self && m_controller && m_output)
             {
                 m_output->writeStatus(
                     u"Second interrupt received; waiting for game to stop..."_s);
@@ -454,7 +472,9 @@ private Q_SLOTS:
             return;
         }
 
-        if (!m_controller->abortNow() && m_output)
+        m_abort_requested = true;
+        const bool aborted = m_controller->abortNow();
+        if (!aborted && self && m_controller && m_output)
         {
             m_output->writeStatus(
                 u"Second interrupt received; stopping post-exit command..."_s);
@@ -580,14 +600,17 @@ private:
             has_exit_code ? m_launch_task->exitCode() : -1;
         const bool game_aborted = m_launch_task && m_launch_task->gameAborted();
         const bool was_aborted =
-            aborted_signal || game_aborted ||
+            aborted_signal || m_abort_requested || game_aborted ||
             (m_launch_task && m_launch_task->wasAborted());
         const bool was_crashed =
             !game_aborted && m_launch_task && m_launch_task->processCrashed();
 
         cleanupLaunch();
 
-        const ExitCode code = exitCodeFromFailureKind(failure_kind);
+        const ExitCode code =
+            (aborted_signal || m_abort_requested)
+                ? ExitCode::LaunchFailure
+                : exitCodeFromFailureKind(failure_kind);
 
         QJsonObject details;
         details.insert(u"instance"_s, m_instance_id);
@@ -653,6 +676,7 @@ private:
     int m_max_log_lines = 1000;
     QJsonArray m_captured_logs;
     bool m_logs_truncated = false;
+    bool m_abort_requested = false;
     bool m_game_stop_requested = false;
     bool m_post_game_interrupt_seen = false;
     qint64 m_pid = -1;
