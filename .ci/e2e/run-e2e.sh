@@ -6,12 +6,12 @@
 #      JAVA      java binary (default: java on PATH)
 #      CACHE     game files shared between runs (default: ./mc-cache)
 #      WORK      where each run's folder goes (default: ./runs)
-set -uo pipefail
+set -euo pipefail
 
 MC_VERSION=${1:-1.21.1}
 TIMEOUT=${2:-300}
 LAUNCHER=${LAUNCHER:-polymc}
-JAVA=${JAVA:-$(command -v java)}
+JAVA=${JAVA:-$(command -v java || true)}
 CACHE=${CACHE:-$PWD/mc-cache}
 WORK=${WORK:-$PWD/runs}
 USER_NAME=E2ETester
@@ -20,11 +20,17 @@ if [ -z "${DISPLAY:-}" ]; then
   echo "No DISPLAY: run this under xvfb-run (see the usage line)." >&2
   exit 2
 fi
+if [ -z "$JAVA" ]; then
+  echo "No java binary found (set JAVA or install java on PATH)." >&2
+  exit 2
+fi
 
-mkdir -p "$WORK"
+mkdir -p "$WORK" "$CACHE"/{assets,libraries,meta,versions,cache}
+WORK=$(realpath "$WORK")
+CACHE=$(realpath "$CACHE")
 RUN=$(mktemp -d "$WORK/run.XXXX")
 DATA=$RUN/data
-mkdir -p "$DATA/instances/e2e" "$CACHE"/{assets,libraries,meta,versions,cache}
+mkdir -p "$DATA/instances/e2e"
 for d in assets libraries meta versions cache; do ln -s "$CACHE/$d" "$DATA/$d"; done
 
 cat > "$DATA/polymc.cfg" <<EOF
@@ -56,7 +62,9 @@ LPID=$!
 
 # the launcher and the game share one process group
 cleanup() {
-  kill -- -"$LPID" 2>/dev/null; sleep 1; kill -9 -- -"$LPID" 2>/dev/null
+  kill -- -"$LPID" 2>/dev/null || true
+  sleep 1
+  kill -9 -- -"$LPID" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -75,12 +83,14 @@ END=$(( $(date +%s) + TIMEOUT ))
 while (( $(date +%s) < END )); do
   for s in "${STAGES[@]}"; do
     IFS='|' read -r name file pat <<<"$s"
-    [ -z "${T[$name]:-}" ] && [ -f "$file" ] && grep -qE "$pat" "$file" && T[$name]=$(elapsed)
+    if [ -z "${T[$name]:-}" ] && [ -f "$file" ] && grep -qE "$pat" "$file"; then
+      T[$name]=$(elapsed)
+    fi
   done
   if [ -n "${T["rendering (texture atlas built)"]:-}" ]; then RESULT=PASS; REASON="game rendered"; break; fi
   if ! kill -0 "$LPID" 2>/dev/null; then REASON="launcher exited early"; break; fi
   # on a failed launch the launcher shows an error and stays open, so don't wait it out
-  FAILED=$(grep -m1 -E 'Task "LaunchController\([^)]*\)" failed:' "$RUN/launcher.out" | sed -E 's/.*failed: *"?//; s/"$//')
+  FAILED=$(grep -m1 -E 'Task "LaunchController\([^)]*\)" failed:' "$RUN/launcher.out" 2>/dev/null | sed -E 's/.*failed: *"?//; s/"$//' || true)
   if [ -n "$FAILED" ]; then REASON="launch failed: $FAILED"; break; fi
   sleep 0.2
 done
