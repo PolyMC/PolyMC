@@ -1,0 +1,45 @@
+name: Nightly
+
+# Release builds for every platform (the same build.yml the releases use), then
+# headless launch tests on the Linux amd64 AppImage.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.ci/e2e/**'
+      - '.github/workflows/nightly.yml'
+      - '.github/workflows/e2e.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    # forks get the nightly only when they ask for it
+    if: github.event_name != 'schedule' || github.repository == 'PolyMC/PolyMC'
+    uses: ./.github/workflows/build.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      build_type: Release
+      devel: "true"
+
+  e2e:
+    name: E2E
+    needs: build
+    # one platform failing (e.g. no macOS runner) shouldn't skip the Linux tests;
+    # without a Linux build the download step fails instead
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      artifact-pattern: PolyMC-Linux-amd64-*
