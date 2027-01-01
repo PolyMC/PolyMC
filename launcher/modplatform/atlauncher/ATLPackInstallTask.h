@@ -136,6 +136,8 @@ public:
         return true;
     }
     bool abort() override;
+    [[nodiscard]] Result<> applyPreCommitChanges() override;
+    void applyPostCommitChanges(MinecraftInstance* target) override;
 
     void setHeadlessOptions(HeadlessOptions options)
     {
@@ -182,7 +184,7 @@ private:
     void onConfigsExtracted();
     void onExtractCanceled();
 
-    void deleteExistingFiles();
+    [[nodiscard]] Result<> deleteExistingFiles();
     void preloadMetadata();
     void waitForMetaTasks(const QList<Task*>& tasks,
                           void (PackInstallTask::*callback)());
@@ -212,6 +214,8 @@ private:
 
     InstallMode m_install_mode;
     bool m_explicit_target = false;
+    bool m_pending_rename = false;
+    bool m_pending_metadata_update = false;
     InstancePtr m_target_instance;
     QString m_pack_name;
     QString m_pack_safe_name;

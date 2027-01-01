@@ -62,8 +62,13 @@ namespace
 
 }  // namespace
 
-Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
+Result<ShareCode> loadShareCode(const QJsonObject& object,
+                                bool* is_not_found) noexcept
 {
+    if (is_not_found != nullptr)
+    {
+        *is_not_found = false;
+    }
     PTRY_VAR(const auto is_error, Json::requireBoolean(object, "error"));
     PTRY_VAR(const auto code, Json::requireInteger(object, "code"));
 
@@ -75,6 +80,10 @@ Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
 
     if (is_error)
     {
+        if (is_not_found != nullptr && (code == 404 || code == 410))
+        {
+            *is_not_found = true;
+        }
         return Unexpected(
             message.isEmpty()
                 ? u"ATLauncher API returned an error (code %1)."_s.arg(code)
@@ -85,8 +94,13 @@ Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
     return parseShareCodeData(data_object);
 }
 
-Result<ShareCode> parseShareCodeReply(const QByteArray& data) noexcept
+Result<ShareCode> parseShareCodeReply(const QByteArray& data,
+                                      bool* is_not_found) noexcept
 {
+    if (is_not_found != nullptr)
+    {
+        *is_not_found = false;
+    }
     auto doc_res = Json::requireDocument(data, u"ATLauncher share code"_s);
     if (!doc_res)
     {
@@ -100,7 +114,7 @@ Result<ShareCode> parseShareCodeReply(const QByteArray& data) noexcept
         return Unexpected(std::move(root_res).error());
     }
 
-    return loadShareCode(root_res.value());
+    return loadShareCode(root_res.value(), is_not_found);
 }
 
 ShareCodeFetchTask::ShareCodeFetchTask(QNetworkAccessManager* network,
@@ -163,9 +177,11 @@ void ShareCodeFetchTask::onDownloadSucceeded()
     const QByteArray response = job ? job->takeResponse() : QByteArray();
     job.reset();
 
-    auto parsed = parseShareCodeReply(response);
+    bool api_not_found = false;
+    auto parsed = parseShareCodeReply(response, &api_not_found);
     if (!parsed)
     {
+        m_not_found = api_not_found;
         qCWarning(lcModPlatform)
             << "Failed to load ATLauncher share code:" << parsed.error();
         emitFailed(parsed.error());

@@ -53,7 +53,6 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #if defined Q_OS_WIN32
@@ -2958,6 +2957,29 @@ void removeExistingForMerge(const fs::path& target,
     }
 #endif
 }
+
+bool isJunctionEntry(const fs::path& path) noexcept
+{
+#if defined Q_OS_WIN32
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES ||
+        (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
+    {
+        return false;
+    }
+    WIN32_FIND_DATAW find_data{};
+    HANDLE handle = FindFirstFileW(path.c_str(), &find_data);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
+    FindClose(handle);
+    return find_data.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT;
+#else
+    (void)path;
+    return false;
+#endif
+}
 }  // namespace
 
 bool mergeFolders(const QString& destination, const QString& source) noexcept
@@ -2982,19 +3004,26 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
+    struct MergeDir
+    {
+        fs::path m_src_dir;
+        fs::path m_dst_dir;
+    };
     struct MergeEntry
     {
         fs::directory_entry m_entry;
         fs::path m_dst_path;
     };
 
+    // Traverse iteratively instead of calling lexically_relative(), which
+    // breaks on Windows extended-length paths in MinGW libstdc++.
     std::vector<MergeEntry> entries;
-    std::vector<std::pair<fs::path, fs::path>> pending_dirs;
-    pending_dirs.emplace_back(full_src_path, full_dst_path);
-
+    std::vector<MergeDir> pending_dirs;
+    pending_dirs.push_back({full_src_path, full_dst_path});
     while (!pending_dirs.empty() && !ec)
     {
-        auto [src_dir, dst_dir] = std::move(pending_dirs.back());
+        const fs::path src_dir = std::move(pending_dirs.back().m_src_dir);
+        const fs::path dst_dir = std::move(pending_dirs.back().m_dst_dir);
         pending_dirs.pop_back();
 
         for (fs::directory_iterator it(src_dir, ec), end; !ec && it != end;
@@ -3006,18 +3035,22 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
             {
                 continue;
             }
+
             const fs::path child_dst = dst_dir / name;
-            entries.push_back(MergeEntry{entry, child_dst});
+            if (isJunctionEntry(entry.path()))
+            {
+                qCWarning(lcFS)
+                    << "Skipping junction during folder merge:"
+                    << toQString(entry.path());
+                continue;
+            }
+            entries.push_back({entry, child_dst});
 
             std::error_code type_ec;
-            const bool is_link = entry.is_symlink(type_ec);
-            if (!type_ec && !is_link)
+            if (!entry.is_symlink(type_ec) && !type_ec &&
+                entry.is_directory(type_ec) && !type_ec)
             {
-                const bool is_dir = entry.is_directory(type_ec);
-                if (!type_ec && is_dir)
-                {
-                    pending_dirs.emplace_back(entry.path(), child_dst);
-                }
+                pending_dirs.push_back({entry.path(), child_dst});
             }
         }
     }
@@ -3028,10 +3061,10 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
-    for (const auto& item : entries)
+    for (const auto& merge_entry : entries)
     {
-        const fs::directory_entry& entry = item.m_entry;
-        const fs::path& child_dst = item.m_dst_path;
+        const fs::directory_entry& entry = merge_entry.m_entry;
+        const fs::path& child_dst = merge_entry.m_dst_path;
         std::error_code entry_ec;
         const auto dst_status = fs::symlink_status(child_dst, entry_ec);
         if (dst_status.type() == fs::file_type::not_found)

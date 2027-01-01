@@ -216,9 +216,8 @@ void AtlOptionalModListModel::shareCodeSuccess()
     const ATLauncher::ShareCode share_code = m_share_code_task->shareCode();
     m_share_code_task.reset();
 
-    const bool pack_matches =
-        share_code.pack.compare(m_pack_name, Qt::CaseInsensitive) == 0 ||
-        share_code.pack.compare(m_pack_safe_name, Qt::CaseInsensitive) == 0;
+    const bool pack_matches = ATLauncher::shareCodeMatchesPack(
+        share_code, m_pack_name, m_pack_safe_name);
     if (!pack_matches || share_code.version != m_version.version)
     {
         Q_EMIT shareCodeFailed(

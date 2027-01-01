@@ -25,8 +25,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QDirIterator>
+#include <QFileInfo>
 
+#include <array>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -91,7 +92,17 @@ EnsureFlameKeyTask::EnsureFlameKeyTask(Application* app, bool fetch_consent,
 {
 }
 
-EnsureFlameKeyTask::~EnsureFlameKeyTask() = default;
+EnsureFlameKeyTask::~EnsureFlameKeyTask()
+{
+    if (m_fetch_task)
+    {
+        m_fetch_task->disconnect(this);
+        if (m_fetch_task->isRunning())
+        {
+            m_fetch_task->abort();
+        }
+    }
+}
 
 bool EnsureFlameKeyTask::abort()
 {
@@ -193,24 +204,143 @@ void EnsureFlameKeyTask::onFetchFinished()
     emitSucceeded();
 }
 
+namespace
+{
+
+void collectFilesInModSubdir(const QDir& base_dir, const QString& subdir_path,
+                             QStringList& out)
+{
+    const QFileInfo root_info(subdir_path);
+    if (root_info.isSymLink() || root_info.isJunction())
+    {
+        out.append(base_dir.relativeFilePath(subdir_path));
+        return;
+    }
+    if (!root_info.exists())
+    {
+        return;
+    }
+    if (!root_info.isDir())
+    {
+        out.append(base_dir.relativeFilePath(subdir_path));
+        return;
+    }
+
+    QStringList pending = {subdir_path};
+    while (!pending.isEmpty())
+    {
+        const QString dir_path = pending.takeLast();
+        const QDir dir(dir_path);
+        const QFileInfoList entries = dir.entryInfoList(
+            QDir::AllEntries | QDir::Hidden | QDir::System |
+            QDir::NoDotAndDotDot);
+        for (const QFileInfo& entry : entries)
+        {
+            const QString child_path =
+                FS::pathCombine(dir_path, entry.fileName());
+            const bool is_link = entry.isSymLink() || entry.isJunction();
+            if (!is_link && entry.isDir())
+            {
+                pending.append(child_path);
+                continue;
+            }
+            out.append(base_dir.relativeFilePath(child_path));
+        }
+    }
+}
+
+void scanStagingGameDir(const QString& staging_path, const QString& dir_name,
+                        bool prefix_with_dir, QStringList& seen_dirs,
+                        QStringList& out)
+{
+    if (dir_name.isEmpty())
+    {
+        return;
+    }
+    const QString candidate = FS::pathCombine(staging_path, dir_name);
+    const QFileInfo candidate_info(candidate);
+    if (candidate_info.isSymLink() || candidate_info.isJunction())
+    {
+        out.append(dir_name);
+        return;
+    }
+    if (!candidate_info.exists())
+    {
+        return;
+    }
+    const QString key = candidate_info.canonicalFilePath().isEmpty()
+                            ? QDir::cleanPath(candidate_info.absoluteFilePath())
+                            : candidate_info.canonicalFilePath();
+    if (seen_dirs.contains(key))
+    {
+        return;
+    }
+    seen_dirs.append(key);
+
+    const QStringList mods = collectBundledMods(candidate);
+    for (const QString& rel : mods)
+    {
+        out.append(prefix_with_dir ? (dir_name + u'/' + rel) : rel);
+    }
+}
+
+}  // namespace
+
 QStringList collectBundledMods(const QString& gameroot)
 {
     QStringList untrusted;
     const QDir mc_dir(gameroot);
-    const QString mods_path = FS::pathCombine(gameroot, u"mods"_s);
-    if (!QDir(mods_path).exists())
+    constexpr std::array<QLatin1StringView, 3> k_mod_dirs = {
+        "mods"_L1,
+        "jarmods"_L1,
+        "coremods"_L1,
+    };
+    for (const QLatin1StringView dir_name : k_mod_dirs)
     {
-        return untrusted;
-    }
-
-    QDirIterator it(mods_path, QDir::Files | QDir::NoDotAndDotDot,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext())
-    {
-        const QString file_path = it.next();
-        untrusted.append(mc_dir.relativeFilePath(file_path));
+        collectFilesInModSubdir(
+            mc_dir, FS::pathCombine(gameroot, QString(dir_name)), untrusted);
     }
     untrusted.sort();
+    untrusted.removeDuplicates();
+    return untrusted;
+}
+
+QStringList collectBundledModsInStaging(const QString& staging_path,
+                                        const QString& primary_game_dir)
+{
+    QStringList untrusted;
+    QStringList seen_dirs;
+
+    scanStagingGameDir(staging_path, primary_game_dir, false, seen_dirs,
+                       untrusted);
+    if (primary_game_dir != ".minecraft"_L1)
+    {
+        scanStagingGameDir(staging_path, u".minecraft"_s, true, seen_dirs,
+                           untrusted);
+    }
+    if (primary_game_dir != "minecraft"_L1)
+    {
+        scanStagingGameDir(staging_path, u"minecraft"_s, true, seen_dirs,
+                           untrusted);
+    }
+
+    // Instance-root jarmods/, patches/, and libraries/ can also inject code
+    // onto the JVM classpath or modify components when merged into an instance.
+    const QDir staging_dir(staging_path);
+    constexpr std::array<QLatin1StringView, 3> k_instance_root_code_dirs = {
+        "jarmods"_L1,
+        "patches"_L1,
+        "libraries"_L1,
+    };
+    for (const QLatin1StringView dir_name : k_instance_root_code_dirs)
+    {
+        collectFilesInModSubdir(
+            staging_dir, FS::pathCombine(staging_path, QString(dir_name)),
+            untrusted);
+    }
+
+    untrusted.sort();
+    untrusted.removeDuplicates();
     return untrusted;
 }
 

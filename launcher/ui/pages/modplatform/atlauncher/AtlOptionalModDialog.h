@@ -38,7 +38,6 @@
 #include <memory>
 #include <QDialog>
 #include <QAbstractListModel>
-#include <QMap>
 #include <QString>
 #include <QVariant>
 #include <QVector>

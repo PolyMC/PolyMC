@@ -54,6 +54,10 @@ public:
     {
         return false;
     }
+    [[nodiscard]] virtual bool requestGracefulStop()
+    {
+        return false;
+    }
 
 public Q_SLOTS:
     virtual void proceed() {};

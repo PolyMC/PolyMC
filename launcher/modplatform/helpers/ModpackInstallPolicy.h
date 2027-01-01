@@ -150,8 +150,15 @@ private:
     bool m_network_error = false;
 };
 
-// Collects files bundled under <gameroot>/mods as paths relative to <gameroot>.
+// Collects files bundled under <gameroot>/{mods,jarmods,coremods} (including
+// hidden entries) as paths relative to <gameroot>.
 [[nodiscard]] QStringList collectBundledMods(const QString& gameroot);
+
+// Collects bundled mods across all game root candidates in <staging_path>
+// (primary_game_dir, ".minecraft", and "minecraft") so an archive cannot hide
+// mods in an alternate game directory.
+[[nodiscard]] QStringList collectBundledModsInStaging(
+    const QString& staging_path, const QString& primary_game_dir);
 
 }  // namespace ModPlatform
 

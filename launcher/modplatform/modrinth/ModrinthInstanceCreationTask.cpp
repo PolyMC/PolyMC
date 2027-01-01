@@ -809,34 +809,59 @@ void ModrinthCreationTask::finalizeCreation()
         return;
     }
 
-    // Update information of the already installed instance, if any.
+    // Prepare deferred metadata updates for the already installed instance, if
+    // any. Actual live instance.cfg mutations happen inside
+    // applyPostCommitChanges() after commit succeeds.
     if (m_instance)
     {
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
-        // one, we update the version string. NOTE: This needs to come before
-        // the setManagedPack call!
+        // one, we update the version string.
         const auto old_version = m_instance->getManagedPackVersionName();
+        m_pending_rename = false;
         if (!m_install_policy.isHeadless() && !m_explicit_target &&
             !old_version.isEmpty() && m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
-                InstanceNameChange::ShouldChange)
+            QPointer<ModrinthCreationTask> self(this);
+            const auto change = askForChangingInstanceName(
+                m_parent, m_instance->name(), name());
+            if (!self || !isRunning())
             {
-                m_instance->setName(name());
+                return;
+            }
+            if (m_abort || isAbortRequested())
+            {
+                m_abort = true;
+                emitAborted();
+                return;
+            }
+            if (change == InstanceNameChange::ShouldChange)
+            {
+                m_pending_rename = true;
             }
         }
 
-        m_instance->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
-                                   m_managed_name, effectiveManagedVersionID(),
-                                   effectiveManagedVersionName());
-        m_instance->setManagedPackSource(effectiveManagedPackSource());
-        m_instance->saveNow();
+        m_pending_metadata_update = true;
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation();
+}
+
+void ModrinthCreationTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
+                           m_managed_name, effectiveManagedVersionID(),
+                           effectiveManagedVersionName());
+    target->setManagedPackSource(effectiveManagedPackSource());
 }
 
 Result<> ModrinthCreationTask::parseManifest(
@@ -1042,7 +1067,12 @@ bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
         }
     }
 
-    const QStringList bundled_mods = ModPlatform::collectBundledMods(root);
+    const QString primary_game_dir = QFileInfo(root).fileName();
+    const QStringList bundled_mods = ModPlatform::collectBundledModsInStaging(
+        m_stagingPath,
+        primary_game_dir.isEmpty()
+            ? InstanceTask::gameDirName(m_instance.get(), u".minecraft")
+            : primary_game_dir);
     for (const QString& path : bundled_mods)
     {
         if (!untrusted_mods.contains(path))

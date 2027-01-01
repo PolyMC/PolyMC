@@ -70,9 +70,33 @@ QList<OptionSpec> Command::options() const
     return {};
 }
 
+bool Command::changesData(const ParsedCommandArgs& args) const noexcept
+{
+    Q_UNUSED(args);
+    return changesData();
+}
+
 bool Command::needsLauncherSubsystems() const noexcept
 {
     return true;
+}
+
+bool Command::supportsForwarding() const noexcept
+{
+    return false;
+}
+
+bool Command::supportsForwarding(const ParsedCommandArgs& args) const noexcept
+{
+    Q_UNUSED(args);
+    return supportsForwarding();
+}
+
+bool Command::handleAlreadyRunning(const Context& context, ExitCode& out_code)
+{
+    Q_UNUSED(context);
+    Q_UNUSED(out_code);
+    return false;
 }
 
 std::optional<ApplicationMessage> Command::buildForwardMessage(

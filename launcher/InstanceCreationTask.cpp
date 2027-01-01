@@ -72,6 +72,15 @@ void InstanceCreationTask::finishUpdate(Result<UpdateOutcome> outcome)
     startCreation();
 }
 
+Result<> InstanceCreationTask::applyPreCommitChanges()
+{
+    if (shouldOverride() && !m_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_files_to_remove);
+    }
+    return {};
+}
+
 void InstanceCreationTask::finishCreation(Result<> result)
 {
     if (!isRunning())
@@ -95,14 +104,6 @@ void InstanceCreationTask::finishCreation(Result<> result)
         emitFailed(result.error().isEmpty()
                        ? tr("Error while creating new instance.")
                        : result.error());
-        return;
-    }
-
-    // If this is set, it means we're updating an instance. So, we now need to
-    // remove the files scheduled to, and we'd better not let the user abort in
-    // the middle of it, since it'd put the instance in an invalid state.
-    if (shouldOverride() && !removeScheduledFiles(m_files_to_remove))
-    {
         return;
     }
 

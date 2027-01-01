@@ -152,27 +152,52 @@ bool PackInstallTask::abort()
         return false;
     }
 
+    QPointer<PackInstallTask> self(this);
     bool aborted = true;
 
-    if (m_net_job)
+    if (self && m_net_job)
     {
         aborted &= m_net_job->abort();
     }
-    if (m_flame_key_task)
+    if (self && m_flame_key_task)
     {
         aborted &= m_flame_key_task->abort();
     }
-    if (m_mod_id_resolver_task)
+    if (self && m_mod_id_resolver_task)
     {
         aborted &= m_mod_id_resolver_task->abort();
     }
 
-    if (aborted)
+    if (self && isRunning() && aborted)
     {
         emitAborted();
     }
 
     return aborted;
+}
+
+Result<> PackInstallTask::applyPreCommitChanges()
+{
+    if (shouldOverride() && !m_files_to_remove.isEmpty())
+    {
+        return removeScheduledFilesForCommit(m_files_to_remove);
+    }
+    return {};
+}
+
+void PackInstallTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
+                           QString::number(m_version.id), m_version.name);
+    target->setManagedPackSource({});
 }
 
 void PackInstallTask::executeTask()
@@ -923,31 +948,41 @@ void PackInstallTask::finishInstall()
     {
         instance.setName(name());
         instance.setIconKey(m_instIcon);
+        instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id),
+                                m_pack.name, QString::number(m_version.id),
+                                m_version.name);
+        instance_settings->resumeSave();
     }
-    else if (!m_install_policy.isHeadless() && !m_explicit_target)
+    else
     {
-        const QString old_version =
-            m_target_instance->getManagedPackVersionName();
-        if (!old_version.isEmpty() &&
-            m_target_instance->name().contains(old_version) &&
-            askForChangingInstanceName(m_parent, m_target_instance->name(),
-                                       name()) ==
-                InstanceNameChange::ShouldChange)
+        m_pending_rename = false;
+        if (!m_install_policy.isHeadless() && !m_explicit_target)
         {
-            instance.setName(name());
-            m_target_instance->setName(name());
+            const QString old_version =
+                m_target_instance->getManagedPackVersionName();
+            if (!old_version.isEmpty() &&
+                m_target_instance->name().contains(old_version))
+            {
+                QPointer<PackInstallTask> self(this);
+                const auto change = askForChangingInstanceName(
+                    m_parent, m_target_instance->name(), name());
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                if (isAbortRequested())
+                {
+                    emitAborted();
+                    return;
+                }
+                if (change == InstanceNameChange::ShouldChange)
+                {
+                    m_pending_rename = true;
+                }
+            }
         }
-    }
-    instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
-                            QString::number(m_version.id), m_version.name);
-    instance_settings->resumeSave();
-
-    if (m_target_instance)
-    {
-        if (!removeScheduledFiles(m_files_to_remove))
-        {
-            return;
-        }
+        m_pending_metadata_update = true;
+        QFile::remove(instance_config_path);
         setOverride(true);
     }
 

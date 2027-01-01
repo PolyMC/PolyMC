@@ -27,6 +27,7 @@
 #include <QTest>
 
 #include "FileSystem.h"
+#include "InstanceList.h"
 #include "InstanceStaging.h"
 #include "cli/Command.h"
 #include "cli/ExitCode.h"
@@ -34,12 +35,14 @@
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
+#include "minecraft/MinecraftInstance.h"
 #include "modplatform/atlauncher/ATLOptionalModSelection.h"
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
 #include "modplatform/atlauncher/ATLShareCode.h"
 #include "modplatform/helpers/ModpackInstallPolicy.h"
 #include "modplatform/helpers/ModpackResolver.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
+#include "settings/SettingsObject.h"
 
 #include <memory>
 
@@ -113,15 +116,61 @@ private Q_SLOTS:
             FS::pathCombine(temp.path(), u"mods"_s, u"b-mod.jar"_s);
         const QString mod_b =
             FS::pathCombine(temp.path(), u"mods"_s, u"sub"_s, u"a-mod.jar"_s);
+        const QString hidden_mod =
+            FS::pathCombine(temp.path(), u"mods"_s, u".hidden.jar"_s);
+        const QString hidden_sub_mod = FS::pathCombine(
+            temp.path(), u"mods"_s, u".secret"_s, u"nested.jar"_s);
+        const QString jar_mod =
+            FS::pathCombine(temp.path(), u"jarmods"_s, u"patch.jar"_s);
+        const QString core_mod =
+            FS::pathCombine(temp.path(), u"coremods"_s, u"core.jar"_s);
         const QString config_file =
             FS::pathCombine(temp.path(), u"config"_s, u"test.toml"_s);
         QVERIFY(FS::write(mod_a, QByteArrayLiteral("a")));
         QVERIFY(FS::write(mod_b, QByteArrayLiteral("b")));
-        QVERIFY(FS::write(config_file, QByteArrayLiteral("c")));
+        QVERIFY(FS::write(hidden_mod, QByteArrayLiteral("h")));
+        QVERIFY(FS::write(hidden_sub_mod, QByteArrayLiteral("hs")));
+        QVERIFY(FS::write(jar_mod, QByteArrayLiteral("j")));
+        QVERIFY(FS::write(core_mod, QByteArrayLiteral("c")));
+        QVERIFY(FS::write(config_file, QByteArrayLiteral("cfg")));
 
         const QStringList mods = ModPlatform::collectBundledMods(temp.path());
-        QCOMPARE(mods,
-                 QStringList({u"mods/b-mod.jar"_s, u"mods/sub/a-mod.jar"_s}));
+        QCOMPARE(mods, QStringList({u"coremods/core.jar"_s,
+                                    u"jarmods/patch.jar"_s,
+                                    u"mods/.hidden.jar"_s,
+                                    u"mods/.secret/nested.jar"_s,
+                                    u"mods/b-mod.jar"_s,
+                                    u"mods/sub/a-mod.jar"_s}));
+
+        // Staging scan detects bundled mods placed in an alternate game root
+        // (e.g. .minecraft/mods/sneaky.jar when primary game dir is minecraft)
+        // as well as instance-root jarmods/, patches/, and libraries/.
+        QTemporaryDir staging;
+        QVERIFY(staging.isValid());
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"minecraft/mods/normal.jar"_s),
+            QByteArrayLiteral("n")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u".minecraft/mods/sneaky.jar"_s),
+            QByteArrayLiteral("s")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"jarmods/root-jarmod.jar"_s),
+            QByteArrayLiteral("j")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"patches/net.minecraft.json"_s),
+            QByteArrayLiteral("{}")));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging.path(), u"libraries/local-lib.jar"_s),
+            QByteArrayLiteral("l")));
+        const QStringList staging_mods =
+            ModPlatform::collectBundledModsInStaging(staging.path(),
+                                                     u"minecraft"_s);
+        QCOMPARE(staging_mods,
+                 QStringList({u".minecraft/mods/sneaky.jar"_s,
+                              u"jarmods/root-jarmod.jar"_s,
+                              u"libraries/local-lib.jar"_s,
+                              u"mods/normal.jar"_s,
+                              u"patches/net.minecraft.json"_s}));
     }
 
     void testAtlOptionalModSelectionAndShareCode()
@@ -226,9 +275,226 @@ private Q_SLOTS:
             "\"code\":404,"
             "\"message\":\"Share code not found\""
             "}";
-        const auto err = ATLauncher::parseShareCodeReply(error_reply);
+        bool api_not_found = false;
+        const auto err =
+            ATLauncher::parseShareCodeReply(error_reply, &api_not_found);
         QVERIFY(!err);
+        QVERIFY(api_not_found);
         QCOMPARE(err.error(), u"Share code not found"_s);
+
+        // Non-404 API error does not flag api_not_found, while 410 does.
+        const QByteArray gone_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":410,"
+            "\"message\":\"Share code expired\""
+            "}";
+        api_not_found = false;
+        const auto err410 =
+            ATLauncher::parseShareCodeReply(gone_reply, &api_not_found);
+        QVERIFY(!err410);
+        QVERIFY(api_not_found);
+
+        const QByteArray server_err_reply =
+            "{"
+            "\"error\":true,"
+            "\"code\":500,"
+            "\"message\":\"Internal error\""
+            "}";
+        api_not_found = true;
+        const auto err500 =
+            ATLauncher::parseShareCodeReply(server_err_reply, &api_not_found);
+        QVERIFY(!err500);
+        QVERIFY(!api_not_found);
+
+        // Empty share_code.pack must never match any pack.
+        ATLauncher::ShareCode empty_pack_code;
+        empty_pack_code.pack = QString();
+        QVERIFY(!ATLauncher::shareCodeMatchesPack(
+            empty_pack_code, u"Example Pack"_s, u"ExamplePack"_s));
+
+        // applyExplicitMods rolls back selection cleanly on conflict.
+        {
+            const auto before = sel.selectedMods();
+            QVERIFY(!sel.applyExplicitMods({u"MapA"_s, u"MapB"_s}));
+            QCOMPARE(sel.selectedMods(), before);
+        }
+
+        // Cyclic exclusive-group + dependency edges must terminate cleanly
+        // without stack overflow or unsatisfied dependencies.
+        {
+            ATLauncher::VersionMod cyc_a;
+            cyc_a.name = u"CycA"_s;
+            cyc_a.optional = true;
+            cyc_a.group = u"exclusive"_s;
+            cyc_a.depends = {u"CycB"_s};
+
+            ATLauncher::VersionMod cyc_b;
+            cyc_b.name = u"CycB"_s;
+            cyc_b.optional = true;
+            cyc_b.group = u"exclusive"_s;
+            cyc_b.depends = {u"CycA"_s};
+
+            ATLauncher::OptionalModSelection cyc_sel({cyc_a, cyc_b});
+            cyc_sel.setMod(cyc_sel.indexOf(u"CycA"_s), true);
+            QVERIFY(cyc_sel.selectedMods().isEmpty());
+        }
+
+        // Self-conflicting mod (depends on another mod in its own exclusive
+        // group) is unsatisfiable and leaves state invariant-clean (no stuck
+        // hidden deps, no group violations).
+        {
+            ATLauncher::VersionMod hidden_dep;
+            hidden_dep.name = u"HiddenDep"_s;
+            hidden_dep.optional = true;
+            hidden_dep.effectively_hidden = true;
+
+            ATLauncher::VersionMod mod_b;
+            mod_b.name = u"PeerB"_s;
+            mod_b.optional = true;
+            mod_b.group = u"grp"_s;
+            mod_b.depends = {u"HiddenDep"_s};
+
+            ATLauncher::VersionMod mod_a;
+            mod_a.name = u"PeerA"_s;
+            mod_a.optional = true;
+            mod_a.group = u"grp"_s;
+            mod_a.depends = {u"HiddenDep"_s, u"PeerB"_s};
+
+            ATLauncher::OptionalModSelection conflict_sel(
+                {hidden_dep, mod_b, mod_a});
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerA"_s), true);
+            QVERIFY(conflict_sel.selectedMods().isEmpty());
+            QVERIFY(!conflict_sel.isSelected(u"HiddenDep"_s));
+
+            // PeerB itself is valid and cleanly enables PeerB + HiddenDep.
+            conflict_sel.setMod(conflict_sel.indexOf(u"PeerB"_s), true);
+            QCOMPARE(conflict_sel.selectedMods(),
+                     QVector<QString>({u"HiddenDep"_s, u"PeerB"_s}));
+        }
+
+        // Acyclic DAG counterexamples:
+        // (1) Unsatisfiable B depending on conflicting groups g1/g2 must NOT
+        //     leave Y enabled with disabled dependency Z.
+        {
+            ATLauncher::VersionMod z;
+            z.name = u"Z"_s;
+            z.optional = true;
+            z.group = u"g2"_s;
+
+            ATLauncher::VersionMod y;
+            y.name = u"Y"_s;
+            y.optional = true;
+            y.group = u"g1"_s;
+            y.depends = {u"Z"_s};
+
+            ATLauncher::VersionMod k;
+            k.name = u"K"_s;
+            k.optional = true;
+            k.group = u"g2"_s;
+
+            ATLauncher::VersionMod c;
+            c.name = u"C"_s;
+            c.optional = true;
+            c.depends = {u"Y"_s, u"K"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.group = u"g1"_s;
+            b.depends = {u"C"_s};
+
+            ATLauncher::OptionalModSelection dag_sel({z, y, k, c, b});
+            dag_sel.setMod(dag_sel.indexOf(u"Y"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+            dag_sel.setMod(dag_sel.indexOf(u"B"_s), true);
+            QCOMPARE(dag_sel.selectedMods(),
+                     QVector<QString>({u"Z"_s, u"Y"_s}));
+        }
+
+        // (2) Unsatisfiable G2 requiring two hidden/visible peers in group "h"
+        //     must NOT enable both H1 and H2 simultaneously.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.group = u"h"_s;
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.group = u"h"_s;
+
+            ATLauncher::VersionMod g1;
+            g1.name = u"G1"_s;
+            g1.optional = true;
+            g1.group = u"g"_s;
+            g1.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod g2;
+            g2.name = u"G2"_s;
+            g2.optional = true;
+            g2.group = u"g"_s;
+            g2.depends = {u"H1"_s, u"H2"_s};
+
+            ATLauncher::OptionalModSelection grp_sel({h1, h2, g1, g2});
+            grp_sel.setMod(grp_sel.indexOf(u"G1"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+            grp_sel.setMod(grp_sel.indexOf(u"G2"_s), true);
+            QCOMPARE(grp_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"G1"_s}));
+        }
+
+        // (3) Mutual cycle of hidden mods H1 <-> H2 depended on by visible A
+        //     must both auto-disable when A is disabled.
+        {
+            ATLauncher::VersionMod h1;
+            h1.name = u"H1"_s;
+            h1.optional = true;
+            h1.effectively_hidden = true;
+            h1.depends = {u"H2"_s};
+
+            ATLauncher::VersionMod h2;
+            h2.name = u"H2"_s;
+            h2.optional = true;
+            h2.effectively_hidden = true;
+            h2.depends = {u"H1"_s};
+
+            ATLauncher::VersionMod vis;
+            vis.name = u"Vis"_s;
+            vis.optional = true;
+            vis.depends = {u"H1"_s};
+
+            ATLauncher::OptionalModSelection hid_sel({h1, h2, vis});
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), true);
+            QCOMPARE(hid_sel.selectedMods(),
+                     QVector<QString>({u"H1"_s, u"H2"_s, u"Vis"_s}));
+            hid_sel.setMod(hid_sel.indexOf(u"Vis"_s), false);
+            QVERIFY(hid_sel.selectedMods().isEmpty());
+        }
+
+        // Non-exclusive dependency cycle A <-> B stays cleanly toggleable.
+        {
+            ATLauncher::VersionMod a;
+            a.name = u"A"_s;
+            a.optional = true;
+            a.depends = {u"B"_s};
+
+            ATLauncher::VersionMod b;
+            b.name = u"B"_s;
+            b.optional = true;
+            b.depends = {u"A"_s};
+
+            ATLauncher::OptionalModSelection loop_sel({a, b});
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), true);
+            QCOMPARE(loop_sel.selectedMods(),
+                     QVector<QString>({u"A"_s, u"B"_s}));
+            loop_sel.setMod(loop_sel.indexOf(u"A"_s), false);
+            QVERIFY(loop_sel.selectedMods().isEmpty());
+        }
     }
 
     void testParseModpackSpec()
@@ -504,6 +770,81 @@ private Q_SLOTS:
                 {u"polymc"_s, u"-I"_s, u"pack.zip"_s, u"-l"_s, u"inst1"_s},
                 registry);
             QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+
+        // Empty --import value is rejected as usage error (not GUI fallback).
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"--import"_s, u""_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::UsageError);
+        }
+
+        // ModpackImportCommand supports forwarding ONLY for legacy -I/--import,
+        // and restricts ?client=y -> /file rewrite to CurseForge hosts.
+        {
+            Cli::Command* import_cmd = registry.find(u"modpack"_s, u"import"_s);
+            QVERIFY(import_cmd != nullptr);
+
+            Cli::ParsedCommandArgs normal_args;
+            normal_args.m_from_legacy_flag = false;
+            QVERIFY(!import_cmd->supportsForwarding(normal_args));
+
+            Cli::ParsedCommandArgs legacy_args;
+            legacy_args.m_from_legacy_flag = true;
+            QVERIFY(import_cmd->supportsForwarding(legacy_args));
+
+            Cli::Context cf_ctx;
+            cf_ctx.m_args.m_from_legacy_flag = true;
+            cf_ctx.m_args.m_positional = {
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123?client=y"_s};
+            const auto cf_msg = import_cmd->buildForwardMessage(cf_ctx);
+            QVERIFY(cf_msg.has_value());
+            QCOMPARE(
+                cf_msg->args.value(u"path"_s),
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file"_s);
+
+            // Trailing slash, uppercase query, extra param, and fragment.
+            cf_ctx.m_args.m_positional = {
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/?foo=1&CLIENT=Y#frag"_s};
+            const auto cf_complex = import_cmd->buildForwardMessage(cf_ctx);
+            QVERIFY(cf_complex.has_value());
+            QCOMPARE(
+                cf_complex->args.value(u"path"_s),
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file?foo=1#frag"_s);
+
+            // Already ends with /file -> do not append /file/file.
+            cf_ctx.m_args.m_positional = {
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file?client=y"_s};
+            const auto cf_dup = import_cmd->buildForwardMessage(cf_ctx);
+            QVERIFY(cf_dup.has_value());
+            QCOMPARE(
+                cf_dup->args.value(u"path"_s),
+                u"https://www.curseforge.com/minecraft/modpacks/foo/download/123/file"_s);
+
+            Cli::Context other_ctx;
+            other_ctx.m_args.m_from_legacy_flag = true;
+            other_ctx.m_args.m_positional = {
+                u"https://example.invalid/download/123?client=y"_s};
+            const auto other_msg = import_cmd->buildForwardMessage(other_ctx);
+            QVERIFY(other_msg.has_value());
+            QCOMPARE(other_msg->args.value(u"path"_s),
+                     u"https://example.invalid/download/123?client=y"_s);
+
+            // Malformed URL with credentials/token must not leak secrets.
+            QBuffer bad_out;
+            QBuffer bad_err;
+            QVERIFY(bad_out.open(QIODevice::WriteOnly));
+            QVERIFY(bad_err.open(QIODevice::WriteOnly));
+            Cli::Output bad_output(true, false, &bad_out, &bad_err);
+            Cli::Context bad_ctx;
+            bad_ctx.m_output = &bad_output;
+            bad_ctx.m_args.m_from_legacy_flag = true;
+            bad_ctx.m_args.m_positional = {
+                u"https://user:topsecret@:80/pack.zip?token=leakme#fragsecret"_s};
+            QVERIFY(!import_cmd->buildForwardMessage(bad_ctx).has_value());
+            QVERIFY(!bad_out.data().contains("topsecret"));
+            QVERIFY(!bad_out.data().contains("leakme"));
+            QVERIFY(!bad_out.data().contains("fragsecret"));
         }
 
         // Legacy -I / --import selects offscreen platform before QApplication.
@@ -971,6 +1312,195 @@ private Q_SLOTS:
             QVERIFY(!solder.abort());
             QVERIFY(solder.isAbortRequested());
         }
+    }
+
+    void testStagingCommitDeferralProtectsLiveInstance()
+    {
+        class DeferredUpdateTask : public InstanceTask
+        {
+        public:
+            DeferredUpdateTask(QString target_id, QString old_file,
+                               QString staged_file, bool abort_before_succeed,
+                               int* pre_count, int* post_count)
+                : m_old_file(std::move(old_file)),
+                  m_staged_file(std::move(staged_file)),
+                  m_abort_before_succeed(abort_before_succeed),
+                  m_pre_count(pre_count),
+                  m_post_count(post_count)
+            {
+                setTargetInstanceId(std::move(target_id));
+                setOverride(true);
+            }
+
+            Result<> applyPreCommitChanges() override
+            {
+                ++(*m_pre_count);
+                return removeScheduledFilesForCommit({m_old_file});
+            }
+
+            void applyPostCommitChanges(MinecraftInstance* target) override
+            {
+                ++(*m_post_count);
+                if (target)
+                {
+                    target->setManagedPack(u"modrinth"_s, u"pack-1"_s,
+                                           u"Pack"_s, u"v2"_s, u"2.0"_s);
+                }
+            }
+
+        protected:
+            void executeTask() override
+            {
+                if (!m_staged_file.isEmpty())
+                {
+                    (void)FS::write(
+                        FS::pathCombine(m_stagingPath, m_staged_file),
+                        QByteArrayLiteral("new-mod"));
+                }
+                if (m_abort_before_succeed)
+                {
+                    requestAbort();
+                }
+                emitSucceeded();
+            }
+
+        private:
+            QString m_old_file;
+            QString m_staged_file;
+            bool m_abort_before_succeed = false;
+            int* m_pre_count = nullptr;
+            int* m_post_count = nullptr;
+        };
+
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const QString live_root = FS::pathCombine(inst_dir, u"pack1"_s);
+        const QString live_cfg = FS::pathCombine(live_root, u"instance.cfg"_s);
+        const QString old_mod =
+            FS::pathCombine(live_root, u"minecraft/mods/old.jar"_s);
+        const QString live_world =
+            FS::pathCombine(live_root, u"minecraft/saves/World1/level.dat"_s);
+        QVERIFY(FS::write(
+            live_cfg,
+            "InstanceType=OneSix\nname=Pack\nManagedPack=true\n"
+            "ManagedPackType=modrinth\nManagedPackID=pack-1\n"
+            "ManagedPackName=Pack\nManagedPackVersionID=v1\n"
+            "ManagedPackVersionName=1.0\n"));
+        QVERIFY(FS::write(old_mod, "old-bytes"));
+        QVERIFY(FS::write(live_world, "world-bytes"));
+
+        auto global_settings = std::make_shared<SettingsObject>(
+            FS::pathCombine(temp.path(), u"polymc.cfg"_s));
+        InstanceList list(global_settings, inst_dir);
+        list.loadList();
+        const InstancePtr inst = list.getInstanceById(u"pack1"_s);
+        QVERIFY(inst != nullptr);
+
+        // 1) Aborted update leaves live files and instance.cfg untouched.
+        {
+            int pre_count = 0;
+            int post_count = 0;
+            auto* child = new DeferredUpdateTask(
+                u"pack1"_s, old_mod, u"minecraft/mods/new.jar"_s, true,
+                &pre_count, &post_count);
+            child->setName(InstanceName(u"Pack"_s, u"2.0"_s));
+            unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(child));
+            QSignalSpy aborted(wrapped.get(), &Task::aborted);
+            wrapped->start();
+            QCOMPARE(aborted.count(), 1);
+            QCOMPARE(pre_count, 0);
+            QCOMPARE(post_count, 0);
+            QVERIFY(QFileInfo::exists(old_mod));
+            QVERIFY(!QFileInfo::exists(
+                FS::pathCombine(live_root, u"minecraft/mods/new.jar"_s)));
+            QCOMPARE(inst->getManagedPackVersionName(), u"1.0"_s);
+        }
+
+        // 2) Successful commit removes read-only old mod, merges new mod,
+        //    preserves world, and updates managed pack metadata.
+        {
+            QVERIFY(QFile::setPermissions(old_mod, QFileDevice::ReadOwner));
+            int pre_count = 0;
+            int post_count = 0;
+            auto* child = new DeferredUpdateTask(
+                u"pack1"_s, old_mod, u"minecraft/mods/new.jar"_s, false,
+                &pre_count, &post_count);
+            child->setName(InstanceName(u"Pack"_s, u"2.0"_s));
+            unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(child));
+            QSignalSpy succeeded(wrapped.get(), &Task::succeeded);
+            wrapped->start();
+            QCOMPARE(succeeded.count(), 1);
+            QCOMPARE(pre_count, 1);
+            QCOMPARE(post_count, 1);
+            QVERIFY(!QFileInfo::exists(old_mod));
+            QVERIFY(QFileInfo::exists(
+                FS::pathCombine(live_root, u"minecraft/mods/new.jar"_s)));
+            QVERIFY(QFileInfo::exists(live_world));
+            QCOMPARE(inst->getManagedPackVersionName(), u"2.0"_s);
+        }
+
+        // 3) Overwriting a missing/deleted target instance fails permanently
+        //    without resurrecting a config-less ghost directory.
+        {
+            const QString gone_dir = FS::pathCombine(inst_dir, u"deleted_id"_s);
+            int pre_count = 0;
+            int post_count = 0;
+            auto* child = new DeferredUpdateTask(
+                u"deleted_id"_s, QString(), u"minecraft/mods/ghost.jar"_s,
+                false, &pre_count, &post_count);
+            child->setName(InstanceName(u"Ghost"_s, u"2.0"_s));
+            unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(child));
+            QSignalSpy failed(wrapped.get(), &Task::failed);
+            wrapped->start();
+            QCOMPARE(failed.count(), 1);
+            QCOMPARE(pre_count, 0);
+            QCOMPARE(post_count, 0);
+            QVERIFY(!QFileInfo::exists(gone_dir));
+        }
+
+#ifndef Q_OS_WIN
+        // 3) Permanent world-preservation failure aborts before pre-commit
+        //    deletions or post-commit metadata mutations run.
+        {
+            const QString sym_root = FS::pathCombine(inst_dir, u"pack_sym"_s);
+            const QString outside_game =
+                FS::pathCombine(temp.path(), u"outside_game"_s);
+            const QString outside_mod =
+                FS::pathCombine(outside_game, u"mods/keep.jar"_s);
+            const QString outside_world =
+                FS::pathCombine(outside_game, u"saves/W/level.dat"_s);
+            QVERIFY(FS::write(
+                FS::pathCombine(sym_root, u"instance.cfg"_s),
+                "InstanceType=OneSix\nname=SymPack\nManagedPack=true\n"
+                "ManagedPackType=modrinth\nManagedPackID=sym\n"
+                "ManagedPackName=SymPack\nManagedPackVersionID=v1\n"
+                "ManagedPackVersionName=1.0\n"));
+            QVERIFY(FS::write(outside_mod, "keep"));
+            QVERIFY(FS::write(outside_world, "world"));
+            QVERIFY(QFile::link(outside_game,
+                                FS::pathCombine(sym_root, u"minecraft"_s)));
+            list.loadList();
+            const InstancePtr sym_inst = list.getInstanceById(u"pack_sym"_s);
+            QVERIFY(sym_inst != nullptr);
+
+            int pre_count = 0;
+            int post_count = 0;
+            auto* child = new DeferredUpdateTask(
+                u"pack_sym"_s, outside_mod,
+                u"minecraft/saves/W/level.dat"_s, false, &pre_count,
+                &post_count);
+            child->setName(InstanceName(u"SymPack"_s, u"2.0"_s));
+            unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(child));
+            QSignalSpy failed(wrapped.get(), &Task::failed);
+            wrapped->start();
+            QCOMPARE(failed.count(), 1);
+            QCOMPARE(pre_count, 0);
+            QCOMPARE(post_count, 0);
+            QVERIFY(QFileInfo::exists(outside_mod));
+            QCOMPARE(sym_inst->getManagedPackVersionName(), u"1.0"_s);
+        }
+#endif
     }
 };
 

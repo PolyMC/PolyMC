@@ -53,8 +53,6 @@ private:
     bool m_installed = false;
     bool m_one_shot = true;
 #ifndef Q_OS_WIN
-    int m_read_fd = -1;
-    int m_write_fd = -1;
     QSocketNotifier* m_notifier = nullptr;
     struct SavedSignals;
     std::unique_ptr<SavedSignals> m_saved_signals;

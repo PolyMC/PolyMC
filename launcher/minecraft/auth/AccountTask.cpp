@@ -155,7 +155,7 @@ bool AccountTask::abort()
 
 void AccountTask::executeTask()
 {
-    if (m_current_stage != Stage::None)
+    if (!isRunning() || m_current_stage != Stage::None)
     {
         return;
     }
@@ -304,18 +304,18 @@ void AccountTask::finishStage(AccountTaskState state, QString message)
 {
     if (state == AccountTaskState::STATE_SUCCEEDED)
     {
-        m_current_stage = Stage::None;
         m_data->validity_ = Validity::Certain;
     }
-    if (changeState(state, std::move(message)))
-    {
-        nextStage();
-    }
-    else
+    if (state != AccountTaskState::STATE_CREATED &&
+        state != AccountTaskState::STATE_WORKING)
     {
         stopActiveRequest();
         m_current_stage = Stage::None;
         m_stages.clear();
+    }
+    if (changeState(state, std::move(message)))
+    {
+        nextStage();
     }
 }
 

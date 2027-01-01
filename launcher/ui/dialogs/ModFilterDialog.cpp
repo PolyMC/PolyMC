@@ -16,6 +16,7 @@
  */
 
 #include "ModFilterDialog.h"
+#include "modplatform/ContentUtils.h"
 
 #include <QAbstractListModel>
 #include <QApplication>
@@ -540,18 +541,7 @@ ModFilterDialog::Filter ModFilterDialog::defaultFilterForInstance(
     MinecraftInstance* instance, ModAPI::ResourceType type, const ModAPI* api)
 {
     Filter defaults;
-    if (instance == nullptr)
-    {
-        return defaults;
-    }
-
-    auto profile = instance->getPackProfile();
-    if (!profile)
-    {
-        return defaults;
-    }
-
-    const QString mc_version = profile->getComponentVersion(u"net.minecraft"_s);
+    const QString mc_version = ModPlatform::instanceMcVersion(instance);
     if (!mc_version.isEmpty())
     {
         defaults.versions.emplace_back(mc_version);
@@ -559,15 +549,8 @@ ModFilterDialog::Filter ModFilterDialog::defaultFilterForInstance(
 
     if (type == ModAPI::Mod && api != nullptr)
     {
-        const auto instance_loaders = profile->getModLoaders();
-        for (const auto loader : ModAPI::allModLoaders())
-        {
-            if (instance_loaders.testFlag(loader) &&
-                api->supportsModLoader(loader))
-            {
-                defaults.loaders |= loader;
-            }
-        }
+        defaults.loaders = ModPlatform::filterSupportedLoaders(
+            ModPlatform::instanceModLoaders(instance), *api);
     }
 
     return defaults;

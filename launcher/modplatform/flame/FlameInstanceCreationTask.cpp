@@ -15,6 +15,7 @@
 
 #include "modplatform/helpers/OverrideUtils.h"
 
+#include "net/ChecksumValidator.h"
 #include "net/Request.h"
 #include "net/NetJob.h"
 
@@ -100,10 +101,8 @@ bool FlameCreationTask::promptForUntrustedMods()
         return true;
     }
 
-    const QString minecraft_path =
-        FS::pathCombine(m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
-    const QStringList untrusted_mods =
-        ModPlatform::collectBundledMods(minecraft_path);
+    const QStringList untrusted_mods = ModPlatform::collectBundledModsInStaging(
+        m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
     if (untrusted_mods.isEmpty())
     {
         return true;
@@ -974,6 +973,23 @@ void FlameCreationTask::setupDownloadJob()
                     {
                         download->setExpectedSize(result.fileLength);
                     }
+                    if (!result.hash.isEmpty())
+                    {
+                        auto validator = Net::ChecksumValidator::create(
+                            result.hashAlgorithm, result.hash);
+                        if (!validator)
+                        {
+                            const QString error =
+                                tr("Invalid checksum for %1: %2")
+                                    .arg(result.fileName, validator.error());
+                            m_unclassified_downloads.clear();
+                            m_metadata_entries.clear();
+                            m_mod_id_resolver.reset();
+                            finishCreation(Unexpected(error));
+                            return;
+                        }
+                        download->addValidator(std::move(validator).value());
+                    }
                     files_job->addNetAction(std::move(download));
                 }
                 break;
@@ -1142,34 +1158,58 @@ void FlameCreationTask::finalizeCreation()
         return;
     }
 
-    // Update information of the already installed instance, if any.
+    // Prepare deferred metadata updates for the already installed instance, if
+    // any. Actual live instance.cfg mutations happen inside
+    // applyPostCommitChanges() after commit succeeds.
     if (m_instance)
     {
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
-        // one, we update the version string. NOTE: This needs to come before
-        // the setManagedPack call!
+        // one, we update the version string.
         const QString old_version = m_instance->getManagedPackVersionName();
+        m_pending_rename = false;
         if (!m_install_policy.isHeadless() && !m_explicit_target &&
             !old_version.isEmpty() && m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
-                InstanceNameChange::ShouldChange)
+            QPointer<FlameCreationTask> self(this);
+            const auto change = askForChangingInstanceName(
+                m_parent, m_instance->name(), name());
+            if (!self || !isRunning())
             {
-                m_instance->setName(name());
+                return;
+            }
+            if (m_abort || isAbortRequested())
+            {
+                m_abort = true;
+                emitAborted();
+                return;
+            }
+            if (change == InstanceNameChange::ShouldChange)
+            {
+                m_pending_rename = true;
             }
         }
 
-        m_instance->setManagedPack(u"flame"_s, effectiveManagedPackID(),
-                                   m_pack.name, m_managed_version_id,
-                                   m_pack.version);
-        m_instance->setManagedPackSource({});
-        m_instance->saveNow();
+        m_pending_metadata_update = true;
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation();
+}
+
+void FlameCreationTask::applyPostCommitChanges(MinecraftInstance* target)
+{
+    if (!target || !m_pending_metadata_update)
+    {
+        return;
+    }
+    if (m_pending_rename)
+    {
+        target->setName(name());
+    }
+    target->setManagedPack(u"flame"_s, effectiveManagedPackID(), m_pack.name,
+                           m_managed_version_id, m_pack.version);
+    target->setManagedPackSource({});
 }
 
 #include "moc_FlameInstanceCreationTask.cpp"

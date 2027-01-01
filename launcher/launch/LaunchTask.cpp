@@ -43,6 +43,8 @@
 #include "minecraft/auth/AuthSession.h"
 #include "tasks/Task.h"
 
+#include <QCoreApplication>
+#include <QPointer>
 #include <QProcessEnvironment>
 #include <QStringView>
 
@@ -77,8 +79,12 @@ void LaunchTask::setSessionAccountToClaim(AuthSessionPtr session)
     if (session && session->status == AuthSession::Status::PlayableOnline &&
         !session->demo)
     {
-        m_account_to_claim =
-            APPLICATION->accounts()->getAccountByProfileId(session->uuid);
+        if (auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+            app && app->accounts())
+        {
+            m_account_to_claim =
+                app->accounts()->getAccountByProfileId(session->uuid);
+        }
     }
 }
 
@@ -110,12 +116,31 @@ void LaunchTask::prependStep(unique_qobject_ptr<LaunchStep> step)
     m_steps.push_front(std::move(step));
 }
 
+void LaunchTask::markGameLaunched()
+{
+    m_game_launched = true;
+    Q_EMIT gameStarted(m_pid);
+}
+
 void LaunchTask::executeTask()
 {
+    if (!isRunning())
+    {
+        return;
+    }
+    if (state == LaunchTask::Aborted || m_was_aborted)
+    {
+        emitFailed(u"Aborted"_s);
+        return;
+    }
     m_instance->setCrashed(false);
     m_game_launched = false;
+    m_game_finished = false;
+    m_game_aborted = false;
     m_failed = false;
     m_was_aborted = false;
+    m_abort_pending = false;
+    m_process_crashed = false;
     m_has_exit_code = false;
     m_exit_code = 0;
     m_fail_reason.clear();
@@ -135,6 +160,10 @@ void LaunchTask::executeTask()
 
 void LaunchTask::onReadyForLaunch()
 {
+    if (m_was_aborted || m_abort_pending || state == LaunchTask::Aborted)
+    {
+        return;
+    }
     state = LaunchTask::Waiting;
     Q_EMIT readyForLaunch();
 }
@@ -157,6 +186,17 @@ void LaunchTask::onStepFinished()
     {
         m_failed = true;
         m_fail_reason = step->failReason();
+    }
+
+    if (m_abort_pending || m_was_aborted)
+    {
+        m_abort_pending = false;
+        m_was_aborted = true;
+        if (!m_failed)
+        {
+            m_failed = true;
+            m_fail_reason = u"Aborted"_s;
+        }
     }
 
     if (!m_failed)
@@ -191,7 +231,7 @@ void LaunchTask::onStepFinished()
         }
     }
 
-    if (m_was_aborted)
+    if (m_was_aborted || m_game_aborted)
     {
         state = LaunchTask::Aborted;
     }
@@ -217,6 +257,10 @@ void LaunchTask::finalizeSteps(bool successful, const QString& error)
 
 void LaunchTask::onProgressReportingRequested()
 {
+    if (m_was_aborted || m_abort_pending || state == LaunchTask::Aborted)
+    {
+        return;
+    }
     state = LaunchTask::Waiting;
     Q_EMIT requestProgress(m_steps[currentStep].get());
 }
@@ -260,6 +304,11 @@ bool LaunchTask::canAbort() const
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
+            if (currentStep < 0 ||
+                currentStep >= static_cast<int>(m_steps.size()))
+            {
+                return false;
+            }
             const auto* step = m_steps[currentStep].get();
             return step->canAbort();
         }
@@ -277,29 +326,69 @@ bool LaunchTask::abort()
             return true;
         case LaunchTask::NotStarted:
         {
+            m_was_aborted = true;
             state = LaunchTask::Aborted;
-            emitFailed(u"Aborted"_s);
+            m_instance->setSuspendState(false, false);
+            m_instance->setRunning(false);
+            if (isRunning())
+            {
+                emitFailed(u"Aborted"_s);
+            }
             return true;
         }
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
-            auto* step = m_steps[currentStep].get();
-            if (!step->canAbort())
+            if (currentStep < 0 ||
+                currentStep >= static_cast<int>(m_steps.size()))
             {
                 return false;
             }
+            auto* step = m_steps[currentStep].get();
+            if (!step->canAbort())
+            {
+                m_abort_pending = true;
+                return false;
+            }
+            // step->abort() may synchronously emit failed and destroy this
+            // LaunchTask before returning; mark aborted first and never touch
+            // `this` unless the QPointer confirms it is still alive.
+            const QPointer<LaunchTask> self(this);
+            const State previous_state = state;
+            const bool previous_was_aborted = m_was_aborted;
+            const int step_index = currentStep;
+            m_was_aborted = true;
+            state = LaunchTask::Aborted;
             if (step->abort())
             {
-                m_was_aborted = true;
-                state = LaunchTask::Aborted;
                 return true;
             }
+            if (!self || isFinished() || currentStep != step_index)
+            {
+                return false;
+            }
+            m_was_aborted = previous_was_aborted;
+            state = previous_state;
+            m_abort_pending = true;
+            break;
         }
         default:
             break;
     }
     return false;
+}
+
+bool LaunchTask::requestGameStop()
+{
+    if (state != LaunchTask::Running && state != LaunchTask::Waiting)
+    {
+        return false;
+    }
+    if (currentStep < 0 || currentStep >= static_cast<int>(m_steps.size()))
+    {
+        return false;
+    }
+    return m_steps[currentStep]->requestGracefulStop();
 }
 
 bool LaunchTask::canSuspend() const
@@ -377,7 +466,9 @@ void LaunchTask::appendParsedItems(
             MinecraftLogParser::formatEvent(item.m_event, formatted);
             for (const auto& line : std::as_const(formatted))
             {
-                model->append(line.m_level, censorPrivateInfo(line.m_text));
+                const QString censored = censorPrivateInfo(line.m_text);
+                model->append(line.m_level, censored);
+                Q_EMIT logLineAdded(censored, line.m_level);
             }
             continue;
         }
@@ -389,7 +480,9 @@ void LaunchTask::appendParsedItems(
             resolved = MinecraftLogParser::guessLevel(
                 text, model->previousLevel(), streamlevel);
         }
-        model->append(resolved, censorPrivateInfo(std::move(text)));
+        const QString censored = censorPrivateInfo(std::move(text));
+        model->append(resolved, censored);
+        Q_EMIT logLineAdded(censored, resolved);
     }
 }
 
@@ -462,7 +555,8 @@ void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
     // censor private user info
     line = censorPrivateInfo(std::move(line));
 
-    model->append(level, std::move(line));
+    model->append(level, line);
+    Q_EMIT logLineAdded(line, level);
 }
 
 void LaunchTask::emitSucceeded()
@@ -475,11 +569,8 @@ void LaunchTask::emitSucceeded()
 
 void LaunchTask::emitFailed(QString reason)
 {
-    const bool aborted = (state == LaunchTask::Aborted);
-    if (!aborted)
-    {
-        state = LaunchTask::Failed;
-    }
+    const bool aborted = (state == LaunchTask::Aborted) || m_game_aborted;
+    state = aborted ? LaunchTask::Aborted : LaunchTask::Failed;
     m_instance->setSuspendState(false, false);
     m_instance->setRunning(false);
     if (!aborted)

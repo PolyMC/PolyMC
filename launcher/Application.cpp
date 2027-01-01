@@ -73,13 +73,16 @@
 
 #include "ApplicationMessage.h"
 #include "cli/Command.h"
+#include "cli/LaunchCommands.h"
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -102,6 +105,7 @@
 #include <QNetworkProxy>
 #include <QPointer>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QStringList>
 #include <QDebug>
 #include <QMutex>
@@ -120,6 +124,7 @@
 #include "InstanceList.h"
 #include "LaunchController.h"
 #include "QObjectPtr.h"
+#include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 
 #include <minecraft/auth/AccountList.h>
@@ -167,6 +172,7 @@ using namespace Qt::StringLiterals;
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <stdio.h>
 #endif
 
@@ -254,9 +260,14 @@ void cliDebugOutput(QtMsgType type, const QMessageLogContext& context,
 
     logging = true;
     const QByteArray bytes = out.toUtf8();
-    std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()),
-                stderr);
-    std::fflush(stderr);
+#if defined Q_OS_WIN32
+    if (g_write_stderr)
+#endif
+    {
+        std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()),
+                    stderr);
+        std::fflush(stderr);
+    }
     logging = false;
 }
 
@@ -312,8 +323,12 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
             g_log_file->flush();
         }
     }
+    const bool emit_stderr =
+        !g_cli_quiet || type == QtCriticalMsg || type == QtFatalMsg;
 #if defined Q_OS_WIN32
-    if (g_write_stderr)
+    if (g_write_stderr && emit_stderr)
+#else
+    if (emit_stderr)
 #endif
     {
         std::fwrite(utf8.constData(), 1, static_cast<size_t>(utf8.size()),
@@ -324,6 +339,50 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
         }
     }
     logging = false;
+}
+
+struct SanitizedQtArgv
+{
+    int m_argc = 1;
+    std::string m_argv0;
+    char* m_argv[2] = {nullptr, nullptr};
+};
+
+SanitizedQtArgv g_sanitized_qt_argv;
+
+QStringList rawArgumentsFromArgv(int argc, char** argv)
+{
+#if defined(Q_OS_WIN32)
+    if (argv && argc == __argc && argv == __argv)
+    {
+        int wargc = 0;
+        if (wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc))
+        {
+            QStringList args;
+            args.reserve(wargc);
+            for (int i = 0; i < wargc; ++i)
+            {
+                args.append(QString::fromWCharArray(wargv[i]));
+            }
+            LocalFree(wargv);
+            return args;
+        }
+    }
+#endif
+    QStringList args;
+    if (argc <= 0 || !argv)
+    {
+        return args;
+    }
+    args.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+    {
+        if (argv[i])
+        {
+            args.append(QString::fromLocal8Bit(argv[i]));
+        }
+    }
+    return args;
 }
 
 }  // namespace
@@ -368,6 +427,7 @@ struct ApplicationPrivate
     LocalPeer* m_peer_instance = nullptr;
 
     QString m_root_path;
+    QString m_custom_data_dir;
     QString m_chosen_mango;
     QString m_detected_glfw_path;
     QString m_detected_openal_path;
@@ -409,12 +469,80 @@ struct ApplicationPrivate
     bool m_holds_data_lock = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
+    struct DeferredPeerAction
+    {
+        enum class Kind
+        {
+            Import,
+            Launch,
+        };
+
+        Kind m_kind = Kind::Import;
+        QUrl m_import_url;
+        InstancePtr m_instance;
+        bool m_online = true;
+        bool m_demo = false;
+        MinecraftServerTargetPtr m_server_target;
+        MinecraftAccountPtr m_account;
+    };
+
     QList<QByteArray> m_pending_messages;
+    QList<DeferredPeerAction> m_deferred_peer_actions;
+    bool m_shutting_down = false;
+    LaunchController* m_starting_controller = nullptr;
+    bool m_starting_controller_failed = false;
+    QString m_starting_controller_error;
+    LaunchController::FailureKind m_starting_controller_failure_kind =
+        LaunchController::FailureKind::None;
     std::unique_ptr<QEventLoopLocker> m_cli_event_loop_locker;
     std::unique_ptr<Cli::Output> m_cli_output;
     std::unique_ptr<Cli::Registry> m_cli_registry;
     Cli::Command* m_cli_command = nullptr;
     Cli::Context m_cli_context;
+};
+
+struct Application::QtArgvSetup
+{
+    int* m_qt_argc = nullptr;
+    char** m_qt_argv = nullptr;
+    QStringList m_raw_args;
+    bool m_sanitized = false;
+    std::unique_ptr<Cli::Registry> m_registry;
+
+    static QtArgvSetup prepare(int& argc, char** argv,
+                               std::unique_ptr<Cli::Registry> cli_registry)
+    {
+        QtArgvSetup setup;
+        if (cli_registry)
+        {
+            setup.m_registry = std::move(cli_registry);
+        }
+        else
+        {
+            setup.m_registry = std::make_unique<Cli::Registry>();
+            Cli::registerBuiltinCommands(*setup.m_registry);
+        }
+        setup.m_raw_args = rawArgumentsFromArgv(argc, argv);
+        if (Cli::wantsOffscreenPlatform(setup.m_raw_args, *setup.m_registry))
+        {
+            g_sanitized_qt_argv.m_argv0 =
+                (argc > 0 && argv && argv[0]) ? std::string(argv[0])
+                                              : std::string("polymc");
+            g_sanitized_qt_argv.m_argc = 1;
+            g_sanitized_qt_argv.m_argv[0] = g_sanitized_qt_argv.m_argv0.data();
+            g_sanitized_qt_argv.m_argv[1] = nullptr;
+            setup.m_qt_argc = &g_sanitized_qt_argv.m_argc;
+            setup.m_qt_argv = g_sanitized_qt_argv.m_argv;
+            setup.m_sanitized = true;
+        }
+        else
+        {
+            setup.m_qt_argc = &argc;
+            setup.m_qt_argv = argv;
+            setup.m_sanitized = false;
+        }
+        return setup;
+    }
 };
 
 Application::Application(int& argc, char** argv)
@@ -424,7 +552,13 @@ Application::Application(int& argc, char** argv)
 
 Application::Application(int& argc, char** argv,
                          std::unique_ptr<Cli::Registry> cli_registry)
-    : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
+    : Application(QtArgvSetup::prepare(argc, argv, std::move(cli_registry)))
+{
+}
+
+Application::Application(QtArgvSetup setup)
+    : QApplication(*setup.m_qt_argc, setup.m_qt_argv),
+      m_d(std::make_unique<ApplicationPrivate>())
 {
     g_start_time.start();
 
@@ -486,20 +620,18 @@ Application::Application(int& argc, char** argv,
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
 
-    if (cli_registry)
-    {
-        m_d->m_cli_registry = std::move(cli_registry);
-    }
-    else
-    {
-        m_d->m_cli_registry = std::make_unique<Cli::Registry>();
-        Cli::registerBuiltinCommands(*m_d->m_cli_registry);
-    }
+    m_d->m_cli_registry = std::move(setup.m_registry);
+    const QStringList parse_args =
+        setup.m_sanitized ? setup.m_raw_args : arguments();
     Cli::ParseResult parsed =
-        Cli::Parser::parse(arguments(), *m_d->m_cli_registry);
+        Cli::Parser::parse(parse_args, *m_d->m_cli_registry);
 
     m_d->m_json_output = parsed.m_json;
     m_d->m_quiet_output = parsed.m_quiet;
+    {
+        QMutexLocker locker(&g_log_mutex);
+        g_cli_quiet = parsed.m_quiet;
+    }
 
     if (parsed.m_mode == Cli::ParseMode::Help ||
         parsed.m_mode == Cli::ParseMode::Version)
@@ -550,7 +682,8 @@ Application::Application(int& argc, char** argv,
 #elif defined(Q_OS_MACOS)
         QDir foo(FS::pathCombine(app_bin_path, u"../.."_s));
         m_d->m_root_path = foo.absolutePath();
-        if (parsed.m_mode != Cli::ParseMode::Command)
+        if (parsed.m_mode != Cli::ParseMode::Command &&
+            parsed.m_import_path.isEmpty())
         {
             // on macOS, touch the root to force Finder to reload the .app
             // metadata (and fix any icon change issues)
@@ -616,6 +749,10 @@ Application::Application(int& argc, char** argv,
                 data_path));
         return;
     }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = QDir::currentPath();
+    }
 
     /*
      * Establish the mechanism for communication with an already running PolyMC
@@ -628,8 +765,8 @@ Application::Application(int& argc, char** argv,
             ApplicationId::fromPath(canonicalDataDirPath(QDir::currentPath()));
 
         m_d->m_peer_instance = new LocalPeer(this, app_id);
-        connect(m_d->m_peer_instance, &LocalPeer::messageReceived, this,
-                &Application::messageReceived);
+        connect(m_d->m_peer_instance, &LocalPeer::requestReceived, this,
+                &Application::peerRequestReceived);
         if (m_d->m_peer_instance->isClient())
         {
             constexpr int k_peer_timeout_ms = 2000;
@@ -638,7 +775,9 @@ Application::Application(int& argc, char** argv,
 
             QList<QByteArray> messages;
             ApplicationMessage primary_msg;
-            if (m_d->m_instance_id_to_launch.isEmpty())
+            const bool is_launch_forward =
+                !m_d->m_instance_id_to_launch.isEmpty();
+            if (!is_launch_forward)
             {
                 primary_msg.command = u"activate"_s;
                 messages.append(primary_msg.serialize());
@@ -665,26 +804,81 @@ Application::Application(int& argc, char** argv,
             while (msg_index < messages.size() &&
                    attempt < k_lock_retry_attempts)
             {
-                const LocalPeer::SendStatus send_status =
-                    m_d->m_peer_instance->sendMessageWithStatus(
-                        messages.at(msg_index), k_peer_timeout_ms);
-                if (send_status == LocalPeer::SendStatus::TimedOut &&
-                    !m_d->m_peer_instance->isClient())
+                if (is_launch_forward)
                 {
-                    acquired_lock = true;
-                    break;
-                }
-                if (send_status == LocalPeer::SendStatus::Delivered ||
-                    send_status == LocalPeer::SendStatus::TimedOut)
-                {
-                    ++msg_index;
-                    attempt = 0;
-                    if (msg_index == messages.size())
+                    ApplicationMessageReply reply;
+                    const auto status = sendPeerRequest(primary_msg, reply,
+                                                        k_peer_timeout_ms);
+                    if (status == LocalPeerRequestStatus::Ok)
                     {
+                        if (!reply.ok)
+                        {
+                            const Cli::ExitCode code = reply.cliExitCode();
+                            Cli::Output output(m_d->m_json_output,
+                                               m_d->m_quiet_output);
+                            output.writeError(
+                                code,
+                                reply.message.isEmpty()
+                                    ? u"Failed to launch instance '%1'."_s.arg(
+                                          m_d->m_instance_id_to_launch)
+                                    : reply.message);
+                            m_d->m_exit_code = code;
+                            m_d->m_status = Application::Failed;
+                            return;
+                        }
                         connected_to_peer = true;
                         break;
                     }
-                    continue;
+                    if (status == LocalPeerRequestStatus::TimedOut &&
+                        !m_d->m_peer_instance->isClient())
+                    {
+                        acquired_lock = true;
+                        break;
+                    }
+                    if (status == LocalPeerRequestStatus::TimedOut)
+                    {
+                        // Running peer accepted the message and was slow to
+                        // reply; treat as forwarded without re-sending.
+                        connected_to_peer = true;
+                        break;
+                    }
+                    if (status == LocalPeerRequestStatus::Failed)
+                    {
+                        Cli::Output output(m_d->m_json_output,
+                                           m_d->m_quiet_output);
+                        output.writeError(
+                            Cli::ExitCode::GeneralFailure,
+                            u"Failed to receive reply from running PolyMC "
+                            "instance; the request may still have been "
+                            "carried out."_s);
+                        m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+                        m_d->m_status = Application::Failed;
+                        return;
+                    }
+                }
+                else
+                {
+                    const LocalPeer::SendStatus send_status =
+                        m_d->m_peer_instance->sendMessageWithStatus(
+                            messages.at(msg_index), k_peer_timeout_ms);
+                    if (send_status == LocalPeer::SendStatus::TimedOut &&
+                        !m_d->m_peer_instance->isClient())
+                    {
+                        acquired_lock = true;
+                        break;
+                    }
+                    if (send_status == LocalPeer::SendStatus::Delivered ||
+                        send_status == LocalPeer::SendStatus::TimedOut)
+                    {
+                        ++msg_index;
+                        attempt = 0;
+                        if (msg_index == messages.size())
+                        {
+                            connected_to_peer = true;
+                            break;
+                        }
+                        continue;
+                    }
                 }
 
                 // No socket accepted the connection, or the peer closed it
@@ -872,7 +1066,8 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
 {
     m_d->m_headless = true;
     Cli::Command* command = parsed.m_command;
-    m_d->m_read_only = !command->changesData();
+    const bool changes_data = command->changesData(parsed.m_command_args);
+    m_d->m_read_only = !changes_data;
     m_d->m_cli_output =
         std::make_unique<Cli::Output>(parsed.m_json, parsed.m_quiet);
 
@@ -885,7 +1080,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     qInstallMessageHandler(cliDebugOutput);
 
     QString resolved_data_dir;
-    if (command->changesData())
+    if (changes_data)
     {
         if (!FS::ensureFolderPathExists(datapath))
         {
@@ -924,6 +1119,10 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     {
         resolved_data_dir = canonicalDataDirPath(datapath);
     }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = resolved_data_dir;
+    }
 
     if (!setupHeadlessPeer(command, resolved_data_dir, originalcwd,
                            parsed.m_command_args))
@@ -933,7 +1132,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
 
     if (command->needsLauncherSubsystems())
     {
-        initCoreSubsystems(!command->changesData(), true);
+        initCoreSubsystems(!changes_data, true);
         updateCapabilities();
     }
     connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
@@ -956,18 +1155,41 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
     const auto app_id = ApplicationId::fromPath(datadir);
     m_d->m_peer_instance = new LocalPeer(this, app_id);
 
-    if (!command->changesData())
+    if (!command->changesData(args))
     {
         m_d->m_cli_context.m_other_instance_running =
             m_d->m_peer_instance->isOtherInstanceRunning();
         return true;
     }
 
-    if (m_d->m_peer_instance->tryAcquireLock())
+    const LocalPeer::LockStatus lock_status =
+        m_d->m_peer_instance->tryAcquireLockWithStatus();
+    if (lock_status == LocalPeer::LockStatus::Acquired)
     {
         m_d->m_holds_data_lock = true;
         m_d->m_cli_context.m_other_instance_running = false;
         return true;
+    }
+    if (lock_status == LocalPeer::LockStatus::Error)
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::GeneralFailure,
+            u"Failed to acquire the single-instance lock for this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    if (!command->supportsForwarding(args))
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::AlreadyRunning,
+            u"Another PolyMC instance is already running on this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+        m_d->m_status = Application::Failed;
+        return false;
     }
 
     m_d->m_read_only = true;
@@ -984,6 +1206,16 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
     forward_ctx.m_original_cwd = originalcwd;
     forward_ctx.m_other_instance_running = true;
     forward_ctx.m_args = args;
+
+    Cli::ExitCode already_running_code = Cli::ExitCode::AlreadyRunning;
+    if (command->handleAlreadyRunning(forward_ctx, already_running_code))
+    {
+        m_d->m_exit_code = already_running_code;
+        m_d->m_status = already_running_code == Cli::ExitCode::Success
+                            ? Application::Succeeded
+                            : Application::Failed;
+        return false;
+    }
 
     const auto forward_msg = command->buildForwardMessage(forward_ctx);
     if (forward_msg.has_value())
@@ -1611,6 +1843,13 @@ void Application::onAboutToQuit()
 
 void Application::cleanupUiAndModels()
 {
+    m_d->m_shutting_down = true;
+    if (m_d->m_peer_instance)
+    {
+        disconnect(m_d->m_peer_instance, nullptr, this, nullptr);
+    }
+    m_d->m_pending_messages.clear();
+    m_d->m_deferred_peer_actions.clear();
     m_d->m_cli_command = nullptr;
     m_d->m_cli_registry.reset();
     m_d->m_cli_output.reset();
@@ -1774,36 +2013,44 @@ void Application::performMainStartupAction()
             << "<> Instance" << m_d->m_instance_id_to_launch << "launching";
         if (!m_d->m_server_to_join.isEmpty())
         {
-            const auto parsed =
-                MinecraftServerTarget::parse(m_d->m_server_to_join);
-            if (parsed.address.isEmpty())
+            const auto server_res =
+                MinecraftServerTarget::parseStrict(m_d->m_server_to_join);
+            if (!server_res)
             {
                 qCWarning(lcLauncher)
                     << "Ignoring invalid server address:"
-                    << m_d->m_server_to_join;
+                    << m_d->m_server_to_join << server_res.error();
             }
             else
             {
                 target_server =
-                    std::make_shared<MinecraftServerTarget>(parsed);
-                qCDebug(lcLauncher)
-                    << "   Launching with server" << parsed.address;
+                    std::make_shared<MinecraftServerTarget>(server_res.value());
+                qCDebug(lcLauncher) << "   Launching with server"
+                                    << m_d->m_server_to_join;
             }
         }
 
         if (!m_d->m_profile_to_use.isEmpty())
         {
-            minecraft_account =
-                accounts()->getAccountByProfileName(m_d->m_profile_to_use);
-            if (!minecraft_account)
+            const auto account_res = LaunchController::resolveAccount(
+                *accounts(), m_d->m_profile_to_use);
+            if (!account_res)
             {
-                qCWarning(lcLauncher)
-                    << "   No account found for profile"
-                    << m_d->m_profile_to_use << ", not launching";
-                break;
+                const auto code = account_res.error().kind ==
+                                          LaunchController::AccountLookupError::
+                                              Ambiguous
+                                      ? Cli::ExitCode::UsageError
+                                      : Cli::ExitCode::NotFound;
+                Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
+                output.writeError(code, account_res.error().message);
+                m_d->m_exit_code = code;
+                m_d->m_status = Application::Failed;
+                exit(Cli::toInt(code));
+                return;
             }
-            qCDebug(lcLauncher)
-                << "   Launching with account" << m_d->m_profile_to_use;
+            minecraft_account = account_res.value();
+            qCDebug(lcLauncher) << "   Launching with account"
+                                << m_d->m_profile_to_use;
         }
 
         QMetaObject::invokeMethod(this,
@@ -1950,102 +2197,661 @@ Application::~Application()
 #endif
 }
 
-void Application::messageReceived(const QByteArray& message)
+namespace ApplicationPeerDetail
 {
-    if (status() != Initialized)
+ApplicationMessageReply makeReply(bool ok, Cli::ExitCode code, QString message)
+{
+    return ApplicationMessageReply{ok, Cli::toInt(code), std::move(message)};
+}
+
+bool hasUnexpectedKeys(const QMap<QString, QString>& args,
+                       std::initializer_list<QLatin1StringView> allowed,
+                       QString& bad_key)
+{
+    for (auto it = args.constBegin(); it != args.constEnd(); ++it)
     {
-        qCDebug(lcLauncher) << "Received message" << message
-                            << "while still initializing; queuing until "
-                               "startup finishes.";
-        m_d->m_pending_messages.append(message);
-        return;
+        bool ok = false;
+        for (const auto key : allowed)
+        {
+            if (it.key() == key)
+            {
+                ok = true;
+                break;
+            }
+        }
+        if (!ok)
+        {
+            bad_key = it.key();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool resolveRunningPeerInstance(InstanceList& instances,
+                                const QMap<QString, QString>& args,
+                                QLatin1StringView cmd_name,
+                                InstancePtr& out_instance, QString& out_id,
+                                ApplicationMessageReply& out_error)
+{
+    QString bad_key;
+    if (hasUnexpectedKeys(args, {"id"_L1}, bad_key))
+    {
+        out_error = makeReply(
+            false, Cli::ExitCode::UsageError,
+            u"Unexpected argument '%1' for '%2'."_s.arg(bad_key, cmd_name));
+        return false;
+    }
+    out_id = args.value(u"id"_s);
+    if (out_id.isEmpty())
+    {
+        out_error = makeReply(
+            false, Cli::ExitCode::UsageError,
+            u"Command '%1' requires an instance ID."_s.arg(cmd_name));
+        return false;
+    }
+    out_instance = instances.getInstanceById(out_id);
+    if (!out_instance)
+    {
+        out_error = makeReply(false, Cli::ExitCode::NotFound,
+                              u"Instance '%1' not found."_s.arg(out_id));
+        return false;
+    }
+    if (!out_instance->isRunning())
+    {
+        out_error = makeReply(false, Cli::ExitCode::GeneralFailure,
+                              u"Instance '%1' is not running."_s.arg(out_id));
+        return false;
+    }
+    return true;
+}
+
+struct ValidatedLaunchArgs
+{
+    QString id;
+    bool online = true;
+    bool demo = false;
+    bool noninteractive = false;
+    QString offline_name;
+    MinecraftServerTargetPtr server_target;
+    QString profile;
+};
+
+bool validateStaticLaunchArgs(const QMap<QString, QString>& args,
+                              ValidatedLaunchArgs& out,
+                              ApplicationMessageReply& out_error)
+{
+    QString bad_key;
+    if (hasUnexpectedKeys(args,
+                          {"id"_L1, "server"_L1, "profile"_L1, "mode"_L1,
+                           "offlineName"_L1, "noninteractive"_L1},
+                          bad_key))
+    {
+        out_error = makeReply(
+            false, Cli::ExitCode::UsageError,
+            u"Unexpected argument '%1' for 'launch'."_s.arg(bad_key));
+        return false;
+    }
+
+    out.id = args.value(u"id"_s);
+    if (out.id.isEmpty())
+    {
+        qCWarning(lcLauncher)
+            << "Launch command called without an instance ID...";
+        out_error = makeReply(false, Cli::ExitCode::UsageError,
+                              u"Launch command requires an instance ID."_s);
+        return false;
+    }
+
+    const QString mode = args.value(u"mode"_s, u"online"_s);
+    if (mode != "online"_L1 && mode != "offline"_L1 && mode != "demo"_L1)
+    {
+        out_error = makeReply(false, Cli::ExitCode::UsageError,
+                              u"Invalid launch mode '%1'."_s.arg(mode));
+        return false;
+    }
+    out.online = (mode == "online"_L1);
+    out.demo = (mode == "demo"_L1);
+
+    out.noninteractive = false;
+    if (args.contains(u"noninteractive"_s))
+    {
+        const QString raw_ni = args.value(u"noninteractive"_s);
+        if (raw_ni == "true"_L1)
+        {
+            out.noninteractive = true;
+        }
+        else if (raw_ni != "false"_L1)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Invalid 'noninteractive' value '%1' (expected 'true' or "
+                "'false')."_s.arg(raw_ni));
+            return false;
+        }
+    }
+
+    out.offline_name = args.value(u"offlineName"_s);
+    if (args.contains(u"offlineName"_s))
+    {
+        if (out.online)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"offlineName can only be used in offline or demo mode."_s);
+            return false;
+        }
+        if (!out.noninteractive)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"offlineName requires noninteractive=true."_s);
+            return false;
+        }
+        if (const auto res =
+                LaunchController::validateOfflinePlayerName(out.offline_name);
+            !res)
+        {
+            out_error =
+                makeReply(false, Cli::ExitCode::UsageError, res.error());
+            return false;
+        }
+    }
+
+    const QString server = args.value(u"server"_s);
+    if (!server.isEmpty())
+    {
+        const auto server_res = MinecraftServerTarget::parseStrict(server);
+        if (!server_res)
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Invalid server address: %1"_s.arg(server_res.error()));
+            return false;
+        }
+        out.server_target =
+            std::make_shared<MinecraftServerTarget>(server_res.value());
+    }
+
+    out.profile = args.value(u"profile"_s);
+    return true;
+}
+
+bool validateStaticPeerCommand(const ApplicationMessage& received,
+                               bool& requires_initialized,
+                               ApplicationMessageReply& out_error)
+{
+    requires_initialized = false;
+    const QString& command = received.command;
+    if (command == "activate"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'activate'."_s.arg(bad_key));
+            return false;
+        }
+        return true;
+    }
+    if (command == "import"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {"path"_L1}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'import'."_s.arg(bad_key));
+            return false;
+        }
+        if (received.args.value(u"path"_s).isEmpty())
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Import command requires a non-empty 'path' argument."_s);
+            return false;
+        }
+        return true;
+    }
+    if (command == "launch"_L1)
+    {
+        ValidatedLaunchArgs validated;
+        if (!validateStaticLaunchArgs(received.args, validated, out_error))
+        {
+            return false;
+        }
+        requires_initialized = validated.noninteractive;
+        return true;
+    }
+    if (command == "kill"_L1 || command == "pause"_L1 ||
+        command == "resume"_L1)
+    {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {"id"_L1}, bad_key))
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for '%2'."_s.arg(bad_key, command));
+            return false;
+        }
+        if (received.args.value(u"id"_s).isEmpty())
+        {
+            out_error = makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Command '%1' requires an instance ID."_s.arg(command));
+            return false;
+        }
+        requires_initialized = true;
+        return true;
+    }
+    out_error = makeReply(false, Cli::ExitCode::UsageError,
+                          u"Unknown peer command '%1'."_s.arg(command));
+    return false;
+}
+
+Cli::ExitCode exitCodeFromFailureKind(
+    LaunchController::FailureKind kind) noexcept
+{
+    switch (kind)
+    {
+        case LaunchController::FailureKind::None:
+        case LaunchController::FailureKind::Launch:
+            return Cli::ExitCode::LaunchFailure;
+        case LaunchController::FailureKind::Authentication:
+            return Cli::ExitCode::AuthFailure;
+        case LaunchController::FailureKind::Network:
+            return Cli::ExitCode::NetworkFailure;
+        case LaunchController::FailureKind::UserActionNeeded:
+            return Cli::ExitCode::UserActionNeeded;
+    }
+    return Cli::ExitCode::LaunchFailure;
+}
+}  // namespace ApplicationPeerDetail
+
+LocalPeerRequestStatus Application::sendPeerRequest(
+    const ApplicationMessage& message, ApplicationMessageReply& reply,
+    int timeout_ms) const
+{
+    if (!m_d || !m_d->m_peer_instance)
+    {
+        return LocalPeerRequestStatus::NotConnected;
+    }
+    QByteArray raw_reply;
+    const auto status = m_d->m_peer_instance->sendRequestToExisting(
+        message.serialize(), raw_reply, timeout_ms);
+    if (status != LocalPeerRequestStatus::Ok)
+    {
+        return status;
+    }
+    if (const auto parsed = reply.parse(raw_reply); !parsed)
+    {
+        qCWarning(lcLauncher)
+            << "Received malformed reply from running PolyMC:"
+            << parsed.error();
+        return LocalPeerRequestStatus::Failed;
+    }
+    return LocalPeerRequestStatus::Ok;
+}
+
+void Application::peerRequestReceived(const QByteArray& message,
+                                      QByteArray* reply)
+{
+    const ApplicationMessageReply response = handlePeerMessage(message);
+    if (reply)
+    {
+        *reply = response.serialize();
+    }
+}
+
+ApplicationMessageReply Application::handlePeerMessage(
+    const QByteArray& raw_message)
+{
+    using namespace ApplicationPeerDetail;
+
+    if (!m_d || m_d->m_shutting_down)
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"PolyMC is shutting down."_s);
     }
 
     ApplicationMessage received;
-    if (const auto res = received.parse(message); !res)
+    if (const auto res = received.parse(raw_message); !res)
     {
         qCWarning(lcLauncher) << "Received an invalid message:" << res.error();
-        return;
+        return makeReply(false, Cli::ExitCode::UsageError,
+                         u"Invalid message: %1"_s.arg(res.error()));
     }
 
-    auto& command = received.command;
-
+    const QString& command = received.command;
+    if (status() != Initialized)
+    {
+        bool requires_initialized = false;
+        ApplicationMessageReply err;
+        if (!validateStaticPeerCommand(received, requires_initialized, err))
+        {
+            return err;
+        }
+        if (requires_initialized)
+        {
+            qCDebug(lcLauncher)
+                << "Received peer command" << command
+                << "while still initializing; rejecting.";
+            return makeReply(false, Cli::ExitCode::AlreadyRunning,
+                             u"PolyMC is still initializing."_s);
+        }
+        qCDebug(lcLauncher) << "Received message" << raw_message
+                            << "while still initializing; queuing until "
+                               "startup finishes.";
+        m_d->m_pending_messages.append(raw_message);
+        return makeReply(true, Cli::ExitCode::Success,
+                         u"Queued until PolyMC finishes initializing."_s);
+    }
+    if (!instances() || !accounts())
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"PolyMC is shutting down."_s);
+    }
     if (command == "activate"_L1)
     {
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {}, bad_key))
+        {
+            return makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'activate'."_s.arg(bad_key));
+        }
         showMainWindow();
+        return makeReply(true, Cli::ExitCode::Success,
+                         u"Activated PolyMC window."_s);
     }
-    else if (command == "import"_L1)
+    if (command == "import"_L1)
     {
-        QString path = received.args[u"path"_s];
+        QString bad_key;
+        if (hasUnexpectedKeys(received.args, {"path"_L1}, bad_key))
+        {
+            return makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Unexpected argument '%1' for 'import'."_s.arg(bad_key));
+        }
+        const QString path = received.args.value(u"path"_s);
         if (path.isEmpty())
         {
-            qCWarning(lcLauncher)
-                << "Received" << command << "message without a zip path/URL.";
-            return;
+            qCWarning(lcLauncher) << "Received" << command
+                                  << "message without a zip path/URL.";
+            return makeReply(
+                false, Cli::ExitCode::UsageError,
+                u"Import command requires a non-empty 'path' argument."_s);
         }
-        showMainWindow()->droppedURLs({QUrl(path)});
+        const QUrl import_url(path);
+        const QString display_path =
+            import_url.isValid() && !import_url.scheme().isEmpty() &&
+                    !import_url.isLocalFile()
+                ? import_url.toString(QUrl::RemoveUserInfo |
+                                      QUrl::RemoveQuery |
+                                      QUrl::RemoveFragment)
+                : path;
+        ApplicationPrivate::DeferredPeerAction action;
+        action.m_kind = ApplicationPrivate::DeferredPeerAction::Kind::Import;
+        action.m_import_url = import_url;
+        m_d->m_deferred_peer_actions.append(std::move(action));
+        QMetaObject::invokeMethod(this, &Application::processDeferredPeerActions,
+                                  Qt::QueuedConnection);
+        return makeReply(true, Cli::ExitCode::Success,
+                         u"Started import for '%1'."_s.arg(display_path));
     }
-    else if (command == "launch"_L1)
+    if (command == "launch"_L1)
     {
-        QString id = received.args[u"id"_s];
-        QString server = received.args[u"server"_s];
-        QString profile = received.args[u"profile"_s];
+        return handlePeerLaunch(received.args);
+    }
+    if (command == "kill"_L1)
+    {
+        return handlePeerKill(received.args);
+    }
+    if (command == "pause"_L1)
+    {
+        return handlePeerPause(received.args);
+    }
+    if (command == "resume"_L1)
+    {
+        return handlePeerResume(received.args);
+    }
 
-        InstancePtr instance;
-        if (!id.isEmpty())
+    qCWarning(lcLauncher) << "Received invalid message" << raw_message;
+    return makeReply(false, Cli::ExitCode::UsageError,
+                     u"Unknown peer command '%1'."_s.arg(command));
+}
+
+ApplicationMessageReply Application::handlePeerLaunch(
+    const QMap<QString, QString>& args)
+{
+    using namespace ApplicationPeerDetail;
+
+    ValidatedLaunchArgs validated;
+    ApplicationMessageReply err;
+    if (!validateStaticLaunchArgs(args, validated, err))
+    {
+        return err;
+    }
+
+    const QString& id = validated.id;
+    const InstancePtr instance = instances()->getInstanceById(id);
+    if (!instance)
+    {
+        qCWarning(lcLauncher) << "Launch command requires a valid instance ID."
+                              << id << "resolves to nothing.";
+        return makeReply(false, Cli::ExitCode::NotFound,
+                         u"Instance '%1' not found."_s.arg(id));
+    }
+
+    const bool online = validated.online;
+    const bool demo = validated.demo;
+    const bool noninteractive = validated.noninteractive;
+    const QString& offline_name = validated.offline_name;
+    const MinecraftServerTargetPtr& server_target = validated.server_target;
+
+    MinecraftAccountPtr target_account;
+    const QString& profile = validated.profile;
+    if (!profile.isEmpty())
+    {
+        const auto acc_res =
+            LaunchController::resolveAccount(*accounts(), profile);
+        if (!acc_res)
         {
-            instance = instances()->getInstanceById(id);
-            if (!instance)
+            const auto code =
+                acc_res.error().kind ==
+                        LaunchController::AccountLookupError::Ambiguous
+                    ? Cli::ExitCode::UsageError
+                    : Cli::ExitCode::NotFound;
+            qCWarning(lcLauncher) << acc_res.error().message;
+            return makeReply(false, code, acc_res.error().message);
+        }
+        target_account = acc_res.value();
+    }
+
+    if (noninteractive)
+    {
+        const auto preflight = LaunchController::validateNonInteractiveLaunch(
+            *instance, accounts(), target_account, online, demo, offline_name);
+        if (!preflight)
+        {
+            const auto code = preflight.error().already_running
+                                  ? Cli::ExitCode::AlreadyRunning
+                                  : Cli::exitCodeFromFailureKind(
+                                        preflight.error().failure_kind);
+            return makeReply(false, code, preflight.error().message);
+        }
+        target_account = preflight.value();
+    }
+
+    if (!noninteractive)
+    {
+        if (!instance->canLaunch() && !instance->isRunning() &&
+            !instance->canEdit())
+        {
+            return makeReply(
+                false, Cli::ExitCode::LaunchFailure,
+                u"Failed to start launch for instance '%1'."_s.arg(id));
+        }
+        if (instance->canLaunch())
+        {
+            const auto extras_it = m_d->m_instance_extras.find(instance->id());
+            if (extras_it != m_d->m_instance_extras.end() &&
+                extras_it->second.m_controller)
             {
-                qCWarning(lcLauncher)
-                    << "Launch command requires an valid instance ID. " << id
-                    << "resolves to nothing.";
-                return;
+                return makeReply(
+                    false, Cli::ExitCode::LaunchFailure,
+                    u"Failed to start launch for instance '%1'."_s.arg(id));
             }
         }
-        else
-        {
-            qCWarning(lcLauncher)
-                << "Launch command called without an instance ID...";
-            return;
-        }
+        ApplicationPrivate::DeferredPeerAction action;
+        action.m_kind = ApplicationPrivate::DeferredPeerAction::Kind::Launch;
+        action.m_instance = instance;
+        action.m_online = online;
+        action.m_demo = demo;
+        action.m_server_target = server_target;
+        action.m_account = target_account;
+        m_d->m_deferred_peer_actions.append(std::move(action));
+        QMetaObject::invokeMethod(this, &Application::processDeferredPeerActions,
+                                  Qt::QueuedConnection);
+        return makeReply(true, Cli::ExitCode::Success,
+                         u"Launched instance '%1'."_s.arg(id));
+    }
 
-        MinecraftServerTargetPtr server_target = nullptr;
-        if (!server.isEmpty())
+    {
+        const auto extras_it = m_d->m_instance_extras.find(instance->id());
+        if (extras_it != m_d->m_instance_extras.end() &&
+            extras_it->second.m_controller)
         {
-            const auto parsed = MinecraftServerTarget::parse(server);
-            if (parsed.address.isEmpty())
-            {
-                qCWarning(lcLauncher)
-                    << "Ignoring invalid server address:" << server;
-            }
-            else
-            {
-                server_target =
-                    std::make_shared<MinecraftServerTarget>(parsed);
-            }
+            return makeReply(
+                false, Cli::ExitCode::AlreadyRunning,
+                u"Instance '%1' is already launching."_s.arg(id));
         }
+    }
 
-        MinecraftAccountPtr target_account;
-        if (!profile.isEmpty())
+    m_d->m_starting_controller_error.clear();
+    m_d->m_starting_controller_failure_kind =
+        LaunchController::FailureKind::None;
+    if (!launchConfigured(instance, online, demo, nullptr, server_target,
+                          target_account, offline_name, noninteractive))
+    {
+        if (!m_d->m_starting_controller_error.isEmpty())
         {
-            target_account = accounts()->getAccountByProfileName(profile);
-            if (!target_account)
-            {
-                qCWarning(lcLauncher)
-                    << "Launch command requires the specified profile "
-                       "to be valid. "
-                    << profile << "does not resolve to any account.";
-                return;
-            }
+            const auto code =
+                exitCodeFromFailureKind(m_d->m_starting_controller_failure_kind);
+            return makeReply(false, code, m_d->m_starting_controller_error);
         }
+        return makeReply(
+            false, Cli::ExitCode::LaunchFailure,
+            u"Failed to start launch for instance '%1'."_s.arg(id));
+    }
+    return makeReply(true, Cli::ExitCode::Success,
+                     u"Launched instance '%1'."_s.arg(id));
+}
 
-        launch(instance, true, false, nullptr, server_target, target_account);
+void Application::processDeferredPeerActions()
+{
+    if (!m_d || m_d->m_shutting_down || status() != Initialized ||
+        m_d->m_deferred_peer_actions.isEmpty())
+    {
+        return;
+    }
+    const ApplicationPrivate::DeferredPeerAction action =
+        m_d->m_deferred_peer_actions.takeFirst();
+    if (action.m_kind == ApplicationPrivate::DeferredPeerAction::Kind::Import)
+    {
+        showMainWindow()->droppedURLs({action.m_import_url});
     }
     else
     {
-        qCWarning(lcLauncher) << "Received invalid message" << message;
+        launchConfigured(action.m_instance, action.m_online, action.m_demo,
+                         nullptr, action.m_server_target, action.m_account,
+                         QString(), false);
     }
+}
+
+ApplicationMessageReply Application::handlePeerKill(
+    const QMap<QString, QString>& args)
+{
+    using namespace ApplicationPeerDetail;
+
+    InstancePtr instance;
+    QString id;
+    ApplicationMessageReply err;
+    if (!resolveRunningPeerInstance(*instances(), args, "kill"_L1, instance, id,
+                                    err))
+    {
+        return err;
+    }
+    if (!killNow(instance))
+    {
+        return makeReply(false, Cli::ExitCode::LaunchFailure,
+                         u"Failed to kill instance '%1'."_s.arg(id));
+    }
+    return makeReply(true, Cli::ExitCode::Success,
+                     u"Killed instance '%1'."_s.arg(id));
+}
+
+ApplicationMessageReply Application::handlePeerPause(
+    const QMap<QString, QString>& args)
+{
+    using namespace ApplicationPeerDetail;
+
+    InstancePtr instance;
+    QString id;
+    ApplicationMessageReply err;
+    if (!resolveRunningPeerInstance(*instances(), args, "pause"_L1, instance,
+                                    id, err))
+    {
+        return err;
+    }
+    if (instance->isSuspended())
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"Instance '%1' is already paused."_s.arg(id));
+    }
+    auto* launch_task = instance->getLaunchTask();
+    if (!launch_task || !launch_task->canSuspend())
+    {
+        return makeReply(
+            false, Cli::ExitCode::GeneralFailure,
+            u"Instance '%1' cannot be paused right now."_s.arg(id));
+    }
+    if (!launch_task->suspend())
+    {
+        return makeReply(false, Cli::ExitCode::LaunchFailure,
+                         u"Failed to pause instance '%1'."_s.arg(id));
+    }
+    return makeReply(true, Cli::ExitCode::Success,
+                     u"Paused instance '%1'."_s.arg(id));
+}
+
+ApplicationMessageReply Application::handlePeerResume(
+    const QMap<QString, QString>& args)
+{
+    using namespace ApplicationPeerDetail;
+
+    InstancePtr instance;
+    QString id;
+    ApplicationMessageReply err;
+    if (!resolveRunningPeerInstance(*instances(), args, "resume"_L1, instance,
+                                    id, err))
+    {
+        return err;
+    }
+    if (!instance->isSuspended())
+    {
+        return makeReply(false, Cli::ExitCode::GeneralFailure,
+                         u"Instance '%1' is not paused."_s.arg(id));
+    }
+    auto* launch_task = instance->getLaunchTask();
+    if (!launch_task || !launch_task->resume())
+    {
+        return makeReply(false, Cli::ExitCode::LaunchFailure,
+                         u"Failed to resume instance '%1'."_s.arg(id));
+    }
+    return makeReply(true, Cli::ExitCode::Success,
+                     u"Resumed instance '%1'."_s.arg(id));
 }
 
 void Application::processPendingMessages()
@@ -2058,7 +2864,7 @@ void Application::processPendingMessages()
     m_d->m_pending_messages.clear();
     for (const QByteArray& msg : queued)
     {
-        messageReceived(msg);
+        static_cast<void>(handlePeerMessage(msg));
     }
 }
 
@@ -2134,6 +2940,11 @@ bool Application::isHeadless() const noexcept
 bool Application::holdsDataDirLock() const noexcept
 {
     return m_d->m_holds_data_lock;
+}
+
+QString Application::customDataDir() const
+{
+    return m_d->m_custom_data_dir;
 }
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
@@ -2487,6 +3298,18 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
                          MinecraftServerTargetPtr target,
                          MinecraftAccountPtr account)
 {
+    return launchConfigured(std::move(instance), online, demo, profiler,
+                            std::move(target), std::move(account), QString(),
+                            false);
+}
+
+bool Application::launchConfigured(InstancePtr instance, bool online, bool demo,
+                                   BaseProfilerFactory* profiler,
+                                   MinecraftServerTargetPtr target,
+                                   MinecraftAccountPtr account,
+                                   const QString& offline_player_name,
+                                   bool noninteractive)
+{
     if (instance->canLaunch())
     {
         auto& extras = m_d->m_instance_extras[instance->id()];
@@ -2509,6 +3332,11 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
         controller->setInstance(instance);
         controller->setOnline(online);
         controller->setDemo(demo);
+        controller->setNonInteractive(noninteractive);
+        if (!offline_player_name.isEmpty())
+        {
+            controller->setOfflinePlayerName(offline_player_name);
+        }
         controller->setProfiler(profiler);
         controller->setServerToJoin(target);
         controller->setAccountToUse(account);
@@ -2526,19 +3354,50 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
                 &Application::controllerFailed);
         connect(controller.get(), &LaunchController::aborted, this,
                 &Application::controllerAborted);
+        LaunchController* const prev_controller = m_d->m_starting_controller;
+        const bool prev_failed = m_d->m_starting_controller_failed;
+        m_d->m_starting_controller = controller.get();
+        m_d->m_starting_controller_failed = false;
+        m_d->m_starting_controller_error.clear();
+        m_d->m_starting_controller_failure_kind =
+            LaunchController::FailureKind::None;
         addRunningInstance();
         controller->start();
-        return true;
+        const bool sync_failed = m_d->m_starting_controller_failed;
+        m_d->m_starting_controller = prev_controller;
+        m_d->m_starting_controller_failed = prev_failed;
+        return !sync_failed;
     }
-    else if (instance->isRunning())
+    else if (!noninteractive && instance->isRunning())
     {
         showInstanceWindow(instance, u"console"_s);
         return true;
     }
-    else if (instance->canEdit())
+    else if (!noninteractive && instance->canEdit())
     {
         showInstanceWindow(instance);
         return true;
+    }
+    return false;
+}
+
+bool Application::killNow(InstancePtr instance)
+{
+    if (!instance || !instance->isRunning())
+    {
+        return false;
+    }
+    const auto extras_it = m_d->m_instance_extras.find(instance->id());
+    if (extras_it != m_d->m_instance_extras.end())
+    {
+        if (auto* controller = extras_it->second.m_controller.get())
+        {
+            return controller->abortNow();
+        }
+    }
+    if (auto* task = instance->getLaunchTask())
+    {
+        return task->abort();
     }
     return false;
 }
@@ -2551,10 +3410,13 @@ bool Application::kill(InstancePtr instance)
                               << ", which isn't running.";
         return false;
     }
-    auto& extras = m_d->m_instance_extras[instance->id()];
-    if (auto* controller = extras.m_controller.get())
+    const auto extras_it = m_d->m_instance_extras.find(instance->id());
+    if (extras_it != m_d->m_instance_extras.end())
     {
-        return controller->abort();
+        if (auto* controller = extras_it->second.m_controller.get())
+        {
+            return controller->abort();
+        }
     }
     return true;
 }
@@ -2650,17 +3512,25 @@ void Application::controllerAborted()
     controllerFailed({});
 }
 
-void Application::controllerFailed(const QString& /*error*/)
+void Application::controllerFailed(const QString& error)
 {
     auto controller = qobject_cast<LaunchController*>(QObject::sender());
     if (!controller)
     {
         return;
     }
+    if (m_d->m_starting_controller == controller)
+    {
+        m_d->m_starting_controller_failed = true;
+        m_d->m_starting_controller_error = error;
+        m_d->m_starting_controller_failure_kind = controller->failureKind();
+    }
     auto id = controller->id();
     auto& extras = m_d->m_instance_extras[id];
+    const bool notify_noninteractive =
+        controller->isNonInteractive() && !controller->isHeadless() &&
+        !error.isEmpty();
 
-    // on failure, do... nothing
     if (extras.m_controller.get() == controller)
     {
         extras.m_controller.reset();
@@ -2670,6 +3540,12 @@ void Application::controllerFailed(const QString& /*error*/)
             m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
         }
     }
+    if (notify_noninteractive && m_d->m_main_window &&
+        m_d->m_main_window->statusBar())
+    {
+        m_d->m_main_window->statusBar()->showMessage(error, 10000);
+    }
+
     if (!extras.m_window && !extras.m_controller)
     {
         m_d->m_instance_extras.erase(id);
@@ -2736,6 +3612,7 @@ MainWindow* Application::showMainWindow()
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 
         m_d->m_main_window->checkInstancePathForProblems();
+        m_d->m_main_window->checkAccountLoadProblems();
         connect(this, &Application::updateAllowedChanged,
                 m_d->m_main_window.get(), &MainWindow::updatesAllowedChanged);
     }
