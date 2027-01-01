@@ -1191,7 +1191,8 @@ void AccountAddMicrosoftCommand::onLoginFinished()
     }
 
     m_accounts->addAccount(m_account);
-    if (m_accounts->count() == 1)
+    if (m_accounts->lastSaveSucceeded() && m_accounts->count() == 1 &&
+        m_accounts->defaultAccount() != m_account)
     {
         m_accounts->setDefaultAccount(m_account);
     }

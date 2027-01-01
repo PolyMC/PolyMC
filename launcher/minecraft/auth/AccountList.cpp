@@ -131,7 +131,7 @@ Result<AccountMatch, AccountLookupFailure> accountListSelectMatch(
 std::optional<QString> backupDamagedListFile(const QString& list_path)
 {
     const QFileInfo src_info(list_path);
-    if (!src_info.exists() && !src_info.isSymLink())
+    if (!src_info.exists() && !src_info.isSymLink() && !src_info.isJunction())
     {
         return QString();
     }
@@ -149,7 +149,8 @@ std::optional<QString> backupDamagedListFile(const QString& list_path)
                        : u"%1-damaged-%2%3"_s.arg(base).arg(index).arg(ext);
         candidate = dir.filePath(name);
         const QFileInfo dst_info(candidate);
-        if (!dst_info.exists() && !dst_info.isSymLink())
+        if (!dst_info.exists() && !dst_info.isSymLink() &&
+            !dst_info.isJunction())
         {
             break;
         }
@@ -163,7 +164,8 @@ std::optional<QString> backupDamagedListFile(const QString& list_path)
     }
 
     const QFileInfo backup_info(candidate);
-    if (!backup_info.isDir() && !backup_info.isSymLink())
+    if (!backup_info.isDir() && !backup_info.isSymLink() &&
+        !backup_info.isJunction())
     {
         constexpr QFileDevice::Permissions k_group_other =
             QFileDevice::ReadGroup | QFileDevice::WriteGroup |
@@ -470,23 +472,39 @@ Result<MinecraftAccountPtr, AccountAddFailure> AccountList::addOfflineAccount(
         task->start();
     }
 
+    const int existing_row = findMatchingAccount(account);
+    const MinecraftAccountPtr replaced_account =
+        (existing_row >= 0) ? m_accounts[existing_row] : nullptr;
     const MinecraftAccountPtr previous_default = m_defaultAccount;
+
+    const bool saved_autosave = m_autosave;
+    m_autosave = false;
     addAccount(account);
-    if (count() == 1 && (!m_autosave || m_last_save_ok))
+    if (count() == 1 && m_defaultAccount != account)
     {
         setDefaultAccount(account);
     }
+    m_autosave = saved_autosave;
 
-    if (m_autosave && !m_last_save_ok)
+    if (m_autosave && !saveList())
     {
-        const bool saved_autosave = m_autosave;
         m_autosave = false;
-        const int idx = findMatchingAccount(account);
-        if (idx >= 0)
+        if (replaced_account)
         {
-            removeAccountAt(idx);
+            addAccount(replaced_account);
         }
-        m_defaultAccount = previous_default;
+        else
+        {
+            const int idx = findMatchingAccount(account);
+            if (idx >= 0)
+            {
+                removeAccountAt(idx);
+            }
+        }
+        if (m_defaultAccount != previous_default)
+        {
+            setDefaultAccount(previous_default);
+        }
         m_autosave = saved_autosave;
         m_last_save_ok = false;
         return Unexpected(AccountAddFailure{
@@ -872,15 +890,7 @@ bool AccountList::loadList()
     }
 
     QFile file(m_listFilePath);
-    if (!file.exists())
-    {
-        qCCritical(lcAuth) << u"Failed to read the account list file (%1)."_s
-                           .arg(m_listFilePath)
-                           .toUtf8();
-        return false;
-    }
-
-    if (QFileInfo(m_listFilePath).isDir() || !file.open(QIODevice::ReadOnly))
+    if (file_info.isDir() || !file.open(QIODevice::ReadOnly))
     {
         m_load_error =
             tr("Failed to read account list file '%1'.").arg(m_listFilePath);

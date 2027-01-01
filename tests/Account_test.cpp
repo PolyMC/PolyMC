@@ -30,6 +30,7 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -37,7 +38,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -720,14 +723,28 @@ class FakeNetworkAccessManager : public QNetworkAccessManager
     Q_OBJECT
 
 public:
+    struct Response
+    {
+        QNetworkReply::NetworkError error = QNetworkReply::NoError;
+        int http_status = 0;
+        QByteArray body;
+    };
+
     QNetworkReply::NetworkError m_error = QNetworkReply::NoError;
     int m_http_status = 0;
     QByteArray m_body;
+    QList<Response> m_responses;
 
 protected:
     QNetworkReply* createRequest(Operation /*op*/, const QNetworkRequest& req,
                                  QIODevice* /*outgoing_data*/) override
     {
+        if (!m_responses.isEmpty())
+        {
+            const Response next = m_responses.takeFirst();
+            return new FakeNetworkReply(req, next.error, next.http_status,
+                                        next.body, this);
+        }
         return new FakeNetworkReply(req, m_error, m_http_status, m_body, this);
     }
 };
@@ -1191,64 +1208,171 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
 }
 
 void AccountTest::testHardenedAuthVerificationSkinCapAndRollback()
+{
+    // 1. Non-HTTPS, custom port, or userinfo link URLs must not get otc
+    //    appended; canonical https://www.microsoft.com/link gets ?otc=.
+    const QUrl http_url(u"http://www.microsoft.com/link"_s);
+    QCOMPARE(MSAOAuth::buildVerificationUrl(http_url, u"ABCD1234"_s),
+             http_url);
+    const QUrl port_url(u"https://www.microsoft.com:8443/link"_s);
+    QCOMPARE(MSAOAuth::buildVerificationUrl(port_url, u"ABCD1234"_s),
+             port_url);
+    const QUrl userinfo_url(u"https://user@www.microsoft.com/link"_s);
+    QCOMPARE(MSAOAuth::buildVerificationUrl(userinfo_url, u"ABCD1234"_s),
+             userinfo_url);
+    const QUrl https_url(u"https://www.microsoft.com/link"_s);
+    QCOMPARE(
+        MSAOAuth::buildVerificationUrl(https_url, u"ABCD1234"_s).toString(),
+        u"https://www.microsoft.com/link?otc=ABCD1234"_s);
+
+    // 2. Non-HTTPS device-code verification_uri rejected -> STATE_FAILED_HARD.
     {
-        // 1. Non-HTTPS Microsoft link URL must not get otc query appended.
-        const QUrl http_url(u"http://www.microsoft.com/link"_s);
-        QCOMPARE(MSAOAuth::buildVerificationUrl(http_url, u"ABCD1234"_s),
-                 http_url);
-        const QUrl https_url(u"https://www.microsoft.com/link"_s);
-        QCOMPARE(MSAOAuth::buildVerificationUrl(https_url, u"ABCD1234"_s)
-                     .toString(),
-                 u"https://www.microsoft.com/link?otc=ABCD1234"_s);
+        FakeNetworkAccessManager nam;
+        nam.m_error = QNetworkReply::NoError;
+        nam.m_http_status = 200;
+        nam.m_body =
+            "{\"device_code\":\"dc1\",\"user_code\":\"UC1\","
+            "\"verification_uri\":\"file:///etc/passwd\","
+            "\"expires_in\":60,\"interval\":1}";
+        auto data = std::make_shared<AccountData>();
+        MSAOAuth oauth(data, nullptr, &nam, u"test-client-id"_s);
+        MsaFinishedReceiver receiver;
+        connect(&oauth, &MSAOAuth::finished, &receiver,
+                &MsaFinishedReceiver::onFinished);
+        oauth.startLogin();
+        QTRY_COMPARE(receiver.m_count, 1);
+        QCOMPARE(receiver.m_state, AccountTaskState::STATE_FAILED_HARD);
+    }
 
-        // 2. Oversized skin file rejected before reading into RAM.
+    // 3. Poll pre-HTTP network drop and HTTP 503 both classify as STATE_OFFLINE.
+    for (const FakeNetworkAccessManager::Response& poll_err :
+         QList<FakeNetworkAccessManager::Response>{
+             {QNetworkReply::HostNotFoundError, 0, {}},
+             {QNetworkReply::ServiceUnavailableError, 503, {}},
+         })
+    {
+        FakeNetworkAccessManager nam;
+        nam.m_responses = {
+            {QNetworkReply::NoError, 200,
+             "{\"device_code\":\"dc2\",\"user_code\":\"UC2\","
+             "\"verification_uri\":\"https://www.microsoft.com/link\","
+             "\"expires_in\":60,\"interval\":1}"},
+            poll_err,
+        };
+        auto data = std::make_shared<AccountData>();
+        MSAOAuth oauth(data, nullptr, &nam, u"test-client-id"_s);
+        QSignalSpy show_spy(&oauth, &MSAOAuth::showVerificationUriAndCode);
+        MsaFinishedReceiver receiver;
+        connect(&oauth, &MSAOAuth::finished, &receiver,
+                &MsaFinishedReceiver::onFinished);
+        oauth.startLogin();
+        QTRY_COMPARE(show_spy.count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(&oauth, "onPollTimeout"));
+        QTRY_COMPARE(receiver.m_count, 1);
+        QCOMPARE(receiver.m_state, AccountTaskState::STATE_OFFLINE);
+    }
+
+    // 4. Oversized file (>256 KiB) and oversized PNG dimensions (>1024x1024)
+    //    rejected before full pixel decode.
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString huge_path = temp_dir.filePath(u"huge.png"_s);
+        QFile huge(huge_path);
+        QVERIFY(huge.open(QIODevice::WriteOnly));
+        QVERIFY(huge.resize(300 * 1024));
+        huge.close();
+
+        const auto res = ProfileServiceAction::loadSkinFile(huge_path);
+        QVERIFY(!res.hasValue());
+        QCOMPARE(res.error().kind,
+                 ProfileServiceAction::SkinLoadError::InvalidInput);
+
+        QImage big_img(1200, 1200, QImage::Format_Mono);
+        big_img.fill(0);
+        const QString bomb_path = temp_dir.filePath(u"bomb.png"_s);
+        QVERIFY(big_img.save(bomb_path, "PNG"));
+        QVERIFY(QFileInfo(bomb_path).size() < 256 * 1024);
+
+        const auto bomb_res = ProfileServiceAction::loadSkinFile(bomb_path);
+        QVERIFY(!bomb_res.hasValue());
+        QCOMPARE(bomb_res.error().kind,
+                 ProfileServiceAction::SkinLoadError::InvalidInput);
+    }
+
+    // 5. addOfflineAccount rolls back cleanly on save failure for BOTH new
+    //    inserts and duplicate-username replacement of an existing default
+    //    offline account; no-op setDefaultAccount resets m_last_save_ok.
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString parent_blocker = temp_dir.filePath(u"not-a-dir"_s);
         {
-            QTemporaryDir temp_dir;
-            QVERIFY(temp_dir.isValid());
-            const QString huge_path = temp_dir.filePath(u"huge.png"_s);
-            QFile huge(huge_path);
-            QVERIFY(huge.open(QIODevice::WriteOnly));
-            QVERIFY(huge.resize(300 * 1024));
-            huge.close();
-
-            const auto res = ProfileServiceAction::loadSkinFile(huge_path);
-            QVERIFY(!res.hasValue());
-            QCOMPARE(res.error().kind,
-                     ProfileServiceAction::SkinLoadError::InvalidInput);
+            QFile blocker(parent_blocker);
+            QVERIFY(blocker.open(QIODevice::WriteOnly));
+            QCOMPARE(blocker.write("x"), 1);
         }
+        const QString blocked_path = parent_blocker + u"/accounts.json"_s;
 
-        // 3. addOfflineAccount rolls back in-memory list when autosave fails.
+        AccountList list;
+        list.setListFilePath(blocked_path, false);
+        if (!list.drmCheck())
         {
-            QTemporaryDir temp_dir;
-            QVERIFY(temp_dir.isValid());
-            const QString parent_blocker =
-                temp_dir.filePath(u"not-a-dir"_s);
-            {
-                QFile blocker(parent_blocker);
-                QVERIFY(blocker.open(QIODevice::WriteOnly));
-                QCOMPARE(blocker.write("x"), 1);
-            }
-            const QString blocked_path =
-                parent_blocker + u"/accounts.json"_s;
+            list.addAccount(makeFakeMsaAccount(
+                u"66666666666666666666666666666666"_s, u"RollbackOwner"_s,
+                u"Tag"_s, true));
+        }
+        const auto existing_offline =
+            MinecraftAccount::createOffline(u"ExistingOff"_s);
+        list.addAccount(existing_offline);
+        list.setDefaultAccount(existing_offline);
+        list.setListFilePath(blocked_path, true);
 
-            AccountList list;
-            list.setListFilePath(blocked_path, true);
-            if (!list.drmCheck())
-            {
-                list.setListFilePath(blocked_path, false);
-                list.addAccount(makeFakeMsaAccount(
-                    u"66666666666666666666666666666666"_s, u"RollbackOwner"_s,
-                    u"Tag"_s, true));
-                list.setListFilePath(blocked_path, true);
-            }
-            const int before_count = list.count();
-            const auto res = list.addOfflineAccount(u"ShouldRollback"_s, false);
-            QVERIFY(!res.hasValue());
-            QCOMPARE(res.error().kind, AccountAddError::SaveFailed);
-            QCOMPARE(list.count(), before_count);
-            QVERIFY(!list.lastSaveSucceeded());
+        const int before_count = list.count();
+        // 5a: new offline account fails save -> removed, default preserved.
+        const auto new_res = list.addOfflineAccount(u"ShouldRollback"_s, false);
+        QVERIFY(!new_res.hasValue());
+        QCOMPARE(new_res.error().kind, AccountAddError::SaveFailed);
+        QCOMPARE(list.count(), before_count);
+        QCOMPARE(list.defaultAccount(), existing_offline);
+        QVERIFY(!list.lastSaveSucceeded());
+
+        // 5b: duplicate offline username fails save -> existing account
+        //     restored in list and stays default (not deleted or dangling).
+        const auto dup_res = list.addOfflineAccount(u"ExistingOff"_s, false);
+        QVERIFY(!dup_res.hasValue());
+        QCOMPARE(dup_res.error().kind, AccountAddError::SaveFailed);
+        QCOMPARE(list.count(), before_count);
+        QCOMPARE(list.defaultAccount(), existing_offline);
+        QVERIFY(list.resolveAccount(u"ExistingOff"_s).hasValue());
+        QCOMPARE(list.resolveAccount(u"ExistingOff"_s).value().account,
+                 existing_offline);
+        QVERIFY(!list.lastSaveSucceeded());
+
+        // 5c: no-op setDefaultAccount resets m_last_save_ok to true.
+        list.setDefaultAccount(existing_offline);
+        QVERIFY(list.lastSaveSucceeded());
+    }
+
+    // 6. Broken symlink at accounts.json must set loadError (not be treated as
+    //    a fresh missing file).
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString link_path = temp_dir.filePath(u"accounts.json"_s);
+        const QString missing_target = temp_dir.filePath(u"does-not-exist"_s);
+        std::error_code ec;
+        std::filesystem::create_symlink(missing_target.toStdU16String(),
+                                        link_path.toStdU16String(), ec);
+        if (!ec)
+        {
+            AccountList broken_list;
+            broken_list.setListFilePath(link_path, false);
+            QVERIFY(!broken_list.loadList());
+            QVERIFY(broken_list.hasLoadError());
         }
     }
+}
 
 namespace
 {

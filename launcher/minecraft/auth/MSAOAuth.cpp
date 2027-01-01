@@ -106,6 +106,22 @@ QJsonObject parseMsaJsonObject(const QByteArray& data)
     return doc.object();
 }
 
+bool isTransientMsaNetworkError(QNetworkReply::NetworkError net_error,
+                                const QVariant& status_attr)
+{
+    const int http_status = status_attr.isValid() ? status_attr.toInt() : 0;
+    if (http_status <= 0 || (http_status >= 500 && http_status < 600))
+    {
+        return true;
+    }
+    return (net_error >= QNetworkReply::ConnectionRefusedError &&
+            net_error <= QNetworkReply::UnknownNetworkError) ||
+           (net_error >= QNetworkReply::ProxyConnectionRefusedError &&
+            net_error <= QNetworkReply::UnknownProxyError) ||
+           (net_error >= QNetworkReply::InternalServerError &&
+            net_error <= QNetworkReply::UnknownServerError);
+}
+
 int parseMsaPositiveInt(const QJsonObject& obj, QLatin1StringView key, bool* ok)
 {
     const QJsonValue value = obj.value(key);
@@ -190,6 +206,7 @@ QUrl MSAOAuth::buildVerificationUrl(const QUrl& uri, const QString& code)
     const QString host = result.host();
     if (!code.isEmpty() &&
         result.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0 &&
+        result.port() == -1 && result.userInfo().isEmpty() &&
         (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
          host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
         result.path() == "/link"_L1)
@@ -329,9 +346,9 @@ void MSAOAuth::onDeviceCodeFinished()
                           << reply->errorString()
                           << obj.value("error"_L1).toString()
                           << obj.value("error_description"_L1).toString();
-        const QVariant http_status =
-            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-        if (!http_status.isValid() || http_status.toInt() <= 0)
+        if (isTransientMsaNetworkError(
+                reply->error(),
+                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)))
         {
             failOffline(tr("Microsoft user authentication failed."));
         }
@@ -355,8 +372,13 @@ void MSAOAuth::onDeviceCodeFinished()
     const int expires_in =
         parseMsaPositiveInt(obj, "expires_in"_L1, &has_expires);
 
-    if (device_code.isEmpty() || user_code.isEmpty() ||
-        !verification_uri.isValid() || verification_uri.isEmpty() ||
+    const bool verification_uri_ok =
+        verification_uri.isValid() && !verification_uri.isEmpty() &&
+        verification_uri.scheme().compare("https"_L1, Qt::CaseInsensitive) ==
+            0 &&
+        !verification_uri.host().isEmpty();
+
+    if (device_code.isEmpty() || user_code.isEmpty() || !verification_uri_ok ||
         !has_expires)
     {
         qCWarning(lcAuth) << "MSAOAuth: invalid device authorization response:"
@@ -420,10 +442,10 @@ void MSAOAuth::onPollReplyFinished()
         return;
     }
 
-    const QVariant status_attr =
-        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    const bool has_http_status = status_attr.isValid();
-    if (net_error != QNetworkReply::NoError && !has_http_status)
+    if (net_error != QNetworkReply::NoError &&
+        isTransientMsaNetworkError(
+            net_error,
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)))
     {
         stopPolling();
         qCWarning(lcAuth) << "MSAOAuth: token poll network error:" << net_error

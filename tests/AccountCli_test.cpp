@@ -881,6 +881,52 @@ private Q_SLOTS:
             QCOMPARE(obj.value(u"profileName"_s).toString(), u"SignedIn"_s);
             QCOMPARE(obj.value(u"default"_s).toBool(), true);
         }
+
+        // Re-signing into the sole default MSA account when saving fails must
+        // report GeneralFailure (not be masked as Success by setDefaultAccount)
+        {
+            QTemporaryDir temp_dir;
+            QVERIFY(temp_dir.isValid());
+            const QString parent_blocker = temp_dir.filePath(u"not-a-dir"_s);
+            {
+                QFile blocker(parent_blocker);
+                QVERIFY(blocker.open(QIODevice::WriteOnly));
+                QCOMPARE(blocker.write("x"), 1);
+            }
+            const QString blocked_path = parent_blocker + u"/accounts.json"_s;
+
+            AccountList blocked_accounts;
+            blocked_accounts.setListFilePath(blocked_path, false);
+            const auto existing_msa = makeSecretMsaAccount(
+                u"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"_s, u"SignedIn"_s,
+                u"SignedInTag"_s, true);
+            blocked_accounts.addAccount(existing_msa);
+            blocked_accounts.setDefaultAccount(existing_msa);
+            blocked_accounts.setListFilePath(blocked_path, true);
+
+            const auto reauth_msa = makeSecretMsaAccount(
+                u"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"_s, u"SignedIn"_s,
+                u"SignedInTag"_s, true);
+            AccountTask local_complete_task(
+                std::make_shared<AccountData>(*reauth_msa->accountData()),
+                AccountTask::Flow::Offline);
+            QBuffer out_buf;
+            QBuffer err_buf;
+            out_buf.open(QIODevice::WriteOnly);
+            err_buf.open(QIODevice::WriteOnly);
+            Cli::Output output(true, false, &out_buf, &err_buf);
+
+            Cli::AccountAddMicrosoftCommand cmd(&blocked_accounts);
+            QSignalSpy spy(&cmd, &Cli::Command::finished);
+            cmd.attachLoginTask(&output, &blocked_accounts, reauth_msa,
+                                &local_complete_task, 0);
+            local_complete_task.start();
+
+            QCOMPARE(spy.count(), 1);
+            QCOMPARE(spy.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::GeneralFailure);
+            QVERIFY(!blocked_accounts.lastSaveSucceeded());
+        }
     }
 
     void testPersistenceAndPermissions()

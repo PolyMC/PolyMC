@@ -35,11 +35,14 @@
 
 #include "ProfileServices.h"
 
+#include <QBuffer>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHttpMultiPart>
 #include <QHttpPart>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkRequest>
@@ -47,8 +50,6 @@
 #include <QUrl>
 
 #include <utility>
-
-#include "FileSystem.h"
 
 using namespace Qt::StringLiterals;
 
@@ -159,8 +160,8 @@ ProfileServiceAction::loadSkinFile(const QString& path_or_url,
         });
     }
 
-    const auto skin_data = FS::read(file_name);
-    if (!skin_data)
+    QFile file(file_name);
+    if (!file.open(QIODevice::ReadOnly))
     {
         return Unexpected(SkinLoadFailure{
             SkinLoadError::ReadError,
@@ -168,9 +169,44 @@ ProfileServiceAction::loadSkinFile(const QString& path_or_url,
         });
     }
 
-    const QByteArray& bytes = skin_data.value();
-    QImage image;
-    if (!image.loadFromData(bytes, "PNG"))
+    const QByteArray bytes = file.read(k_max_skin_file_bytes + 1);
+    if (file.error() != QFileDevice::NoError)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::ReadError,
+            tr("Skin file could not be read!"),
+        });
+    }
+    if (bytes.size() > k_max_skin_file_bytes)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file is too large (maximum 256 KiB)."),
+        });
+    }
+
+    QBuffer buffer;
+    buffer.setData(bytes);
+    if (!buffer.open(QIODevice::ReadOnly))
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::ReadError,
+            tr("Skin file could not be read!"),
+        });
+    }
+
+    QImageReader reader(&buffer, "PNG");
+    constexpr int k_max_skin_dimension = 1024;
+    const QSize dims = reader.size();
+    if (dims.isValid() && (dims.width() > k_max_skin_dimension ||
+                           dims.height() > k_max_skin_dimension))
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin image dimensions are too large (maximum 1024x1024)."),
+        });
+    }
+    if (!reader.canRead() || reader.read().isNull())
     {
         return Unexpected(SkinLoadFailure{
             SkinLoadError::InvalidInput,
