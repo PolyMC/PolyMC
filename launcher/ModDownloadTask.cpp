@@ -26,7 +26,9 @@
 #include <QFileInfo>
 #include <QRandomGenerator>
 
+#include <filesystem>
 #include <optional>
+#include <system_error>
 #include <utility>
 
 #include "Application.h"
@@ -49,6 +51,38 @@ struct ExistingModFile
     bool preserve_disabled = false;
 };
 
+bool isReservedResourceName(QStringView name) noexcept
+{
+    return name.compare(".index"_L1, Qt::CaseInsensitive) == 0 ||
+           name.startsWith(".polymc-"_L1, Qt::CaseInsensitive);
+}
+
+bool isExistingRegularResourceFile(const QFileInfo& info)
+{
+    return info.exists() && !info.isDir() && !info.isJunction();
+}
+
+std::filesystem::path toStdFsPath(const QString& path)
+{
+#ifdef Q_OS_WIN
+    return std::filesystem::path(path.toStdWString());
+#else
+    return std::filesystem::path(QFile::encodeName(path).toStdString());
+#endif
+}
+
+bool isSameExistingPath(const QString& first, const QString& second)
+{
+    std::error_code ec;
+    const bool same = std::filesystem::equivalent(toStdFsPath(first),
+                                                  toStdFsPath(second), ec);
+    if (!ec)
+    {
+        return same;
+    }
+    return QFileInfo(first) == QFileInfo(second);
+}
+
 ExistingModFile findExistingModFile(
     const QDir& dir, const std::optional<Metadata::ModStruct>& old_metadata)
 {
@@ -60,7 +94,8 @@ ExistingModFile findExistingModFile(
 
     const QString old_base =
         Resource::stripDisabledSuffix(old_metadata->filename);
-    if (old_base.isEmpty() || !FS::isSafeFileName(old_base))
+    if (old_base.isEmpty() || !FS::isSafeFileName(old_base) ||
+        isReservedResourceName(old_base))
     {
         return info;
     }
@@ -68,14 +103,38 @@ ExistingModFile findExistingModFile(
     const QString enabled_path = dir.absoluteFilePath(old_base);
     const QString disabled_name = Resource::withDisabledSuffix(old_base);
     const QString disabled_path = dir.absoluteFilePath(disabled_name);
-    const bool has_enabled = QFileInfo::exists(enabled_path);
-    const bool has_disabled = QFileInfo::exists(disabled_path);
+    const bool has_enabled =
+        isExistingRegularResourceFile(QFileInfo(enabled_path));
+    bool has_disabled =
+        isExistingRegularResourceFile(QFileInfo(disabled_path));
+    QString actual_disabled_name = disabled_name;
+    QString actual_disabled_path = disabled_path;
+
+    if (!has_enabled && !has_disabled)
+    {
+        const QFileInfoList entries =
+            dir.entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+        for (const QFileInfo& entry : entries)
+        {
+            const QString candidate_name = entry.fileName();
+            if (candidate_name.size() == disabled_name.size() &&
+                candidate_name.startsWith(old_base) &&
+                Resource::stripDisabledSuffix(candidate_name) == old_base &&
+                isExistingRegularResourceFile(entry))
+            {
+                has_disabled = true;
+                actual_disabled_name = candidate_name;
+                actual_disabled_path = entry.filePath();
+                break;
+            }
+        }
+    }
 
     if (!has_enabled && has_disabled)
     {
         info.preserve_disabled = true;
-        info.file_name = disabled_name;
-        info.file_path = disabled_path;
+        info.file_name = actual_disabled_name;
+        info.file_path = actual_disabled_path;
     }
     else if (has_enabled)
     {
@@ -211,7 +270,7 @@ void ModDownloadTask::executeTask()
     }
 
     const auto& file_name = getFilename();
-    if (!FS::isSafeFileName(file_name))
+    if (!FS::isSafeFileName(file_name) || isReservedResourceName(file_name))
     {
         emitFailed(tr("Invalid file name: %1").arg(file_name));
         return;
@@ -331,6 +390,11 @@ void ModDownloadTask::startNext()
 
 Result<> ModDownloadTask::commitDownload()
 {
+    if (mods.isNull())
+    {
+        return Unexpected(tr("Target resource folder is unavailable."));
+    }
+
     if (m_staged_path.isEmpty() || !QFileInfo::exists(m_staged_path))
     {
         return Unexpected(
@@ -354,7 +418,8 @@ Result<> ModDownloadTask::commitDownload()
                                     : file_name;
     const QString target_path = dir.absoluteFilePath(target_name);
 
-    if (QFileInfo(target_path).isDir())
+    const QFileInfo target_info(target_path);
+    if (target_info.isDir() || target_info.isJunction())
     {
         return Unexpected(
             tr("Cannot overwrite existing directory '%1'.").arg(target_name));
@@ -429,13 +494,13 @@ Result<> ModDownloadTask::commitDownload()
     }
 
     if (mods->canInteract() && !old_file.file_path.isEmpty() &&
-        QFileInfo::exists(old_file.file_path) &&
-        QFileInfo(old_file.file_path) != QFileInfo(target_path))
+        !isReservedResourceName(old_file.file_name))
     {
-        if (!mods->uninstallResource(old_file.file_name, true) &&
-            QFileInfo::exists(old_file.file_path))
+        const QFileInfo old_info(old_file.file_path);
+        if (isExistingRegularResourceFile(old_info) &&
+            !isSameExistingPath(old_file.file_path, target_path))
         {
-            if (!FS::deletePath(old_file.file_path))
+            if (!QFile::remove(old_file.file_path))
             {
                 qCWarning(lcLauncher)
                     << "Failed to remove superseded resource file:"

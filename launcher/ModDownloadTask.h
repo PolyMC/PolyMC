@@ -76,7 +76,7 @@ private:
 
     ModPlatform::IndexedPack m_mod;
     ModPlatform::IndexedVersion m_mod_version;
-    ResourceFolderModel* mods;
+    QPointer<ResourceFolderModel> mods;
     QNetworkAccessManager* m_network = nullptr;
     bool m_is_indexed = false;
 

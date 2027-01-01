@@ -17,6 +17,7 @@
  */
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -281,6 +282,12 @@ ModPlatform::IndexedPack makePack(const QString& slug, const QString& name,
     return pack;
 }
 
+QString sha1Hex(QByteArrayView data)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex());
+}
+
 ModPlatform::IndexedVersion makeVersion(const QString& filename,
                                         const QString& version_id,
                                         const QString& hash,
@@ -381,15 +388,17 @@ private Q_SLOTS:
                                   true);
 
         const auto pack = makePack(u"coolmod"_s, u"CoolMod"_s, u"proj-1"_s);
-        const auto v1 = makeVersion(u"coolmod.jar"_s, u"v1"_s, u"hash_v1"_s,
-                                    server.urlForPath(u"v1.jar"_s));
         const QByteArray v1_bytes = "OLD_V1_JAR_DATA"_ba;
+        const QString v1_hash = sha1Hex(v1_bytes);
+        const auto v1 = makeVersion(u"coolmod.jar"_s, u"v1"_s, v1_hash,
+                                    server.urlForPath(u"v1.jar"_s));
         QVERIFY(seedInstalledResource(mods_dir, model.indexDir(),
                                       u"coolmod.jar"_s, v1_bytes, pack, v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod.jar"_s, u"v2"_s, sha1Hex("V2_404"_ba),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -405,7 +414,7 @@ private Q_SLOTS:
         const auto meta = Metadata::get(model.indexDir(), u"coolmod"_s);
         QVERIFY(meta);
         QCOMPARE(meta.value().version().toString(), u"v1"_s);
-        QCOMPARE(meta.value().hash, u"hash_v1"_s);
+        QCOMPARE(meta.value().hash, v1_hash);
         QCOMPARE(meta.value().filename, u"coolmod.jar"_s);
     }
 
@@ -422,16 +431,18 @@ private Q_SLOTS:
                                   true);
 
         const auto pack = makePack(u"coolmod"_s, u"CoolMod"_s, u"proj-1"_s);
-        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s, u"hash_v1"_s,
-                                    server.urlForPath(u"v1.jar"_s));
         const QByteArray v1_bytes = "OLD_V1_JAR_DATA"_ba;
+        const QString v1_hash = sha1Hex(v1_bytes);
+        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s, v1_hash,
+                                    server.urlForPath(u"v1.jar"_s));
         QVERIFY(seedInstalledResource(mods_dir, model.indexDir(),
                                       u"coolmod-1.0.jar"_s, v1_bytes, pack,
                                       v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, sha1Hex("V2_500"_ba),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -451,7 +462,7 @@ private Q_SLOTS:
         const auto meta = Metadata::get(model.indexDir(), u"coolmod"_s);
         QVERIFY(meta);
         QCOMPARE(meta.value().version().toString(), u"v1"_s);
-        QCOMPARE(meta.value().hash, u"hash_v1"_s);
+        QCOMPARE(meta.value().hash, v1_hash);
         QCOMPARE(meta.value().filename, u"coolmod-1.0.jar"_s);
 
         QVERIFY(reloadModel(model));
@@ -476,16 +487,18 @@ private Q_SLOTS:
                                   true);
 
         const auto pack = makePack(u"coolmod"_s, u"CoolMod"_s, u"proj-1"_s);
-        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s, u"hash_v1"_s,
-                                    server.urlForPath(u"v1.jar"_s));
         const QByteArray v1_bytes = "OLD_V1_JAR_DATA"_ba;
+        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s,
+                                    sha1Hex(v1_bytes),
+                                    server.urlForPath(u"v1.jar"_s));
         QVERIFY(seedInstalledResource(mods_dir, model.indexDir(),
                                       u"coolmod-1.0.jar"_s, v1_bytes, pack,
                                       v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, sha1Hex("V2_TRUNC"_ba),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -519,9 +532,9 @@ private Q_SLOTS:
                                   true);
 
         const auto pack = makePack(u"freshmod"_s, u"FreshMod"_s, u"proj-2"_s);
-        const auto v1 = makeVersion(u"freshmod-1.0.jar"_s, u"v1"_s,
-                                    u"hash_v1"_s,
-                                    server.urlForPath(u"fresh.jar"_s));
+        const auto v1 =
+            makeVersion(u"freshmod-1.0.jar"_s, u"v1"_s, sha1Hex("FRESH_404"_ba),
+                        server.urlForPath(u"fresh.jar"_s));
 
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v1, &model, true, &network);
@@ -552,15 +565,17 @@ private Q_SLOTS:
                                   true);
 
         const auto pack = makePack(u"coolmod"_s, u"CoolMod"_s, u"proj-1"_s);
-        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s, u"hash_v1"_s,
-                                    server.urlForPath(u"v1.jar"_s));
         const QByteArray v1_bytes = "OLD_V1_JAR_DATA"_ba;
+        const auto v1 = makeVersion(u"coolmod-1.0.jar"_s, u"v1"_s,
+                                    sha1Hex(v1_bytes),
+                                    server.urlForPath(u"v1.jar"_s));
         QVERIFY(seedInstalledResource(mods_dir, model.indexDir(),
                                       u"coolmod-1.0.jar"_s, v1_bytes, pack,
                                       v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, u"hash_v2"_s,
+        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s,
+                                    sha1Hex(QByteArray(65536, 'Y')),
                                     server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
@@ -600,7 +615,7 @@ private Q_SLOTS:
 
         const auto pack = makePack(u"freshmod"_s, u"FreshMod"_s, u"proj-2"_s);
         const auto v1 = makeVersion(u"freshmod-1.0.jar"_s, u"v1"_s,
-                                    u"hash_v1"_s,
+                                    sha1Hex(QByteArray(65536, 'Y')),
                                     server.urlForPath(u"fresh.jar"_s));
 
         QNetworkAccessManager network;
@@ -642,7 +657,8 @@ private Q_SLOTS:
                                       u"coolmod.jar"_s, "OLD_V1"_ba, pack, v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, u"hash_v2"_s,
+        const auto v2_hash = sha1Hex(v2_bytes);
+        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, v2_hash,
                                     server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
@@ -658,7 +674,7 @@ private Q_SLOTS:
         const auto meta = Metadata::get(model.indexDir(), u"coolmod"_s);
         QVERIFY(meta);
         QCOMPARE(meta.value().version().toString(), u"v2"_s);
-        QCOMPARE(meta.value().hash, u"hash_v2"_s);
+        QCOMPARE(meta.value().hash, v2_hash);
         QCOMPARE(meta.value().filename, u"coolmod.jar"_s);
     }
 
@@ -686,8 +702,9 @@ private Q_SLOTS:
 
         const auto new_pack =
             makePack(u"new-slug"_s, u"CoolMod Renamed"_s, u"proj-1"_s);
-        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(new_pack, v2, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -743,9 +760,11 @@ private Q_SLOTS:
         QVERIFY(!initial->enabled());
 
         // 1. Failed update keeps disabled v1 jar and v1 metadata intact.
+        const QByteArray v2_bytes = "DISABLED_V2"_ba;
         server.setMode(TestHttpServer::Mode::Status404);
-        const auto v2 = makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod-2.0.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         {
             ModDownloadTask fail_task(pack, v2, &model, true, &network);
@@ -769,7 +788,6 @@ private Q_SLOTS:
         }
 
         // 2. Successful update with different filename preserves disabled state.
-        const QByteArray v2_bytes = "DISABLED_V2"_ba;
         server.setMode(TestHttpServer::Mode::StatusOk, v2_bytes);
         {
             ModDownloadTask ok_task(pack, v2, &model, true, &network);
@@ -804,8 +822,9 @@ private Q_SLOTS:
         //    .disabled file in place without creating an enabled duplicate.
         const QByteArray v3_bytes = "DISABLED_V3"_ba;
         server.setMode(TestHttpServer::Mode::StatusOk, v3_bytes);
-        const auto v3 = makeVersion(u"coolmod-2.0.jar"_s, u"v3"_s, u"hash_v3"_s,
-                                    server.urlForPath(u"v3.jar"_s));
+        const auto v3 =
+            makeVersion(u"coolmod-2.0.jar"_s, u"v3"_s, sha1Hex(v3_bytes),
+                        server.urlForPath(u"v3.jar"_s));
         {
             ModDownloadTask same_task(pack, v3, &model, true, &network);
             QSignalSpy finished(&same_task, &Task::finished);
@@ -865,7 +884,7 @@ private Q_SLOTS:
             QSKIP("Current user can write to read-only directories");
         }
 
-        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, u"hash_v2"_s,
+        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
                                     server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
@@ -901,8 +920,9 @@ private Q_SLOTS:
         QVERIFY(writeBytes(model.indexDir().absolutePath(), "blocker"_ba));
 
         const auto pack = makePack(u"freshmod"_s, u"FreshMod"_s, u"proj-9"_s);
-        const auto v1 = makeVersion(u"freshmod.jar"_s, u"v1"_s, u"hash_v1"_s,
-                                    server.urlForPath(u"fresh.jar"_s));
+        const auto v1 =
+            makeVersion(u"freshmod.jar"_s, u"v1"_s, sha1Hex("NEW_FRESH_JAR"_ba),
+                        server.urlForPath(u"fresh.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v1, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -940,7 +960,8 @@ private Q_SLOTS:
             QVERIFY(reloadModel(model));
 
             server.setMode(TestHttpServer::Mode::Status404);
-            const auto v2 = makeVersion(u"my-rp-2.0.zip"_s, u"v2"_s, u"h2"_s,
+            const auto v2 = makeVersion(u"my-rp-2.0.zip"_s, u"v2"_s,
+                                        sha1Hex("RP_V2"_ba),
                                         server.urlForPath(u"rp2.zip"_s));
             ModDownloadTask fail_task(pack, v2, &model, true, &network);
             QSignalSpy fail_spy(&fail_task, &Task::finished);
@@ -981,7 +1002,8 @@ private Q_SLOTS:
             server.setMode(TestHttpServer::Mode::Status500);
             const auto pack =
                 makePack(u"my-shader"_s, u"My Shader"_s, u"sh-1"_s);
-            const auto v1 = makeVersion(u"shader-1.0.zip"_s, u"v1"_s, u"h1"_s,
+            const auto v1 = makeVersion(u"shader-1.0.zip"_s, u"v1"_s,
+                                        sha1Hex("SH_V1"_ba),
                                         server.urlForPath(u"sh1.zip"_s));
             ModDownloadTask task(pack, v1, &model, true, &network);
             QSignalSpy spy(&task, &Task::finished);
@@ -1011,7 +1033,8 @@ private Q_SLOTS:
             QVERIFY(reloadModel(model));
 
             server.setMode(TestHttpServer::Mode::Status404);
-            const auto v2 = makeVersion(u"dp-2.0.zip"_s, u"v2"_s, u"h2"_s,
+            const auto v2 = makeVersion(u"dp-2.0.zip"_s, u"v2"_s,
+                                        sha1Hex("DP_V2"_ba),
                                         server.urlForPath(u"dp2.zip"_s));
             ModDownloadTask task(pack, v2, &model, true, &network);
             QSignalSpy spy(&task, &Task::finished);
@@ -1037,7 +1060,8 @@ private Q_SLOTS:
 
             const auto pack =
                 makePack(u"my-tp"_s, u"My Texture Pack"_s, u"tp-1"_s);
-            const auto v2 = makeVersion(u"tp.zip"_s, u"v2"_s, u"h2"_s,
+            const auto v2 = makeVersion(u"tp.zip"_s, u"v2"_s,
+                                        sha1Hex("TP_V2"_ba),
                                         server.urlForPath(u"tp2.zip"_s));
 
             server.setMode(TestHttpServer::Mode::Status404);
@@ -1082,8 +1106,10 @@ private Q_SLOTS:
                                       u"coolmod.jar"_s, v1_bytes, pack, v1));
         QVERIFY(reloadModel(model));
 
-        const auto v2 = makeVersion(u"coolmod.jar"_s, u"v2"_s, u"hash_v2"_s,
-                                    server.urlForPath(u"v2.jar"_s));
+        const auto v2 =
+            makeVersion(u"coolmod.jar"_s, u"v2"_s,
+                        sha1Hex("NEW_V2_JAR_DATA_LOCKED"_ba),
+                        server.urlForPath(u"v2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(pack, v2, &model, true, &network);
         QSignalSpy partial_spy(&server, &TestHttpServer::partialSent);
@@ -1146,8 +1172,9 @@ private Q_SLOTS:
         // Update the Modrinth mod with a renamed slug and new filename.
         ModPlatform::IndexedPack mr_new_pack =
             makePack(u"zzz-new-mr-slug"_s, u"MR Mod"_s, u"12345"_s);
-        const auto mr_v2 = makeVersion(u"mr-2.0.jar"_s, u"v2"_s, u"mh2"_s,
-                                       server.urlForPath(u"m2.jar"_s));
+        const auto mr_v2 =
+            makeVersion(u"mr-2.0.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                        server.urlForPath(u"m2.jar"_s));
         QNetworkAccessManager network;
         ModDownloadTask task(mr_new_pack, mr_v2, &model, true, &network);
         QSignalSpy finished(&task, &Task::finished);
@@ -1242,7 +1269,8 @@ private Q_SLOTS:
             const auto pack =
                 makePack(u"unpacked-pack"_s, u"Unpacked Pack"_s, u"rp-dir"_s);
             const auto v1 =
-                makeVersion(u"unpacked-pack.zip"_s, u"v1"_s, u"h1"_s,
+                makeVersion(u"unpacked-pack.zip"_s, u"v1"_s,
+                            sha1Hex("NEW_PACK_ARCHIVE"_ba),
                             server.urlForPath(u"rp.zip"_s));
             ModDownloadTask task(pack, v1, &model, true, &network);
             QSignalSpy finished(&task, &Task::finished);
@@ -1304,7 +1332,8 @@ private Q_SLOTS:
             const auto pack =
                 makePack(u"linked-pack"_s, u"Linked Pack"_s, u"rp-link"_s);
             const auto v1 =
-                makeVersion(u"linked-pack.zip"_s, u"v1"_s, u"h1"_s,
+                makeVersion(u"linked-pack.zip"_s, u"v1"_s,
+                            sha1Hex("NEW_LINK_ARCHIVE"_ba),
                             server.urlForPath(u"linked.zip"_s));
             ModDownloadTask task(pack, v1, &model, true, &network);
             QSignalSpy finished(&task, &Task::finished);
@@ -1320,6 +1349,164 @@ private Q_SLOTS:
             QVERIFY(findTempArtifacts(packs_dir).isEmpty());
             QVERIFY(!model.indexDir().exists());
         }
+    }
+
+    void testSupersededCleanupNeverDeletesDirectoryOrIndex()
+    {
+        TestHttpServer server;
+        QVERIFY(server.start());
+        const QByteArray v2_bytes = "SAFE_MOD_V2"_ba;
+        server.setMode(TestHttpServer::Mode::StatusOk, v2_bytes);
+        QNetworkAccessManager network;
+
+        // 1. Metadata claiming old filename is ".index" must never delete .index
+        {
+            QTemporaryDir tmp;
+            QVERIFY(tmp.isValid());
+            const QDir mods_dir(FS::pathCombine(tmp.path(), u"mods"_s));
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      true);
+            QVERIFY(FS::ensureFolderPathExists(model.indexDir().absolutePath()));
+
+            const auto pack =
+                makePack(u"bad-index-mod"_s, u"BadIndex"_s, u"proj-idx"_s);
+            const auto v1 =
+                makeVersion(u".index"_s, u"v1"_s, sha1Hex("dummy"_ba),
+                            server.urlForPath(u"v1.jar"_s));
+            const auto meta_res = Metadata::create(model.indexDir(), pack, v1);
+            QVERIFY(meta_res);
+            QVERIFY(Metadata::update(model.indexDir(), meta_res.value()));
+
+            const auto v2 =
+                makeVersion(u"bad-index-mod-2.jar"_s, u"v2"_s,
+                            sha1Hex(v2_bytes), server.urlForPath(u"v2.jar"_s));
+            ModDownloadTask task(pack, v2, &model, true, &network);
+            QSignalSpy finished(&task, &Task::finished);
+            task.start();
+            QVERIFY(waitForFinished(finished));
+
+            QVERIFY2(task.wasSuccessful(), qPrintable(task.failReason()));
+            QVERIFY(model.indexDir().exists());
+            QVERIFY(Metadata::get(model.indexDir(), u"bad-index-mod"_s));
+            QCOMPARE(
+                readBytes(mods_dir.absoluteFilePath(u"bad-index-mod-2.jar"_s)),
+                v2_bytes);
+        }
+
+        // 2. Metadata claiming old filename is a user directory must leave it
+        //    untouched
+        {
+            QTemporaryDir tmp;
+            QVERIFY(tmp.isValid());
+            const QDir mods_dir(FS::pathCombine(tmp.path(), u"mods"_s));
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      true);
+            const QString user_dir = mods_dir.absoluteFilePath(u"user-dir"_s);
+            const QString marker = FS::pathCombine(user_dir, u"keep.txt"_s);
+            QVERIFY(writeBytes(marker, "KEEP_ME"_ba));
+            QVERIFY(FS::ensureFolderPathExists(model.indexDir().absolutePath()));
+
+            const auto pack =
+                makePack(u"bad-dir-mod"_s, u"BadDir"_s, u"proj-dir"_s);
+            const auto v1 =
+                makeVersion(u"user-dir"_s, u"v1"_s, sha1Hex("dummy"_ba),
+                            server.urlForPath(u"v1.jar"_s));
+            const auto meta_res = Metadata::create(model.indexDir(), pack, v1);
+            QVERIFY(meta_res);
+            QVERIFY(Metadata::update(model.indexDir(), meta_res.value()));
+
+            const auto v2 =
+                makeVersion(u"bad-dir-mod-2.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                            server.urlForPath(u"v2.jar"_s));
+            ModDownloadTask task(pack, v2, &model, true, &network);
+            QSignalSpy finished(&task, &Task::finished);
+            task.start();
+            QVERIFY(waitForFinished(finished));
+
+            QVERIFY2(task.wasSuccessful(), qPrintable(task.failReason()));
+            QVERIFY(QFileInfo(user_dir).isDir());
+            QCOMPARE(readBytes(marker), "KEEP_ME"_ba);
+            QCOMPARE(
+                readBytes(mods_dir.absoluteFilePath(u"bad-dir-mod-2.jar"_s)),
+                v2_bytes);
+        }
+
+        // 3. Disabled uppercase file alongside a same-stem user directory must
+        //    remove only the superseded file without touching the directory.
+        {
+            QTemporaryDir tmp;
+            QVERIFY(tmp.isValid());
+            const QDir mods_dir(FS::pathCombine(tmp.path(), u"mods"_s));
+            ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                      true);
+            const QString user_dir = mods_dir.absoluteFilePath(u"foo.jar"_s);
+            const QString marker = FS::pathCombine(user_dir, u"keep.txt"_s);
+            QVERIFY(writeBytes(marker, "KEEP_FOO_DIR"_ba));
+            const QString disabled_path =
+                mods_dir.absoluteFilePath(u"foo.jar.DISABLED"_s);
+            QVERIFY(writeBytes(disabled_path, "OLD_DISABLED"_ba));
+            QVERIFY(FS::ensureFolderPathExists(model.indexDir().absolutePath()));
+
+            const auto pack = makePack(u"foo-mod"_s, u"FooMod"_s, u"proj-foo"_s);
+            const auto v1 = makeVersion(u"foo.jar"_s, u"v1"_s,
+                                        sha1Hex("OLD_DISABLED"_ba),
+                                        server.urlForPath(u"v1.jar"_s));
+            const auto meta_res = Metadata::create(model.indexDir(), pack, v1);
+            QVERIFY(meta_res);
+            QVERIFY(Metadata::update(model.indexDir(), meta_res.value()));
+            QVERIFY(reloadModel(model));
+
+            const auto v2 =
+                makeVersion(u"foo-2.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                            server.urlForPath(u"v2.jar"_s));
+            ModDownloadTask task(pack, v2, &model, true, &network);
+            QSignalSpy finished(&task, &Task::finished);
+            task.start();
+            QVERIFY(waitForFinished(finished));
+
+            QVERIFY2(task.wasSuccessful(), qPrintable(task.failReason()));
+            QVERIFY(QFileInfo(user_dir).isDir());
+            QCOMPARE(readBytes(marker), "KEEP_FOO_DIR"_ba);
+            QVERIFY(!QFileInfo::exists(disabled_path));
+            QCOMPARE(
+                readBytes(mods_dir.absoluteFilePath(u"foo-2.jar.disabled"_s)),
+                v2_bytes);
+        }
+    }
+
+    void testCaseOnlyRenamePreservesNewFile()
+    {
+        TestHttpServer server;
+        QVERIFY(server.start());
+        const QByteArray v2_bytes = "CASE_RENAMED_V2"_ba;
+        server.setMode(TestHttpServer::Mode::StatusOk, v2_bytes);
+        QNetworkAccessManager network;
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QDir mods_dir(FS::pathCombine(tmp.path(), u"mods"_s));
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
+
+        const auto pack = makePack(u"case-mod"_s, u"CaseMod"_s, u"proj-case"_s);
+        const auto v1 = makeVersion(u"CaseMod.jar"_s, u"v1"_s,
+                                    sha1Hex("OLD_V1"_ba),
+                                    server.urlForPath(u"v1.jar"_s));
+        QVERIFY(seedInstalledResource(mods_dir, model.indexDir(),
+                                      u"CaseMod.jar"_s, "OLD_V1"_ba, pack, v1));
+        QVERIFY(reloadModel(model));
+
+        const auto v2 =
+            makeVersion(u"casemod.jar"_s, u"v2"_s, sha1Hex(v2_bytes),
+                        server.urlForPath(u"v2.jar"_s));
+        ModDownloadTask task(pack, v2, &model, true, &network);
+        QSignalSpy finished(&task, &Task::finished);
+        task.start();
+        QVERIFY(waitForFinished(finished));
+
+        QVERIFY2(task.wasSuccessful(), qPrintable(task.failReason()));
+        QCOMPARE(readBytes(mods_dir.absoluteFilePath(u"casemod.jar"_s)),
+                 v2_bytes);
     }
 };
 
