@@ -45,6 +45,7 @@
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/ProfileSetupDialog.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDialog>
 #include <QHash>
@@ -253,7 +254,9 @@ Result<> LaunchController::validateOfflinePlayerName(QStringView name)
     }
     for (const QChar ch : name)
     {
-        if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
+        const char16_t code = ch.unicode();
+        if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code == 0x2028 ||
+            code == 0x2029)
         {
             return Unexpected(
                 tr("Offline player name cannot contain control characters."));
@@ -378,6 +381,11 @@ LaunchController::LoginDecision LaunchController::evaluateLogin(
         {
             if (!interactive && online)
             {
+                if (!refresh_attempted)
+                {
+                    decision.action = LoginDecision::Action::NeedsRefresh;
+                    return decision;
+                }
                 decision.failure_kind = FailureKind::Network;
                 decision.error =
                     refresh_error.isEmpty()
@@ -430,11 +438,14 @@ LaunchController::LoginDecision LaunchController::evaluateLogin(
 
             if (!interactive && demo)
             {
+                session->MakeDemo();
                 if (!session->wants_online)
                 {
-                    session->MakeOffline(u"Player"_s);
+                    const QString used_name = offline_player_name.isEmpty()
+                                                  ? u"Player"_s
+                                                  : offline_player_name;
+                    session->MakeOffline(used_name);
                 }
-                session->MakeDemo();
                 decision.action = LoginDecision::Action::Ready;
                 decision.session = std::move(session);
                 return decision;
@@ -572,7 +583,15 @@ LaunchController::validateNonInteractiveLaunch(
 
 AccountList* LaunchController::accountList() const
 {
-    return m_accountList ? m_accountList : APPLICATION->accounts();
+    if (m_accountList)
+    {
+        return m_accountList;
+    }
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+    {
+        return app->accounts();
+    }
+    return nullptr;
 }
 
 MinecraftAccountPtr LaunchController::selectAccountForInstance(
@@ -1066,16 +1085,25 @@ bool LaunchController::abortNow()
 {
     if (m_accountRefreshTask)
     {
+        const QPointer<LaunchController> self(this);
         auto* task = m_accountRefreshTask.data();
         m_accountRefreshTask.clear();
         disconnect(task, nullptr, this, nullptr);
+        m_failureKind = FailureKind::Launch;
         task->abort();
-        m_failureKind = FailureKind::Authentication;
-        emitAborted();
+        if (self && isRunning())
+        {
+            emitAborted();
+        }
         return true;
     }
     if (!m_launcher)
     {
+        if (isRunning())
+        {
+            m_failureKind = FailureKind::Launch;
+            emitAborted();
+        }
         return true;
     }
     return m_launcher->abort();
@@ -1083,6 +1111,10 @@ bool LaunchController::abortNow()
 
 bool LaunchController::abort()
 {
+    if (isNonInteractive())
+    {
+        return abortNow();
+    }
     if (!m_launcher)
     {
         return true;

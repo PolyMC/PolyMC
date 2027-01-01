@@ -23,10 +23,12 @@
 
 #include "JavaCommon.h"
 #include "LaunchController.h"
+#include "launch/LaunchStep.h"
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountList.h"
+#include "minecraft/auth/AccountTask.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "settings/SettingsObject.h"
 
@@ -107,6 +109,94 @@ InstancePtr makeTestInstance(const QTemporaryDir& dir,
     }
     return instance;
 }
+
+class SyncAbortLaunchStep final : public LaunchStep
+{
+    Q_OBJECT
+public:
+    explicit SyncAbortLaunchStep(LaunchTask* parent, bool succeed_abort = true)
+        : LaunchStep(parent), m_succeed_abort(succeed_abort)
+    {
+    }
+
+    void executeTask() override
+    {
+        // Stays running until aborted.
+    }
+
+    bool canAbort() const override
+    {
+        return true;
+    }
+
+    bool abort() override
+    {
+        if (!m_succeed_abort)
+        {
+            return false;
+        }
+        emitFailed(u"Aborted synchronously."_s);
+        return true;
+    }
+
+private:
+    bool m_succeed_abort = true;
+};
+
+class DestroyingAbortObserver final : public QObject
+{
+    Q_OBJECT
+public:
+    explicit DestroyingAbortObserver(LaunchTask*& raw_owner)
+        : m_raw_owner(raw_owner)
+    {
+    }
+
+    bool m_saw_failed = false;
+    bool m_was_aborted_in_slot = false;
+
+public Q_SLOTS:
+    void onFailed(QString /*reason*/)
+    {
+        m_saw_failed = true;
+        m_was_aborted_in_slot = m_raw_owner && m_raw_owner->wasAborted();
+    }
+
+    void onFinished()
+    {
+        delete m_raw_owner;
+        m_raw_owner = nullptr;
+    }
+
+private:
+    LaunchTask*& m_raw_owner;
+};
+
+class RefreshAbortObserver final : public QObject
+{
+    Q_OBJECT
+public:
+    explicit RefreshAbortObserver(LaunchController* controller)
+        : m_controller(controller)
+    {
+    }
+
+    bool m_triggered = false;
+    bool m_abort_returned = false;
+
+public Q_SLOTS:
+    void onStarted()
+    {
+        m_triggered = true;
+        if (m_controller)
+        {
+            m_abort_returned = m_controller->abort();
+        }
+    }
+
+private:
+    LaunchController* m_controller = nullptr;
+};
 }  // namespace
 
 class LaunchControllerTest : public QObject
@@ -157,6 +247,10 @@ private Q_SLOTS:
         QVERIFY(!LaunchController::validateOfflinePlayerName(u"Steve\tTab"));
         QVERIFY(!LaunchController::validateOfflinePlayerName(
             QStringView(QString(u"Steve"_s + QChar(0x7f)))));
+        QVERIFY(!LaunchController::validateOfflinePlayerName(
+            u"Steve\u009b31m"_s));
+        QVERIFY(!LaunchController::validateOfflinePlayerName(
+            u"Steve\u2028Line"_s));
     }
 
     void test_resolveAccount()
@@ -374,15 +468,25 @@ private Q_SLOTS:
             QVERIFY(d.session->demo);
         }
 
-        // Owning MSA Offline: online launch fails (network), offline succeeds
+        // Owning MSA Offline: online retries refresh before failing (network),
+        // offline succeeds directly
         auto owning_offline = makeMsaAccount(
             u"aaaa"_s, u"Alice"_s, u"AliceGT"_s, true, AccountState::Offline);
         {
-            const auto d = LaunchController::evaluateLogin(
-                owning_offline, true, false, true, QString());
-            QCOMPARE(d.action,
+            const auto d_retry = LaunchController::evaluateLogin(
+                owning_offline, true, false, true, QString(), false, QString(),
+                false);
+            QCOMPARE(d_retry.action,
+                     LaunchController::LoginDecision::Action::NeedsRefresh);
+
+            const auto d_after = LaunchController::evaluateLogin(
+                owning_offline, true, false, true, QString(), false,
+                u"still offline"_s, true);
+            QCOMPARE(d_after.action,
                      LaunchController::LoginDecision::Action::Failed);
-            QCOMPARE(d.failure_kind, LaunchController::FailureKind::Network);
+            QCOMPARE(d_after.failure_kind,
+                     LaunchController::FailureKind::Network);
+            QCOMPARE(d_after.error, u"still offline"_s);
         }
         {
             const auto d = LaunchController::evaluateLogin(
@@ -441,6 +545,17 @@ private Q_SLOTS:
             QCOMPARE(d.session->status, AuthSession::PlayableOffline);
             QCOMPARE(d.session->session, u"-"_s);
             QCOMPARE(d.session->player_name, u"Player"_s);
+            QVERIFY(d.session->demo);
+        }
+        {
+            // Explicit --offline-name is honored on non-owning MSA demo launches
+            const auto d = LaunchController::evaluateLogin(
+                non_owning, false, true, true, u"CustomDemo"_s);
+            QCOMPARE(d.action,
+                     LaunchController::LoginDecision::Action::Ready);
+            QCOMPARE(d.session->status, AuthSession::PlayableOffline);
+            QCOMPARE(d.session->session, u"-"_s);
+            QCOMPARE(d.session->player_name, u"CustomDemo"_s);
             QVERIFY(d.session->demo);
         }
         {
@@ -751,6 +866,95 @@ private Q_SLOTS:
         QVERIFY(task->gameLaunched());
         QCOMPARE(started_spy.count(), 1);
         QCOMPARE(started_spy.at(0).at(0).toLongLong(), qint64{4242});
+    }
+
+    void test_launchTaskSyncAbortSafeWhenDestroyedInFailedSlot()
+    {
+        // C2: step->abort() synchronously emits failed -> slot synchronously
+        // destroys LaunchTask before abort() returns. Must not UAF, must report
+        // wasAborted() == true inside the slot, and must not mark crashed.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto inst = makeTestInstance(dir, u"1.20.4"_s);
+        auto task = LaunchTask::create(inst);
+        LaunchTask* raw_task = task.release();
+        const QPointer<LaunchTask> watcher(raw_task);
+        auto step = makeUniqueQObjectPtr<SyncAbortLaunchStep>(raw_task, true);
+        raw_task->appendStep(std::move(step));
+
+        DestroyingAbortObserver observer(raw_task);
+        QObject::connect(raw_task, &Task::failed, &observer,
+                         &DestroyingAbortObserver::onFailed);
+        QObject::connect(raw_task, &Task::finished, &observer,
+                         &DestroyingAbortObserver::onFinished);
+
+        raw_task->start();
+        QVERIFY(raw_task->isRunning());
+        QVERIFY(raw_task->abort());
+        QVERIFY(observer.m_saw_failed);
+        QVERIFY(observer.m_was_aborted_in_slot);
+        QVERIFY(raw_task == nullptr);
+        QVERIFY(watcher.isNull());
+        QVERIFY(!inst->hasCrashed());
+        QVERIFY(!inst->isRunning());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+        // When step->abort() returns false, LaunchTask restores prior state
+        // and sets m_abort_pending without marking wasAborted yet.
+        auto task2 = LaunchTask::create(inst);
+        auto stubborn =
+            makeUniqueQObjectPtr<SyncAbortLaunchStep>(task2.get(), false);
+        task2->appendStep(std::move(stubborn));
+        task2->start();
+        QVERIFY(!task2->abort());
+        QVERIFY(!task2->wasAborted());
+        QVERIFY(task2->canAbort());
+    }
+
+    void test_headlessAbortDuringAccountRefreshSetsLaunchFailure()
+    {
+        for (const AccountState state :
+             {AccountState::Unchecked, AccountState::Offline})
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            auto inst = makeTestInstance(dir, u"1.20.4"_s);
+            AccountList accounts;
+            auto msa = makeMsaAccount(u"dddd"_s, u"Dana"_s, u"DanaGT"_s, true,
+                                      state);
+            accounts.addAccount(msa);
+            accounts.setDefaultAccount(msa);
+
+            // Pre-create the refresh task so we can abort the controller right
+            // as refresh starts (before any network call runs).
+            AccountTask* refresh_task = msa->refresh();
+            QVERIFY(refresh_task != nullptr);
+            QVERIFY(!refresh_task->isRunning());
+
+            LaunchController controller;
+            controller.setHeadless(true);
+            controller.setInstance(inst);
+            controller.setAccountList(&accounts);
+            controller.setOnline(true);
+
+            RefreshAbortObserver observer(&controller);
+            QObject::connect(refresh_task, &Task::started, &observer,
+                             &RefreshAbortObserver::onStarted);
+
+            QSignalSpy aborted_spy(&controller, &Task::aborted);
+            QSignalSpy failed_spy(&controller, &Task::failed);
+
+            controller.start();
+
+            QVERIFY(observer.m_triggered);
+            QVERIFY(observer.m_abort_returned);
+            QCOMPARE(aborted_spy.count(), 1);
+            QCOMPARE(failed_spy.count(), 0);
+            QCOMPARE(controller.failureKind(),
+                     LaunchController::FailureKind::Launch);
+            QVERIFY(!controller.isRunning());
+            QVERIFY(!msa->isActive());
+        }
     }
 };
 

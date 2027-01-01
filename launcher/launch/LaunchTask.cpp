@@ -43,6 +43,8 @@
 #include "minecraft/auth/AuthSession.h"
 #include "tasks/Task.h"
 
+#include <QCoreApplication>
+#include <QPointer>
 #include <QProcessEnvironment>
 #include <QStringView>
 
@@ -77,8 +79,12 @@ void LaunchTask::setSessionAccountToClaim(AuthSessionPtr session)
     if (session && session->status == AuthSession::Status::PlayableOnline &&
         !session->demo)
     {
-        m_account_to_claim =
-            APPLICATION->accounts()->getAccountByProfileId(session->uuid);
+        if (auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+            app && app->accounts())
+        {
+            m_account_to_claim =
+                app->accounts()->getAccountByProfileId(session->uuid);
+        }
     }
 }
 
@@ -169,7 +175,7 @@ void LaunchTask::onStepFinished()
         m_fail_reason = step->failReason();
     }
 
-    if (m_abort_pending)
+    if (m_abort_pending || m_was_aborted)
     {
         m_abort_pending = false;
         m_was_aborted = true;
@@ -281,6 +287,11 @@ bool LaunchTask::canAbort() const
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
+            if (currentStep < 0 ||
+                currentStep >= static_cast<int>(m_steps.size()))
+            {
+                return false;
+            }
             const auto* step = m_steps[currentStep].get();
             return step->canAbort();
         }
@@ -306,18 +317,35 @@ bool LaunchTask::abort()
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
+            if (currentStep < 0 ||
+                currentStep >= static_cast<int>(m_steps.size()))
+            {
+                return false;
+            }
             auto* step = m_steps[currentStep].get();
             if (!step->canAbort())
             {
                 m_abort_pending = true;
                 return false;
             }
+            // step->abort() may synchronously emit failed and destroy this
+            // LaunchTask before returning; mark aborted first and never touch
+            // `this` unless the QPointer confirms it is still alive.
+            const QPointer<LaunchTask> self(this);
+            const State previous_state = state;
+            const bool previous_was_aborted = m_was_aborted;
+            m_was_aborted = true;
+            state = LaunchTask::Aborted;
             if (step->abort())
             {
-                m_was_aborted = true;
-                state = LaunchTask::Aborted;
                 return true;
             }
+            if (!self)
+            {
+                return false;
+            }
+            m_was_aborted = previous_was_aborted;
+            state = previous_state;
             m_abort_pending = true;
             break;
         }

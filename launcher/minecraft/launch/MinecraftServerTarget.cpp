@@ -47,7 +47,8 @@ bool containsWhitespaceOrControl(QStringView input) noexcept
 {
     for (const QChar ch : input)
     {
-        if (ch.unicode() <= 0x20 || ch.unicode() == 0x7f || ch.isSpace())
+        const char16_t code = ch.unicode();
+        if (code <= 0x20 || (code >= 0x7f && code <= 0x9f) || ch.isSpace())
         {
             return true;
         }
