@@ -54,7 +54,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-std::filesystem::path toFsPath(const QString& path) noexcept
+std::filesystem::path worldListToFsPath(const QString& path) noexcept
 {
 #ifdef Q_OS_WIN32
     return std::filesystem::path(
@@ -108,26 +108,29 @@ Result<QList<World>> WorldList::scanDirectory(const QString& path)
 
     const QString clean_path = QDir::cleanPath(path);
     const QFileInfo dir_info(clean_path);
-    const std::filesystem::path fs_path = toFsPath(clean_path);
+    const bool is_junction = dir_info.isJunction();
+    const std::filesystem::path fs_path = worldListToFsPath(clean_path);
     std::error_code link_ec;
     const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
-    if (link_status.type() == std::filesystem::file_type::not_found &&
-        !dir_info.isJunction())
+    if (!is_junction &&
+        link_status.type() == std::filesystem::file_type::not_found)
     {
         const QString parent_path = dir_info.path();
         if (!parent_path.isEmpty() && parent_path != clean_path)
         {
-            const std::filesystem::path parent_fs_path = toFsPath(parent_path);
+            const bool parent_is_junction = QFileInfo(parent_path).isJunction();
+            const std::filesystem::path parent_fs_path =
+                worldListToFsPath(parent_path);
             std::error_code parent_link_ec;
             const auto parent_link_status = std::filesystem::symlink_status(
                 parent_fs_path, parent_link_ec);
-            if (parent_link_status.type() ==
-                    std::filesystem::file_type::not_found &&
-                !QFileInfo(parent_path).isJunction())
+            if (!parent_is_junction &&
+                parent_link_status.type() ==
+                    std::filesystem::file_type::not_found)
             {
                 return QList<World>{};
             }
-            if (parent_link_ec)
+            if (!parent_is_junction && parent_link_ec)
             {
                 return Unexpected(
                     tr("Unable to inspect game folder: %1")
@@ -154,7 +157,7 @@ Result<QList<World>> WorldList::scanDirectory(const QString& path)
         }
         return QList<World>{};
     }
-    if (link_ec)
+    if (!is_junction && link_ec)
     {
         return Unexpected(
             tr("Unable to inspect saves directory: %1")

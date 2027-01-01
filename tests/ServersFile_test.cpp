@@ -276,7 +276,62 @@ private Q_SLOTS:
             QVERIFY(!bool(ServersFile::load(path)));
         }
 
-        // Directory at servers.dat path must fail with can_backup_reset=true.
+        // Empty and trailing-separator paths must be rejected with
+        // can_backup_reset = false on both load() and save().
+        {
+            bool can_backup_reset = true;
+            QVERIFY(!bool(ServersFile::load(QString(), &can_backup_reset)));
+            QVERIFY(!can_backup_reset);
+            QVERIFY(!bool(ServersFile::save(QString(), ServersFile{})));
+
+            const QString missing_slash =
+                FS::pathCombine(dir.path(), u"missing_slash.dat"_s) + u"/"_s;
+            can_backup_reset = true;
+            QVERIFY(!bool(ServersFile::load(missing_slash, &can_backup_reset)));
+            QVERIFY(!can_backup_reset);
+            QVERIFY(!bool(ServersFile::save(missing_slash, ServersFile{})));
+
+            const QString regular_path =
+                FS::pathCombine(dir.path(), u"regular_valid.dat"_s);
+            ServersFile valid_file;
+            valid_file.m_servers.append(
+                ServerEntry(u"One"_s, u"one.example.com"_s));
+            QVERIFY(bool(ServersFile::save(regular_path, valid_file)));
+
+            // Valid load resets can_backup_reset to false.
+            can_backup_reset = true;
+            const auto loaded_valid =
+                ServersFile::load(regular_path, &can_backup_reset);
+            QVERIFY(bool(loaded_valid));
+            QVERIFY(!can_backup_reset);
+
+            // Regular file with trailing slash/backslash must be rejected.
+            can_backup_reset = true;
+            QVERIFY(!bool(ServersFile::load(regular_path + u"/"_s,
+                                            &can_backup_reset)));
+            QVERIFY(!can_backup_reset);
+            can_backup_reset = true;
+            QVERIFY(!bool(ServersFile::load(regular_path + u"\\"_s,
+                                            &can_backup_reset)));
+            QVERIFY(!can_backup_reset);
+            QVERIFY(!bool(
+                ServersFile::save(regular_path + u"/"_s, valid_file)));
+        }
+
+        // Empty valid list also resets can_backup_reset to false.
+        {
+            const QString ok_empty_path =
+                FS::pathCombine(dir.path(), u"ok_empty_reset.dat"_s);
+            QVERIFY(bool(ServersFile::save(ok_empty_path, ServersFile{})));
+            bool can_backup_reset = true;
+            const auto loaded =
+                ServersFile::load(ok_empty_path, &can_backup_reset);
+            QVERIFY(bool(loaded));
+            QVERIFY(!can_backup_reset);
+            QVERIFY(loaded.value().m_servers.isEmpty());
+        }
+
+        // Directory at servers.dat path must fail on both load() and save().
         {
             const QString dir_path =
                 FS::pathCombine(dir.path(), u"dir_servers.dat"_s);
@@ -284,18 +339,24 @@ private Q_SLOTS:
             bool can_backup_reset = false;
             QVERIFY(!bool(ServersFile::load(dir_path, &can_backup_reset)));
             QVERIFY(can_backup_reset);
+            QVERIFY(!bool(ServersFile::save(dir_path, ServersFile{})));
+            QVERIFY(QDir(dir_path).exists());
         }
 
 #ifndef Q_OS_WIN
-        // Broken symlink at servers.dat path must fail and must not look missing.
+        // Broken symlink at servers.dat path must fail on load() AND save(),
+        // and save() must never create the dangling symlink target.
         {
+            const QString missing_target =
+                FS::pathCombine(dir.path(), u"missing_target"_s);
             const QString broken_path =
                 FS::pathCombine(dir.path(), u"broken_servers.dat"_s);
-            QVERIFY(QFile::link(FS::pathCombine(dir.path(), u"missing_target"_s),
-                                broken_path));
+            QVERIFY(QFile::link(missing_target, broken_path));
             bool can_backup_reset = false;
             QVERIFY(!bool(ServersFile::load(broken_path, &can_backup_reset)));
             QVERIFY(can_backup_reset);
+            QVERIFY(!bool(ServersFile::save(broken_path, ServersFile{})));
+            QVERIFY(!QFileInfo::exists(missing_target));
         }
 #endif
     }

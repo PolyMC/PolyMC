@@ -745,8 +745,12 @@ private Q_SLOTS:
             u"bad:name.jar"_s,
             u"bad\x01name.jar"_s,
             u".index"_s,
+            u".index "_s,
+            u".index."_s,
             u".index.disabled"_s,
+            u".index .disabled"_s,
             u".polymc-dl-1234.tmp"_s,
+            u".polymc-install-1234"_s,
         };
 
         for (const auto& bad_name : bad_names)
@@ -915,6 +919,17 @@ private Q_SLOTS:
         const auto untouched = FS::read(outside_case);
         QVERIFY(bool(untouched));
         QCOMPARE(untouched.value(), QByteArray("untouched-outside"));
+
+        // ModDownloadTask must fail fast on an escaping .index symlink without
+        // attempting any network download.
+        ResourceFolderModel fast_fail_model(
+            QDir(root.path()), ResourceFolderModel::Kind::Mod, true);
+        ModDownloadTask fast_fail_task(case_pack, version, &fast_fail_model,
+                                       true);
+        QSignalSpy fast_fail_spy(&fast_fail_task, &Task::failed);
+        fast_fail_task.start();
+        QCOMPARE(fast_fail_spy.count(), 1);
+        QVERIFY(!fast_fail_task.wasSuccessful());
 #endif
     }
 

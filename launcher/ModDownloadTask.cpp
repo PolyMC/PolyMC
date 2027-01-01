@@ -37,6 +37,7 @@
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/tasks/LocalModUpdateTask.h"
+#include "modplatform/packwiz/Packwiz.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
@@ -53,6 +54,10 @@ struct ExistingModFile
 
 bool isReservedResourceName(QStringView name) noexcept
 {
+    while (!name.isEmpty() && (name.endsWith(u' ') || name.endsWith(u'.')))
+    {
+        name.chop(1);
+    }
     return name.compare(".index"_L1, Qt::CaseInsensitive) == 0 ||
            name.startsWith(".polymc-"_L1, Qt::CaseInsensitive);
 }
@@ -187,7 +192,7 @@ void restoreBackupOrRemove(const QString& backup_path,
     }
     else
     {
-        QFile::remove(target_path);
+        FS::deletePath(target_path);
     }
 }
 }  // namespace
@@ -261,7 +266,7 @@ void ModDownloadTask::cleanupStagedFile()
 {
     if (!m_staged_path.isEmpty())
     {
-        QFile::remove(m_staged_path);
+        FS::deletePath(m_staged_path);
         m_staged_path.clear();
     }
 }
@@ -334,6 +339,25 @@ void ModDownloadTask::executeTask()
         if (!FS::isSafeFileName(preview_index_name))
         {
             emitFailed(u"Refusing unsafe Packwiz index filename: "_s +
+                       preview_index_name);
+            return;
+        }
+        const QDir index_dir = mods->indexDir();
+        if (index_dir.exists())
+        {
+            if (const auto real_index = Packwiz::getRealIndexName(
+                    index_dir, preview_index_name, false);
+                !real_index)
+            {
+                emitFailed(real_index.error());
+                return;
+            }
+        }
+        else if (!FS::isPathInside(
+                     index_dir.absolutePath(),
+                     index_dir.absoluteFilePath(preview_index_name), false))
+        {
+            emitFailed(u"Refusing Packwiz index path outside index folder: "_s +
                        preview_index_name);
             return;
         }
@@ -500,7 +524,7 @@ Result<> ModDownloadTask::commitDownload()
 
     if (!backup_path.isEmpty())
     {
-        QFile::remove(backup_path);
+        FS::deletePath(backup_path);
     }
 
     if (mods->canInteract() && !old_file.file_path.isEmpty() &&

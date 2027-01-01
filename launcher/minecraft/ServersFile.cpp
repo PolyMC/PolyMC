@@ -32,7 +32,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-std::filesystem::path toFsPath(const QString& path) noexcept
+std::filesystem::path serversFileToFsPath(const QString& path) noexcept
 {
 #ifdef Q_OS_WIN32
     return std::filesystem::path(
@@ -40,6 +40,11 @@ std::filesystem::path toFsPath(const QString& path) noexcept
 #else
     return std::filesystem::path(QFile::encodeName(path).toStdString());
 #endif
+}
+
+bool hasTrailingPathSeparator(QStringView path) noexcept
+{
+    return path.endsWith(u'/') || path.endsWith(u'\\');
 }
 }  // namespace
 
@@ -173,51 +178,72 @@ Result<ServersFile> ServersFile::load(const QString& filename,
     {
         return Unexpected(QObject::tr("servers.dat path is empty."));
     }
+    if (hasTrailingPathSeparator(filename))
+    {
+        return Unexpected(
+            QObject::tr("servers.dat path must refer to a file, not a "
+                        "directory."));
+    }
 
     ServersFile result;
     const QString clean_filename = QDir::cleanPath(filename);
     const QFileInfo file_info(clean_filename);
-    const std::filesystem::path fs_path = toFsPath(clean_filename);
+    const bool is_junction = file_info.isJunction();
+    if (is_junction)
+    {
+        if (can_backup_reset != nullptr)
+        {
+            *can_backup_reset = true;
+        }
+        return Unexpected(
+            QObject::tr("servers.dat is a directory, not a file."));
+    }
+
+    const std::filesystem::path fs_path = serversFileToFsPath(clean_filename);
     std::error_code link_ec;
     const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
-    if (link_status.type() == std::filesystem::file_type::not_found &&
-        !file_info.isJunction())
+    if (link_status.type() == std::filesystem::file_type::not_found)
     {
         const QString parent_path = file_info.path();
-        const std::filesystem::path parent_fs_path = toFsPath(parent_path);
-        std::error_code parent_link_ec;
-        const auto parent_link_status =
-            std::filesystem::symlink_status(parent_fs_path, parent_link_ec);
-        if (parent_link_status.type() ==
-                std::filesystem::file_type::not_found &&
-            !QFileInfo(parent_path).isJunction())
+        if (!parent_path.isEmpty() && parent_path != clean_filename)
         {
-            return result;
-        }
-        if (parent_link_ec)
-        {
-            return Unexpected(
-                QObject::tr("Unable to inspect game folder: %1")
-                    .arg(QString::fromStdString(parent_link_ec.message())));
-        }
-        std::error_code parent_ec;
-        const auto parent_status =
-            std::filesystem::status(parent_fs_path, parent_ec);
-        if (parent_status.type() == std::filesystem::file_type::not_found)
-        {
-            return Unexpected(
-                QObject::tr("Game folder path is a broken symbolic link."));
-        }
-        if (parent_ec)
-        {
-            return Unexpected(
-                QObject::tr("Unable to access game folder: %1")
-                    .arg(QString::fromStdString(parent_ec.message())));
-        }
-        if (parent_status.type() != std::filesystem::file_type::directory)
-        {
-            return Unexpected(
-                QObject::tr("Game folder path is not a directory."));
+            const bool parent_is_junction = QFileInfo(parent_path).isJunction();
+            const std::filesystem::path parent_fs_path =
+                serversFileToFsPath(parent_path);
+            std::error_code parent_link_ec;
+            const auto parent_link_status = std::filesystem::symlink_status(
+                parent_fs_path, parent_link_ec);
+            if (!parent_is_junction &&
+                parent_link_status.type() ==
+                    std::filesystem::file_type::not_found)
+            {
+                return result;
+            }
+            if (!parent_is_junction && parent_link_ec)
+            {
+                return Unexpected(
+                    QObject::tr("Unable to inspect game folder: %1")
+                        .arg(QString::fromStdString(parent_link_ec.message())));
+            }
+            std::error_code parent_ec;
+            const auto parent_status =
+                std::filesystem::status(parent_fs_path, parent_ec);
+            if (parent_status.type() == std::filesystem::file_type::not_found)
+            {
+                return Unexpected(
+                    QObject::tr("Game folder path is a broken symbolic link."));
+            }
+            if (parent_ec)
+            {
+                return Unexpected(
+                    QObject::tr("Unable to access game folder: %1")
+                        .arg(QString::fromStdString(parent_ec.message())));
+            }
+            if (parent_status.type() != std::filesystem::file_type::directory)
+            {
+                return Unexpected(
+                    QObject::tr("Game folder path is not a directory."));
+            }
         }
         return result;
     }
@@ -231,12 +257,6 @@ Result<ServersFile> ServersFile::load(const QString& filename,
     if (can_backup_reset != nullptr)
     {
         *can_backup_reset = true;
-    }
-
-    if (file_info.isJunction())
-    {
-        return Unexpected(
-            QObject::tr("servers.dat is a directory, not a file."));
     }
 
     std::error_code target_ec;
@@ -262,7 +282,7 @@ Result<ServersFile> ServersFile::load(const QString& filename,
         return Unexpected(QObject::tr("servers.dat is not a regular file."));
     }
 
-    const auto input = FS::read(filename);
+    const auto input = FS::read(clean_filename);
     if (!input)
     {
         return Unexpected(
@@ -304,6 +324,10 @@ Result<ServersFile> ServersFile::load(const QString& filename,
             return Unexpected(QObject::tr(
                 "Invalid 'servers' list element type in servers.dat."));
         }
+        if (can_backup_reset != nullptr)
+        {
+            *can_backup_reset = false;
+        }
         return result;
     }
     if (servers_list->m_element_type != NBT::TagType::Compound)
@@ -325,13 +349,120 @@ Result<ServersFile> ServersFile::load(const QString& filename,
         result.m_servers.append(ServerEntry::fromNbt(*server_tag));
     }
 
+    if (can_backup_reset != nullptr)
+    {
+        *can_backup_reset = false;
+    }
     return result;
 }
 
 Result<> ServersFile::save(const QString& filename,
                            const ServersFile& file) noexcept
 {
-    if (!FS::ensureFilePathExists(filename))
+    if (filename.isEmpty())
+    {
+        return Unexpected(QObject::tr("servers.dat path is empty."));
+    }
+    if (hasTrailingPathSeparator(filename))
+    {
+        return Unexpected(
+            QObject::tr("servers.dat path must refer to a file, not a "
+                        "directory."));
+    }
+
+    const QString clean_filename = QDir::cleanPath(filename);
+    const QFileInfo file_info(clean_filename);
+    if (file_info.isJunction())
+    {
+        return Unexpected(
+            QObject::tr("servers.dat is a directory, not a file."));
+    }
+
+    const std::filesystem::path fs_path = serversFileToFsPath(clean_filename);
+    std::error_code link_ec;
+    const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
+    if (link_status.type() == std::filesystem::file_type::not_found)
+    {
+        const QString parent_path = file_info.path();
+        if (!parent_path.isEmpty() && parent_path != clean_filename)
+        {
+            const bool parent_is_junction = QFileInfo(parent_path).isJunction();
+            const std::filesystem::path parent_fs_path =
+                serversFileToFsPath(parent_path);
+            std::error_code parent_link_ec;
+            const auto parent_link_status = std::filesystem::symlink_status(
+                parent_fs_path, parent_link_ec);
+            if (!parent_is_junction &&
+                parent_link_status.type() !=
+                    std::filesystem::file_type::not_found &&
+                parent_link_ec)
+            {
+                return Unexpected(
+                    QObject::tr("Unable to inspect game folder: %1")
+                        .arg(QString::fromStdString(parent_link_ec.message())));
+            }
+            if (parent_is_junction ||
+                parent_link_status.type() !=
+                    std::filesystem::file_type::not_found)
+            {
+                std::error_code parent_ec;
+                const auto parent_status =
+                    std::filesystem::status(parent_fs_path, parent_ec);
+                if (parent_status.type() ==
+                    std::filesystem::file_type::not_found)
+                {
+                    return Unexpected(QObject::tr(
+                        "Game folder path is a broken symbolic link."));
+                }
+                if (parent_ec)
+                {
+                    return Unexpected(
+                        QObject::tr("Unable to access game folder: %1")
+                            .arg(QString::fromStdString(parent_ec.message())));
+                }
+                if (parent_status.type() !=
+                    std::filesystem::file_type::directory)
+                {
+                    return Unexpected(
+                        QObject::tr("Game folder path is not a directory."));
+                }
+            }
+        }
+    }
+    else if (link_ec)
+    {
+        return Unexpected(
+            QObject::tr("Unable to inspect servers.dat: %1")
+                .arg(QString::fromStdString(link_ec.message())));
+    }
+    else
+    {
+        std::error_code target_ec;
+        const auto target_status = std::filesystem::status(fs_path, target_ec);
+        if (target_status.type() == std::filesystem::file_type::not_found)
+        {
+            return Unexpected(
+                QObject::tr("servers.dat is a broken symbolic link."));
+        }
+        if (target_ec)
+        {
+            return Unexpected(
+                QObject::tr("Unable to access servers.dat: %1")
+                    .arg(QString::fromStdString(target_ec.message())));
+        }
+        if (target_status.type() == std::filesystem::file_type::directory)
+        {
+            return Unexpected(
+                QObject::tr("servers.dat is a directory, not a file."));
+        }
+        if (target_status.type() != std::filesystem::file_type::regular)
+        {
+            return Unexpected(
+                QObject::tr("servers.dat is not a regular file."));
+        }
+    }
+
+    if (!FS::ensureFilePathExists(clean_filename))
     {
         return Unexpected(
             u"Failed to create parent directory for servers.dat"_s);
@@ -352,7 +483,7 @@ Result<> ServersFile::save(const QString& filename,
             u"Failed to serialize servers.dat: %1"_s.arg(bytes.error()));
     }
 
-    if (const auto res = FS::write(filename, bytes.value()); !res)
+    if (const auto res = FS::write(clean_filename, bytes.value()); !res)
     {
         return Unexpected(
             u"Failed to write servers.dat: %1"_s.arg(res.error()));

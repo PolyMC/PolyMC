@@ -173,11 +173,14 @@ QString nextServersBackupPath(const QString& path, int& next_index) noexcept
     {
         const QString candidate = i == 0 ? QString(path + u".bak"_s)
                                          : QString(path + u".bak.%1"_s.arg(i));
+        if (QFileInfo(candidate).isJunction())
+        {
+            continue;
+        }
         std::error_code ec;
         const auto status =
             std::filesystem::symlink_status(serversToFsPath(candidate), ec);
-        if (status.type() == std::filesystem::file_type::not_found &&
-            !QFileInfo(candidate).isJunction())
+        if (status.type() == std::filesystem::file_type::not_found)
         {
             next_index = i + 1;
             return candidate;
@@ -844,10 +847,12 @@ public:
         }
 
         const QString path = serversPath();
+        const bool path_is_junction = QFileInfo(path).isJunction();
         std::error_code link_ec;
         const auto link_status =
             std::filesystem::symlink_status(serversToFsPath(path), link_ec);
-        if (link_status.type() == std::filesystem::file_type::not_found)
+        if (!path_is_junction &&
+            link_status.type() == std::filesystem::file_type::not_found)
         {
             load();
             if (hasLoadError())
@@ -856,7 +861,7 @@ public:
             }
             return QString();
         }
-        if (link_ec)
+        if (!path_is_junction && link_ec)
         {
             return Unexpected(
                 tr("Unable to inspect servers.dat: %1")
@@ -879,6 +884,10 @@ public:
                     return Unexpected(m_loadError);
                 }
                 return candidate;
+            }
+            if (QFileInfo(candidate).isJunction())
+            {
+                continue;
             }
             std::error_code post_ec;
             const auto post_status = std::filesystem::symlink_status(
@@ -1922,8 +1931,11 @@ void ServersPage::onActionJoinTriggered()
     {
         return;
     }
-    APPLICATION->launch(m_inst, true, false, nullptr,
-                        std::make_shared<MinecraftServerTarget>(target));
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+    {
+        app->launch(m_inst, true, false, nullptr,
+                    std::make_shared<MinecraftServerTarget>(target));
+    }
 }
 
 void ServersPage::onActionRefreshTriggered()

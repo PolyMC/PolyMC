@@ -145,7 +145,7 @@ void LocalModUpdateTask::executeTask()
 
     const auto& mod_metadata = packwiz_mod.value();
     const QString index_name =
-        mod_metadata.slug.endsWith(".pw.toml"_L1)
+        mod_metadata.slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive)
             ? mod_metadata.slug
             : mod_metadata.slug + u".pw.toml"_s;
     const QString index_path = m_index_dir.absoluteFilePath(index_name);

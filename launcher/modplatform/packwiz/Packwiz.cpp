@@ -103,7 +103,7 @@ namespace
 
 QString indexFileName(const QString& slug)
 {
-    if (slug.endsWith(".pw.toml"_L1))
+    if (slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive))
     {
         return slug;
     }
@@ -211,10 +211,17 @@ Result<> V1::updateModIndex(const QDir& dir, const Mod& mod)
         QFile old_file(dir.absoluteFilePath(real_filename));
         if (old_file.exists() && !old_file.rename(target_path))
         {
-            qCWarning(lcModPlatform)
-                << "Could not rename metadata file" << real_filename << "to"
-                << normalized_filename << ":" << old_file.errorString();
+            return Unexpected(
+                u"Could not rename metadata file %1 to %2: %3"_s.arg(
+                    real_filename, normalized_filename,
+                    old_file.errorString()));
         }
+    }
+    if (!FS::isPathInside(dir.absolutePath(), target_path, false))
+    {
+        return Unexpected(
+            u"Refusing Packwiz index path outside index folder: "_s +
+            normalized_filename);
     }
 
     toml::table root;
@@ -324,7 +331,7 @@ Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
 
     Mod mod;
     mod.slug = slug;
-    if (mod.slug.endsWith(".pw.toml"_L1))
+    if (mod.slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive))
     {
         mod.slug.chop(8);
     }
