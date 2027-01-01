@@ -1,0 +1,82 @@
+name: E2E
+
+# Launches Minecraft headless (Xvfb, software GL) with a Linux AppImage from an
+# artifact. Each test passes once the game starts rendering.
+
+on:
+  workflow_call:
+    inputs:
+      artifact-pattern:
+        description: Pattern matching the artifact that holds the Linux amd64 AppImage
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: ghcr.io/pkgforge-dev/archlinux:latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Vanilla 1.21.1
+            mc: '1.21.1'
+            java: '21'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        env:
+          E2E_JAVA: ${{ matrix.java }}
+        run: ./.ci/e2e/deps.sh
+
+      - name: Download launcher
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ inputs.artifact-pattern }}
+          path: appimage
+          merge-multiple: true
+
+      # containers have no FUSE, so run the AppImage unpacked
+      - name: Unpack launcher
+        run: |
+          shopt -s nullglob
+          appimages=(appimage/*.AppImage)
+          if [ "${#appimages[@]}" -ne 1 ]; then
+            echo "Expected 1 AppImage, found ${#appimages[@]}" >&2
+            exit 1
+          fi
+          chmod +x "${appimages[0]}"
+          "${appimages[0]}" --appimage-extract >/dev/null
+
+      # Game files from Mojang, shared by every test of that version. Never
+      # saved from a job that runs third-party mods.
+      - name: Cache Minecraft files
+        uses: actions/cache@v5
+        with:
+          path: mc-cache
+          key: e2e-mc-${{ matrix.mc }}-v1
+
+      - name: Launch
+        env:
+          LAUNCHER: ${{ github.workspace }}/squashfs-root/AppRun
+        run: xvfb-run -a -s '-screen 0 1280x720x24' ./.ci/e2e/run-e2e.sh "${{ matrix.mc }}" 600
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-logs ${{ matrix.name }}
+          if-no-files-found: ignore
+          path: |
+            runs/*/launcher.out
+            runs/*/data/PolyMC-0.log
+            runs/*/data/instances/e2e/.minecraft/logs/latest.log
