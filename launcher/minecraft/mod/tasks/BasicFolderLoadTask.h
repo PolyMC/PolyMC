@@ -89,9 +89,10 @@ public:
                 return;
             }
             const QString file_name = entry.fileName();
-            if (file_name == QLatin1StringView(".index") ||
-                file_name.startsWith(QLatin1StringView(".polymc-dl-")) ||
-                file_name.startsWith(QLatin1StringView(".polymc-bak-")))
+            if (file_name.compare(QLatin1StringView(".index"),
+                                  Qt::CaseInsensitive) == 0 ||
+                file_name.startsWith(QLatin1StringView(".polymc-"),
+                                     Qt::CaseInsensitive))
             {
                 continue;
             }

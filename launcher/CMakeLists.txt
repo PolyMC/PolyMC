@@ -84,6 +84,7 @@ set(LAUNCHER_SOURCES
     minecraft/PackProfile.cpp
     minecraft/ParseUtils.cpp
     minecraft/Rule.cpp
+    minecraft/ServersFile.cpp
     minecraft/VanillaInstanceCreationTask.cpp
     minecraft/VersionFile.cpp
     minecraft/World.cpp

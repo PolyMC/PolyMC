@@ -37,6 +37,7 @@
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/tasks/LocalModUpdateTask.h"
+#include "modplatform/packwiz/Packwiz.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
@@ -53,6 +54,10 @@ struct ExistingModFile
 
 bool isReservedResourceName(QStringView name) noexcept
 {
+    while (!name.isEmpty() && (name.endsWith(u' ') || name.endsWith(u'.')))
+    {
+        name.chop(1);
+    }
     return name.compare(".index"_L1, Qt::CaseInsensitive) == 0 ||
            name.startsWith(".polymc-"_L1, Qt::CaseInsensitive);
 }
@@ -187,10 +192,41 @@ void restoreBackupOrRemove(const QString& backup_path,
     }
     else
     {
-        QFile::remove(target_path);
+        FS::deletePath(target_path);
     }
 }
 }  // namespace
+
+Result<QString> ModDownloadTask::resolveTargetPath(
+    const QDir& target_dir, QStringView file_name) noexcept
+{
+    if (!FS::isSafeFileName(file_name))
+    {
+        return Unexpected(tr("Invalid file name: %1").arg(file_name));
+    }
+    const QString stripped = Resource::stripDisabledSuffix(file_name.toString());
+    if (isReservedResourceName(file_name) || isReservedResourceName(stripped))
+    {
+        return Unexpected(tr("Invalid file name: %1").arg(file_name));
+    }
+
+    const QString base = target_dir.absolutePath();
+    const QString target = target_dir.absoluteFilePath(file_name.toString());
+    const QFileInfo info(target);
+    if (info.isDir() || info.isJunction())
+    {
+        return Unexpected(
+            tr("Target path is a directory: %1").arg(file_name));
+    }
+
+    if (!FS::isPathInside(base, target, false))
+    {
+        return Unexpected(
+            tr("Target path escapes destination folder: %1").arg(file_name));
+    }
+
+    return target;
+}
 
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
@@ -230,7 +266,7 @@ void ModDownloadTask::cleanupStagedFile()
 {
     if (!m_staged_path.isEmpty())
     {
-        QFile::remove(m_staged_path);
+        FS::deletePath(m_staged_path);
         m_staged_path.clear();
     }
 }
@@ -248,9 +284,10 @@ void ModDownloadTask::executeTask()
     }
 
     const auto& file_name = getFilename();
-    if (!FS::isSafeFileName(file_name) || isReservedResourceName(file_name))
+    const auto target_res = resolveTargetPath(mods->dir(), file_name);
+    if (!target_res)
     {
-        emitFailed(tr("Invalid file name: %1").arg(file_name));
+        emitFailed(target_res.error());
         return;
     }
 
@@ -302,6 +339,25 @@ void ModDownloadTask::executeTask()
         if (!FS::isSafeFileName(preview_index_name))
         {
             emitFailed(u"Refusing unsafe Packwiz index filename: "_s +
+                       preview_index_name);
+            return;
+        }
+        const QDir index_dir = mods->indexDir();
+        if (index_dir.exists())
+        {
+            if (const auto real_index = Packwiz::getRealIndexName(
+                    index_dir, preview_index_name, false);
+                !real_index)
+            {
+                emitFailed(real_index.error());
+                return;
+            }
+        }
+        else if (!FS::isPathInside(
+                     index_dir.absolutePath(),
+                     index_dir.absoluteFilePath(preview_index_name), false))
+        {
+            emitFailed(u"Refusing Packwiz index path outside index folder: "_s +
                        preview_index_name);
             return;
         }
@@ -401,14 +457,7 @@ Result<> ModDownloadTask::commitDownload()
     const QString target_name = old_file.preserve_disabled
                                     ? Resource::withDisabledSuffix(file_name)
                                     : file_name;
-    const QString target_path = dir.absoluteFilePath(target_name);
-
-    const QFileInfo target_info(target_path);
-    if (target_info.isDir() || target_info.isJunction())
-    {
-        return Unexpected(
-            tr("Cannot overwrite existing directory '%1'.").arg(target_name));
-    }
+    PTRY_VAR(const QString target_path, resolveTargetPath(dir, target_name));
 
     const bool created_index_dir = m_is_indexed && !index_dir.exists();
     if (m_is_indexed && !FS::ensureFolderPathExists(index_dir.path()))
@@ -475,7 +524,7 @@ Result<> ModDownloadTask::commitDownload()
 
     if (!backup_path.isEmpty())
     {
-        QFile::remove(backup_path);
+        FS::deletePath(backup_path);
     }
 
     if (mods->canInteract() && !old_file.file_path.isEmpty() &&

@@ -45,6 +45,7 @@
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
+#include <minecraft/ServersFile.h>
 #include <minecraft/launch/MinecraftServerTarget.h>
 
 #include <QDir>
@@ -104,66 +105,15 @@ namespace
 constexpr int g_column_count = 4;  // Name, Address, Players, Ping
 }  // namespace
 
-struct Server
+struct Server : ServerEntry
 {
-    // Types
-    enum class AcceptsTextures : int
-    {
-        ASK = 0,
-        ALWAYS = 1,
-        NEVER = 2
-    };
-
-    // Methods
-    Server()
-    {
-        m_name = QObject::tr("Minecraft Server");
-    }
+    Server() = default;
     Server(const QString& name, const QString& address)
+        : ServerEntry(name, address)
     {
-        m_name = name;
-        m_address = address;
     }
-    Server(const NBT::Compound& server)
+    explicit Server(ServerEntry entry) : ServerEntry(std::move(entry))
     {
-        if (const auto* ip = server.find("ip", NBT::TagType::String))
-        {
-            m_address = ip->asString();
-        }
-
-        if (const auto* name = server.find("name", NBT::TagType::String))
-        {
-            m_name = name->asString();
-        }
-
-        if (const auto* icon = server.find("icon", NBT::TagType::String))
-        {
-            m_icon = QByteArray::fromBase64(icon->asBytes());
-        }
-
-        if (const auto* accept =
-                server.find("acceptTextures", NBT::TagType::Byte))
-        {
-            m_acceptsTextures = accept->asByte() != 0 ? AcceptsTextures::ALWAYS
-                                                      : AcceptsTextures::NEVER;
-        }
-    }
-
-    void serialize(NBT::Compound& server) const
-    {
-        server.set("name", NBT::Tag::makeString(m_name.trimmed()));
-        server.set("ip", NBT::Tag::makeString(m_address.trimmed()));
-        if (!m_icon.isEmpty())
-        {
-            server.set("icon", NBT::Tag::makeString(m_icon.toBase64()));
-        }
-        if (m_acceptsTextures != AcceptsTextures::ASK)
-        {
-            server.set(
-                "acceptTextures",
-                NBT::Tag::makeByte(
-                    m_acceptsTextures == AcceptsTextures::ALWAYS ? 1 : 0));
-        }
     }
 
     void setIconBytes(const QByteArray& bytes)
@@ -190,13 +140,7 @@ struct Server
         return m_cachedIcon;
     }
 
-    // Data - persistent and user changeable
-    QString m_name;
-    QString m_address;
-    AcceptsTextures m_acceptsTextures = AcceptsTextures::ASK;
-
-    // Data - persistent and automatically updated
-    QByteArray m_icon;
+    // Data - cached icon
     mutable QIcon m_cachedIcon;
     mutable bool m_iconDecoded = false;
 
@@ -209,8 +153,6 @@ struct Server
     int m_maxPlayers = 0;
     quint64 m_pingGeneration = 0;
 };
-
-Q_DECLARE_TYPEINFO(Server, Q_RELOCATABLE_TYPE);
 
 namespace
 {
@@ -231,6 +173,10 @@ QString nextServersBackupPath(const QString& path, int& next_index) noexcept
     {
         const QString candidate = i == 0 ? QString(path + u".bak"_s)
                                          : QString(path + u".bak.%1"_s.arg(i));
+        if (QFileInfo(candidate).isJunction())
+        {
+            continue;
+        }
         std::error_code ec;
         const auto status =
             std::filesystem::symlink_status(serversToFsPath(candidate), ec);
@@ -246,180 +192,6 @@ QString nextServersBackupPath(const QString& path, int& next_index) noexcept
         }
     }
     next_index = k_max_backup_attempts;
-    return {};
-}
-
-struct ServersLoadError
-{
-    QString message;
-    bool can_backup_reset = false;
-};
-
-[[nodiscard]] Result<std::optional<QList<Server>>, ServersLoadError>
-loadServersDat(const QString& filename) noexcept
-{
-    const std::filesystem::path fs_path = serversToFsPath(filename);
-    std::error_code link_ec;
-    const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
-    if (link_status.type() == std::filesystem::file_type::not_found)
-    {
-        const QString parent_path = QFileInfo(filename).path();
-        const std::filesystem::path parent_fs_path =
-            serversToFsPath(parent_path);
-        std::error_code parent_link_ec;
-        const auto parent_link_status =
-            std::filesystem::symlink_status(parent_fs_path, parent_link_ec);
-        if (parent_link_status.type() == std::filesystem::file_type::not_found)
-        {
-            return std::optional<QList<Server>>(std::nullopt);
-        }
-        if (parent_link_ec)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr("Unable to inspect game folder: %1")
-                    .arg(QString::fromStdString(parent_link_ec.message())),
-                false});
-        }
-        std::error_code parent_ec;
-        const auto parent_status =
-            std::filesystem::status(parent_fs_path, parent_ec);
-        if (parent_status.type() == std::filesystem::file_type::not_found)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr("Game folder path is a broken symbolic link."),
-                false});
-        }
-        if (parent_ec)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr("Unable to access game folder: %1")
-                    .arg(QString::fromStdString(parent_ec.message())),
-                false});
-        }
-        if (parent_status.type() != std::filesystem::file_type::directory)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr("Game folder path is not a directory."), false});
-        }
-        return std::optional<QList<Server>>(std::nullopt);
-    }
-    if (link_ec)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("Unable to inspect servers.dat: %1")
-                .arg(QString::fromStdString(link_ec.message())),
-            false});
-    }
-
-    std::error_code target_ec;
-    const auto target_status = std::filesystem::status(fs_path, target_ec);
-    if (target_status.type() == std::filesystem::file_type::not_found)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("servers.dat is a broken symbolic link."), true});
-    }
-    if (target_ec)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("Unable to access servers.dat: %1")
-                .arg(QString::fromStdString(target_ec.message())),
-            true});
-    }
-    if (target_status.type() == std::filesystem::file_type::directory)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("servers.dat is a directory, not a file."), true});
-    }
-    if (target_status.type() != std::filesystem::file_type::regular)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("servers.dat is not a regular file."), true});
-    }
-
-    const auto input = FS::read(filename);
-    if (!input)
-    {
-        return Unexpected(ServersLoadError{input.error(), true});
-    }
-    auto parsed = NBT::parse(input.value());
-    if (!parsed)
-    {
-        return Unexpected(
-            ServersLoadError{std::move(parsed).error(), true});
-    }
-    if (!parsed.value().m_name.isEmpty())
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr(
-                "Unexpected non-empty root compound name in servers.dat."),
-            true});
-    }
-
-    const NBT::Tag* servers_tag = parsed.value().m_compound.find("servers");
-    if (!servers_tag)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("Missing 'servers' list in servers.dat."), true});
-    }
-    const NBT::List* list = servers_tag->asList();
-    if (servers_tag->type() != NBT::TagType::List || !list)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("Invalid 'servers' tag type in servers.dat."), true});
-    }
-    if (list->m_elements.empty())
-    {
-        if (list->m_element_type != NBT::TagType::End &&
-            list->m_element_type != NBT::TagType::Compound)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr(
-                    "Invalid 'servers' list element type in servers.dat."),
-                true});
-        }
-        return std::optional<QList<Server>>(QList<Server>{});
-    }
-    if (list->m_element_type != NBT::TagType::Compound)
-    {
-        return Unexpected(ServersLoadError{
-            QObject::tr("Invalid 'servers' list element type in servers.dat."),
-            true});
-    }
-
-    QList<Server> servers;
-    servers.reserve(static_cast<qsizetype>(list->m_elements.size()));
-    for (const auto& entry : list->m_elements)
-    {
-        const auto* server_tag = entry.asCompound();
-        if (!server_tag)
-        {
-            return Unexpected(ServersLoadError{
-                QObject::tr("Invalid server entry in servers.dat."), true});
-        }
-        servers.append(Server(*server_tag));
-    }
-    return std::optional<QList<Server>>(std::move(servers));
-}
-
-[[nodiscard]] Result<> serializeServerDat(
-    const QString& filename, const NBT::Compound& compound) noexcept
-{
-    if (!FS::ensureFilePathExists(filename))
-    {
-        return Unexpected(
-            u"Failed to create parent directory for %1"_s.arg(filename));
-    }
-    auto bytes = NBT::serialize(compound);
-    if (!bytes)
-    {
-        return Unexpected(u"Failed to serialize servers.dat: %1"_s.arg(
-            bytes.error()));
-    }
-    if (const auto res = FS::write(filename, bytes.value()); !res)
-    {
-        return Unexpected(
-            u"Failed to write servers.dat: %1"_s.arg(res.error()));
-    }
     return {};
 }
 
@@ -1075,10 +847,12 @@ public:
         }
 
         const QString path = serversPath();
+        const bool path_is_junction = QFileInfo(path).isJunction();
         std::error_code link_ec;
         const auto link_status =
             std::filesystem::symlink_status(serversToFsPath(path), link_ec);
-        if (link_status.type() == std::filesystem::file_type::not_found)
+        if (!path_is_junction &&
+            link_status.type() == std::filesystem::file_type::not_found)
         {
             load();
             if (hasLoadError())
@@ -1087,7 +861,7 @@ public:
             }
             return QString();
         }
-        if (link_ec)
+        if (!path_is_junction && link_ec)
         {
             return Unexpected(
                 tr("Unable to inspect servers.dat: %1")
@@ -1110,6 +884,10 @@ public:
                     return Unexpected(m_loadError);
                 }
                 return candidate;
+            }
+            if (QFileInfo(candidate).isJunction())
+            {
+                continue;
             }
             std::error_code post_ec;
             const auto post_status = std::filesystem::symlink_status(
@@ -1425,11 +1203,11 @@ public:
             return;
         }
         auto* server = at(row);
-        if (!server || server->m_acceptsTextures == textures)
+        if (!server || server->m_accepts_textures == textures)
         {
             return;
         }
-        server->m_acceptsTextures = textures;
+        server->m_accepts_textures = textures;
         Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
         scheduleSave();
     }
@@ -1441,26 +1219,29 @@ public:
         m_pingStaggerTimer.stop();
         beginResetModel();
         QList<Server> servers;
+        NBT::Compound root_nbt;
         QString load_error;
         bool can_backup_reset = false;
         bool loaded = false;
         const QString path = serversPath();
-        if (auto result = loadServersDat(path); result)
+        if (auto result = ServersFile::load(path, &can_backup_reset); result)
         {
-            if (result.value().has_value())
+            root_nbt = std::move(result.value().m_root_nbt);
+            servers.reserve(result.value().m_servers.size());
+            for (auto& entry : result.value().m_servers)
             {
-                servers = std::move(result.value()).value();
+                servers.append(Server(std::move(entry)));
             }
             loaded = true;
         }
         else
         {
-            load_error = result.error().message;
-            can_backup_reset = result.error().can_backup_reset;
+            load_error = result.error();
             qCWarning(lcLauncher)
                 << "Failed to load servers.dat:" << load_error;
         }
         m_servers.swap(servers);
+        m_root_nbt = std::move(root_nbt);
         m_loaded = loaded;
         m_loadError = std::move(load_error);
         m_canBackupAndReset = can_backup_reset;
@@ -1571,17 +1352,15 @@ private Q_SLOTS:
         const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
-        NBT::Compound out;
-        NBT::List list;
+        ServersFile file;
+        file.m_root_nbt = m_root_nbt.clone();
+        file.m_servers.reserve(m_servers.size());
         for (const auto& server : std::as_const(m_servers))
         {
-            NBT::Compound server_nbt;
-            server.serialize(server_nbt);
-            list.append(NBT::Tag::makeCompound(std::move(server_nbt)));
+            file.m_servers.append(server);
         }
-        out.set("servers", NBT::Tag::makeList(std::move(list)));
 
-        if (const auto res = serializeServerDat(path, out); !res)
+        if (const auto res = ServersFile::save(path, file); !res)
         {
             m_dirty = true;
             m_saveError = res.error();
@@ -1702,8 +1481,7 @@ private:
 
     QString serversPath() const
     {
-        const QFileInfo info(FS::pathCombine(m_path, u"servers.dat"_s));
-        return info.filePath();
+        return ServersFile::pathForGameRoot(m_path);
     }
 
     void updateServersDatStamp()
@@ -1737,6 +1515,7 @@ private:
     QString m_loadError;
     QString m_saveError;
     QList<Server> m_servers;
+    NBT::Compound m_root_nbt;
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;
     QQueue<QPersistentModelIndex> m_pingQueue;
@@ -2010,7 +1789,8 @@ void ServersPage::updateState()
     {
         ui->addressLine->setText(server->m_address);
         ui->nameLine->setText(server->m_name);
-        ui->resourceComboBox->setCurrentIndex(int(server->m_acceptsTextures));
+        ui->resourceComboBox->setCurrentIndex(
+            static_cast<int>(server->m_accepts_textures));
     }
     else
     {
@@ -2151,8 +1931,11 @@ void ServersPage::onActionJoinTriggered()
     {
         return;
     }
-    APPLICATION->launch(m_inst, true, false, nullptr,
-                        std::make_shared<MinecraftServerTarget>(target));
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+    {
+        app->launch(m_inst, true, false, nullptr,
+                    std::make_shared<MinecraftServerTarget>(target));
+    }
 }
 
 void ServersPage::onActionRefreshTriggered()

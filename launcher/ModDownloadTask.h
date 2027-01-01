@@ -19,8 +19,10 @@
 
 #pragma once
 
+#include <QDir>
 #include <QPointer>
 #include <QString>
+#include <QStringView>
 
 #include "Result.h"
 #include "minecraft/mod/ResourceFolderModel.h"
@@ -40,6 +42,8 @@ public:
                              ResourceFolderModel* mods, bool indexed = true,
                              QNetworkAccessManager* network = nullptr);
     ~ModDownloadTask() override;
+    [[nodiscard]] static Result<QString> resolveTargetPath(
+        const QDir& target_dir, QStringView file_name) noexcept;
     const QString& getFilename() const
     {
         return m_mod_version.fileName;
