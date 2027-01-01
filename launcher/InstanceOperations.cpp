@@ -27,6 +27,7 @@
 
 #include "FileSystem.h"
 #include "InstanceList.h"
+#include "Logging.h"
 #include "Version.h"
 #include "icons/IconList.h"
 #include "meta/Version.h"
@@ -69,7 +70,7 @@ bool hasSingleLineControlChars(QStringView value) noexcept
 {
     for (const QChar ch : value)
     {
-        if (ch == u'\0' || ch == u'\r' || ch == u'\n')
+        if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
         {
             return true;
         }
@@ -361,6 +362,7 @@ Result<BaseVersionPtr> selectLoaderVersion(const Meta::VersionList& list,
     }
 
     Meta::VersionPtr best_recommended;
+    Meta::VersionPtr best_release;
     Meta::VersionPtr best_any;
     for (const auto& entry : list.versions())
     {
@@ -375,13 +377,20 @@ Result<BaseVersionPtr> selectLoaderVersion(const Meta::VersionList& list,
         {
             best_recommended = entry;
         }
+        if (entry->type().compare("release"_L1, Qt::CaseInsensitive) == 0 &&
+            (!best_release || entry->rawTime() > best_release->rawTime()))
+        {
+            best_release = entry;
+        }
         if (!best_any || entry->rawTime() > best_any->rawTime())
         {
             best_any = entry;
         }
     }
 
-    Meta::VersionPtr chosen = best_recommended ? best_recommended : best_any;
+    Meta::VersionPtr chosen =
+        best_recommended ? best_recommended
+                         : (best_release ? best_release : best_any);
     if (!chosen)
     {
         return Unexpected(
@@ -468,7 +477,7 @@ Result<QString> validateGroupName(QStringView group)
 
 OpResult<> validateIconKey(const IconList& icons, const QString& key)
 {
-    if (key.isEmpty() || hasSingleLineControlChars(key))
+    if (key.trimmed().isEmpty() || hasSingleLineControlChars(key))
     {
         return Unexpected(OperationError{
             ErrorKind::InvalidInput,
@@ -670,7 +679,7 @@ OpResult<> ensureNoExistingPatchFile(const PackProfile& profile,
 {
     const QString patch_path = profile.patchFilePathForUid(uid);
     const QFileInfo info(patch_path);
-    if (info.exists() || info.isSymLink())
+    if (info.exists() || info.isSymLink() || info.isJunction())
     {
         return Unexpected(OperationError{
             ErrorKind::AlreadyExists,
@@ -679,6 +688,47 @@ OpResult<> ensureNoExistingPatchFile(const PackProfile& profile,
                 .arg(uid, patch_path)});
     }
     return {};
+}
+
+bool isSafeComponentUid(QStringView uid) noexcept
+{
+    if (!FS::isSafeFileName(uid) || hasSingleLineControlChars(uid))
+    {
+        return false;
+    }
+    for (const QChar ch : uid)
+    {
+        switch (ch.unicode())
+        {
+            case u'<':
+            case u'>':
+            case u'"':
+            case u'|':
+            case u'?':
+            case u'*':
+                return false;
+            default:
+                break;
+        }
+    }
+    return true;
+}
+
+bool isReservedComponentAlias(QStringView uid) noexcept
+{
+    if (uid.compare("minecraft"_L1, Qt::CaseInsensitive) == 0 ||
+        uid.compare("mc"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return true;
+    }
+    for (const auto& loader : k_mod_loaders)
+    {
+        if (uid.compare(loader.name, Qt::CaseInsensitive) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 QString resolveComponentUid(QStringView uid_or_alias)
@@ -720,7 +770,7 @@ OpResult<ValidatedComponentTarget> validateComponentTarget(
 {
     const QString raw_uid = uid_or_alias.trimmed().toString();
     const QString clean_version = version.trimmed();
-    if (!FS::isSafeFileName(raw_uid))
+    if (!isSafeComponentUid(raw_uid))
     {
         return Unexpected(invalidComponentUidError(raw_uid));
     }
@@ -811,7 +861,8 @@ OpResult<QString> updateComponentVersion(MinecraftInstance& instance,
     if (must_exist && existing && existing->isCustom())
     {
         const QFileInfo patch_info(patch_path);
-        if (patch_info.exists() || patch_info.isSymLink())
+        if (patch_info.exists() || patch_info.isSymLink() ||
+            patch_info.isJunction())
         {
             patch_backup = patch_path + u".bak-"_s +
                            QUuid::createUuid().toString(QUuid::Id128);
@@ -829,10 +880,13 @@ OpResult<QString> updateComponentVersion(MinecraftInstance& instance,
         (uid == "net.minecraft"_L1) || (existing && existing->m_important);
     if (!profile->setComponentVersion(uid, clean_version, important))
     {
-        if (!patch_backup.isEmpty())
+        if (!patch_backup.isEmpty() && !QFile::rename(patch_backup, patch_path))
         {
-            QFile::rename(patch_backup, patch_path);
+            qCWarning(lcLauncher)
+                << "Failed to restore custom patch backup" << patch_backup
+                << "to" << patch_path;
         }
+        profile->discardPendingSaveAndReload();
         return Unexpected(OperationError{
             ErrorKind::Failed,
             must_exist
@@ -859,15 +913,19 @@ OpResult<QString> updateComponentVersion(MinecraftInstance& instance,
     }
     if (!profile->saveNow())
     {
-        if (!patch_backup.isEmpty())
+        if (!patch_backup.isEmpty() && !QFile::rename(patch_backup, patch_path))
         {
-            QFile::rename(patch_backup, patch_path);
+            qCWarning(lcLauncher)
+                << "Failed to restore custom patch backup" << patch_backup
+                << "to" << patch_path;
         }
+        profile->discardPendingSaveAndReload();
         return Unexpected(saveProfileError(instance.id()));
     }
-    if (!patch_backup.isEmpty())
+    if (!patch_backup.isEmpty() && !QFile::remove(patch_backup))
     {
-        QFile::remove(patch_backup);
+        qCWarning(lcLauncher)
+            << "Failed to remove custom patch backup" << patch_backup;
     }
     if (warnings && uid == "net.minecraft"_L1)
     {
@@ -920,9 +978,17 @@ OpResult<QString> addEmptyComponent(MinecraftInstance& instance,
 {
     const QString clean_uid = uid.trimmed().toString();
     const QString clean_name = name.trimmed().toString();
-    if (!FS::isSafeFileName(clean_uid))
+    if (!isSafeComponentUid(clean_uid))
     {
         return Unexpected(invalidComponentUidError(clean_uid));
+    }
+    if (isReservedComponentAlias(clean_uid))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Component UID '%1' is a reserved alias; use a "
+                        "reverse-domain UID instead.")
+                .arg(clean_uid)});
     }
     if (clean_name.isEmpty() || hasSingleLineControlChars(clean_name))
     {
@@ -957,7 +1023,14 @@ OpResult<QString> addEmptyComponent(MinecraftInstance& instance,
     }
     if (!profile->saveNow())
     {
-        QFile::remove(profile->patchFilePathForUid(clean_uid));
+        const QString patch_path = profile->patchFilePathForUid(clean_uid);
+        if (!QFile::remove(patch_path))
+        {
+            qCWarning(lcLauncher)
+                << "Failed to remove uncommitted empty patch file"
+                << patch_path;
+        }
+        profile->discardPendingSaveAndReload();
         return Unexpected(saveProfileError(instance.id()));
     }
     return clean_uid;
@@ -967,7 +1040,7 @@ OpResult<QString> removeComponent(MinecraftInstance& instance,
                                   QStringView uid_or_alias)
 {
     const QString raw_uid = uid_or_alias.trimmed().toString();
-    if (!FS::isSafeFileName(raw_uid))
+    if (!isSafeComponentUid(raw_uid))
     {
         return Unexpected(invalidComponentUidError(raw_uid));
     }
@@ -995,12 +1068,14 @@ OpResult<QString> removeComponent(MinecraftInstance& instance,
     }
     if (!profile->remove(uid))
     {
+        profile->discardPendingSaveAndReload();
         return Unexpected(OperationError{
             ErrorKind::Failed,
             QObject::tr("Failed to remove component '%1'.").arg(uid)});
     }
     if (!profile->saveNow())
     {
+        profile->discardPendingSaveAndReload();
         return Unexpected(saveProfileError(instance.id()));
     }
     return uid;

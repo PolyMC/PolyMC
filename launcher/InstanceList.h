@@ -106,6 +106,8 @@ public:
     bool commitStagedInstance(const QString& path, const InstanceName& name,
                               const QString& group, bool overwrite,
                               const QString& target = QString(),
+                              bool* permanent = nullptr,
+                              bool* preserved = nullptr,
                               QString* committed_id = nullptr,
                               bool* group_saved = nullptr);
     bool destroyStagingPath(const QString& path);

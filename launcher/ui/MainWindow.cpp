@@ -50,7 +50,6 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QTextStream>
 #include <QDateTime>
 #include <QItemSelectionModel>
 #include <QStringList>
@@ -2831,6 +2830,22 @@ void MainWindow::checkInstancePathForProblems()
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
+}
+
+void MainWindow::checkAccountLoadProblems()
+{
+    const AccountList* accounts = APPLICATION->accounts();
+    if (!accounts || !accounts->hasLoadError())
+    {
+        return;
+    }
+    CustomMessageBox::selectable(
+        this, tr("Account list warning"),
+        tr("%1\n\nThe old account file is kept as accounts-damaged.json (or "
+           "with a number) when accounts are saved.")
+            .arg(accounts->loadError()),
+        QMessageBox::Warning)
+        ->open();
 }
 
 void MainWindow::updateStatusCenter()

@@ -175,7 +175,8 @@ Result<> Flame::applyFilesMetadata(Flame::Manifest& manifest,
         }
         Flame::File& out = it.value();
         if (const auto parse_res = out.parseFromObject(obj, strict);
-            !parse_res && blocked_hashes)
+            !parse_res && blocked_hashes &&
+            out.hashAlgorithm == QCryptographicHash::Sha1)
         {
             const QString normalized_hash = out.hash.toLower();
             if (!normalized_hash.isEmpty() &&
@@ -251,8 +252,10 @@ Result<> Flame::File::parseFromObject(const QJsonObject& object,
             targetFolder = u"mods"_s;
         }
     }
-    // get the hash
+    // get the hash (prefer SHA-1 over MD5 regardless of JSON order)
     hash = QString();
+    hashAlgorithm = QCryptographicHash::Sha1;
+    bool has_sha1 = false;
     const auto hashes = Json::ensureArray(object, "hashes");
     for (const auto& item : hashes)
     {
@@ -260,9 +263,16 @@ Result<> Flame::File::parseFromObject(const QJsonObject& object,
         PTRY_VAR(const auto algorithm,
                  Json::requireInteger(hash_object, "algo"));
         PTRY_VAR(auto value, Json::requireString(hash_object, "value"));
-        if (algorithm == 1)
+        if (algorithm == 1 && !value.isEmpty())
         {
             hash = std::move(value);
+            hashAlgorithm = QCryptographicHash::Sha1;
+            has_sha1 = true;
+        }
+        else if (algorithm == 2 && !has_sha1 && !value.isEmpty())
+        {
+            hash = std::move(value);
+            hashAlgorithm = QCryptographicHash::Md5;
         }
     }
 

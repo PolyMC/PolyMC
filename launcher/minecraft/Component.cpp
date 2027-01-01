@@ -408,6 +408,10 @@ bool Component::revert()
     {
         // file gone...
         m_file.reset();
+        m_cachedName.clear();
+        m_cachedRequires.clear();
+        m_cachedConflicts.clear();
+        m_cachedVolatile = false;
 
         // check local cache for metadata...
         auto* meta = currentMetaIndex();
@@ -415,6 +419,7 @@ bool Component::revert()
         if (version && version->isLoaded())
         {
             m_metaVersion = version;
+            updateCachedData();
         }
         else
         {

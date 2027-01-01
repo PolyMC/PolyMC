@@ -15,6 +15,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileDevice>
@@ -37,19 +38,23 @@
 #include "icons/IconList.h"
 #include "meta/Version.h"
 #include "meta/VersionList.h"
+#include "minecraft/Component.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
 #include "settings/SettingsObject.h"
 
 #if defined(Q_OS_UNIX)
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 using namespace Qt::StringLiterals;
 using InstanceTestUtils::createManualInstance;
 using InstanceTestUtils::makeGlobalSettings;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
 using InstanceTestUtils::ScopedEnvVar;
+#endif
 using InstanceTestUtils::ScopedReadOnlyFile;
 
 namespace
@@ -105,6 +110,16 @@ private Q_SLOTS:
         QCOMPARE(alpha->name(), u"Alpha"_s);
         QVERIFY(!InstanceOperations::renameInstance(*alpha, u"   ").hasValue());
         QVERIFY(!InstanceOperations::renameInstance(*alpha, u"a\nb").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\tb").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\x1b" "b").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateInstanceName(u"a\x7f" "b").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateGroupName(u"grp\x1b" "x").hasValue());
+        QVERIFY(
+            !InstanceOperations::validateGroupName(u"grp\x7f").hasValue());
 
         const auto grouped = InstanceOperations::setInstanceGroup(
             list, u"alpha-id"_s, u"  Modded   Packs  ");
@@ -133,6 +148,11 @@ private Q_SLOTS:
         QVERIFY(
             !InstanceOperations::setInstanceIcon(*alpha, icons, u"nonexistent"_s)
                  .hasValue());
+        const auto blank_icon =
+            InstanceOperations::validateIconKey(icons, u"   "_s);
+        QVERIFY(!blank_icon.hasValue());
+        QCOMPARE(blank_icon.error().kind,
+                 InstanceOperations::ErrorKind::InvalidInput);
 
         // Multiline notes allowed, NUL rejected
         QVERIFY(
@@ -316,6 +336,37 @@ private Q_SLOTS:
             forge_list, u"forge", u"1.20.4"_s);
         QVERIFY(latest.hasValue());
         QCOMPARE(latest.value()->descriptor(), u"49.0.30"_s);
+
+        // Release type preferred over newer beta/snapshot when none recommended
+        const QByteArray release_pref_json = R"({
+            "formatVersion": 1,
+            "name": "NeoForge",
+            "uid": "net.neoforged.neoforge",
+            "versions": [
+                {
+                    "version": "21.1.50",
+                    "type": "release",
+                    "releaseTime": "2024-08-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.21.1"}]
+                },
+                {
+                    "version": "21.1.60-beta",
+                    "type": "beta",
+                    "releaseTime": "2024-09-01T00:00:00+00:00",
+                    "recommended": false,
+                    "requires": [{"uid": "net.minecraft", "equals": "1.21.1"}]
+                }
+            ]
+        })";
+        const auto rel_doc = QJsonDocument::fromJson(release_pref_json);
+        QVERIFY(rel_doc.isObject());
+        Meta::VersionList nf_list(u"net.neoforged.neoforge"_s);
+        QVERIFY(nf_list.parse(rel_doc.object()).hasValue());
+        const auto rel_pick = InstanceOperations::selectComponentVersion(
+            nf_list, u"neoforge", u"1.21.1"_s);
+        QVERIFY(rel_pick.hasValue());
+        QCOMPARE(rel_pick.value()->descriptor(), u"21.1.50"_s);
 
         // Explicit compatible version works
         const auto explicit_ok = InstanceOperations::selectComponentVersion(
@@ -533,7 +584,7 @@ private Q_SLOTS:
         QVERIFY(after.hasValue());
         QCOMPARE(after.value().size(), 2);
         QCOMPARE(after.value()[0].uid, u"net.minecraft"_s);
-        QCOMPARE(after.value()[0].name, u"Minecraft"_s);
+        QCOMPARE(after.value()[0].name, u"net.minecraft"_s);
         QCOMPARE(after.value()[0].version, u"1.21.1"_s);
         QVERIFY(!after.value()[0].custom);
     }
@@ -628,7 +679,9 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(external_inst));
         QVERIFY(QFileInfo::exists(external_marker));
 
+#if !defined(Q_OS_MACOS)
         // 3. Trash tests using isolated XDG_DATA_HOME inside temp dir
+        //    (macOS ignores XDG_DATA_HOME and moves items into ~/.Trash)
         const QString fake_xdg = FS::pathCombine(temp.path(), u"xdg-data"_s);
         QVERIFY(FS::ensureFolderPathExists(fake_xdg));
         const ScopedEnvVar xdg_guard("XDG_DATA_HOME", fake_xdg.toUtf8());
@@ -672,6 +725,7 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo(trash_sym_path).isSymLink());
         QVERIFY(QFileInfo::exists(external_inst));
         QVERIFY(QFileInfo::exists(external_marker));
+#endif
 
         // 4. Special characters allowed in Linux/POSIX folder names (a:b, back\slash)
         QVERIFY(createManualInstance(inst_dir, u"a:b"_s, u"Colon Name"_s,
@@ -690,12 +744,21 @@ private Q_SLOTS:
         QCOMPARE(del_spy.at(0).at(1).toBool(), true);
         QVERIFY(!QFileInfo::exists(FS::pathCombine(inst_dir, u"a:b"_s)));
 
+#if !defined(Q_OS_MACOS)
         trash_spy.clear();
         QVERIFY(list.trashInstance(u"back\\slash"_s));
         QVERIFY(trash_spy.wait(5000));
         QCOMPARE(trash_spy.count(), 1);
         QCOMPARE(trash_spy.at(0).at(0).toString(), u"back\\slash"_s);
         QCOMPARE(trash_spy.at(0).at(1).toBool(), true);
+#else
+        del_spy.clear();
+        QVERIFY(list.deleteInstance(u"back\\slash"_s));
+        QVERIFY(del_spy.wait(5000));
+        QCOMPARE(del_spy.count(), 1);
+        QCOMPARE(del_spy.at(0).at(0).toString(), u"back\\slash"_s);
+        QCOMPARE(del_spy.at(0).at(1).toBool(), true);
+#endif
         QVERIFY(
             !QFileInfo::exists(FS::pathCombine(inst_dir, u"back\\slash"_s)));
 #endif
@@ -707,6 +770,11 @@ private Q_SLOTS:
                  u"\"plain\""_s);
         QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\"b$c`d\\e%f\ng"_s),
                  u"\"a\\\\\"b\\\\$c\\\\`d\\\\\\\\e%%f g\""_s);
+        QCOMPARE(DesktopShortcut::quoteDesktopExecArg(u"a\tb\x1b" "c\x7f" "d"_s),
+                 u"\"a b c d\""_s);
+        QCOMPARE(DesktopShortcut::quoteDesktopExecArg(
+                     u"x\u0085y\u2028z\u2029w"_s),
+                 u"\"x y z w\""_s);
 
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
@@ -728,7 +796,23 @@ private Q_SLOTS:
         missing_opts.executable_path = u"/usr/bin/polymc"_s;
         QVERIFY(!DesktopShortcut::create(*inst, missing_opts).hasValue());
 
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
+        DesktopShortcut::Options win_opts;
+        win_opts.directory = desktop_dir;
+        win_opts.executable_path = QCoreApplication::applicationFilePath();
+        win_opts.data_dir = temp.path();
+        const auto win_created = DesktopShortcut::create(*inst, win_opts);
+        QVERIFY2(win_created.hasValue(),
+                 win_created ? "" : qPrintable(win_created.error()));
+        QVERIFY(QFileInfo::exists(win_created.value()));
+        QVERIFY(win_created.value().endsWith(u".lnk"_s));
+
+        // Overwriting an existing .lnk must succeed (isSymbolicLink excludes .lnk)
+        const auto win_overwrite = DesktopShortcut::create(*inst, win_opts);
+        QVERIFY2(win_overwrite.hasValue(),
+                 win_overwrite ? "" : qPrintable(win_overwrite.error()));
+        QCOMPARE(win_overwrite.value(), win_created.value());
+#elif !defined(Q_OS_MACOS)
         DesktopShortcut::Options opts;
         opts.directory = desktop_dir;
         opts.executable_path = u"/opt/PolyMC/polymc"_s;
@@ -771,6 +855,39 @@ private Q_SLOTS:
             QString::fromUtf8(custom_dir_content.value())
                 .contains("Exec=\"/opt/PolyMC/polymc\" -d \"/tmp/my "
                           "data/\\\\$dir\" -l \"my-inst\" %U\n"_L1));
+
+        // Backslash, leading/trailing space, and C0/C1/Unicode control chars in
+        // Name= are escaped/sanitized
+        QVERIFY(inst->setName(u" Bad\\Name\tCtrl\x1b" "End\u2028 "_s));
+        const auto escaped_created = DesktopShortcut::create(*inst, opts);
+        QVERIFY(escaped_created.hasValue());
+        const auto escaped_content = FS::read(escaped_created.value());
+        QVERIFY(escaped_content.hasValue());
+        QVERIFY(QString::fromUtf8(escaped_content.value())
+                    .contains("Name=\\sBad\\\\Name Ctrl End \\s\n"_L1));
+
+        // Pre-existing symlink at .desktop path must be refused without
+        // overwriting the target file
+        const QString victim = FS::pathCombine(temp.path(), u"victim.txt"_s);
+        QVERIFY(FS::write(victim, "keep-me").hasValue());
+        QVERIFY(QFile::remove(escaped_created.value()));
+        QCOMPARE(::symlink(QFile::encodeName(victim).constData(),
+                           QFile::encodeName(escaped_created.value())
+                               .constData()),
+                 0);
+        const auto sym_res = DesktopShortcut::create(*inst, opts);
+        QVERIFY(!sym_res.hasValue());
+        QCOMPARE(FS::read(victim).value(), QByteArray("keep-me"));
+
+        // Pre-existing FIFO at .desktop path must be refused immediately without
+        // blocking
+        QVERIFY(QFile::remove(escaped_created.value()));
+        QCOMPARE(::mkfifo(QFile::encodeName(escaped_created.value()).constData(),
+                          0600),
+                 0);
+        const auto fifo_res = DesktopShortcut::create(*inst, opts);
+        QVERIFY(!fifo_res.hasValue());
+        QVERIFY(QFile::remove(escaped_created.value()));
 #endif
     }
 
@@ -1223,6 +1340,157 @@ private Q_SLOTS:
         InstanceList reloaded(global, inst_dir);
         QCOMPARE(reloaded.loadList(), InstanceList::NoError);
         QVERIFY(reloaded.getInstanceGroup(created_id).isEmpty());
+    }
+
+    void test_cancel_and_destroy_staging_joins_copy_and_prevents_commit()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"cancel-src"_s,
+                                     u"Cancel Src"_s, u"1.20.4"_s));
+        const QString src_root = FS::pathCombine(inst_dir, u"cancel-src"_s);
+        for (int i = 0; i < 32; ++i)
+        {
+            QVERIFY(FS::write(
+                FS::pathCombine(src_root, u".minecraft/data"_s,
+                                u"chunk-%1.bin"_s.arg(i)),
+                QByteArray(16 * 1024, 'x')));
+        }
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto src = list.getInstanceById(u"cancel-src"_s);
+        QVERIFY(src != nullptr);
+
+        auto* copy_task = new InstanceCopyTask(src, true, false);
+        copy_task->setName(u"Should Never Commit"_s);
+        copy_task->setIcon(u"default"_s);
+        unique_qobject_ptr<Task> wrapped(list.wrapInstanceTask(copy_task));
+        auto* staging = qobject_cast<InstanceStaging*>(wrapped.get());
+        QVERIFY(staging != nullptr);
+
+        staging->start();
+        staging->cancelAndDestroyStaging();
+        wrapped.reset();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.getInstanceById(u"Should Never Commit"_s) == nullptr);
+        QVERIFY(
+            !QFileInfo::exists(FS::pathCombine(inst_dir, u"Should Never Commit"_s)));
+        const QDir temp_root(FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s));
+        QVERIFY(temp_root.entryList(QDir::NoDotAndDotDot | QDir::AllEntries)
+                    .isEmpty());
+    }
+
+    void test_component_rollback_revert_and_uid_hardening()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"comp-hard"_s,
+                                     u"Comp Hard"_s, u"1.20.4"_s));
+        const QString inst_root = FS::pathCombine(inst_dir, u"comp-hard"_s);
+        const QString pack_path =
+            FS::pathCombine(inst_root, u"mmc-pack.json"_s);
+
+        // 1. addEmptyComponent rejects Windows-invalid chars (<>"|?*) and
+        //    reserved aliases (fabric, forge, minecraft, mc)
+        {
+            InstanceList list(global, inst_dir);
+            QCOMPARE(list.loadList(), InstanceList::NoError);
+            const auto inst = list.getInstanceById(u"comp-hard"_s);
+            QVERIFY(inst != nullptr);
+            for (const QString& bad_uid :
+                 {u"org.bad*uid"_s, u"org.bad?uid"_s, u"org.bad<uid"_s,
+                  u"org.bad>uid"_s, u"org.bad\"uid"_s, u"org.bad|uid"_s,
+                  u"fabric"_s, u"Forge"_s, u"minecraft"_s, u"mc"_s})
+            {
+                const auto res = InstanceOperations::addEmptyComponent(
+                    *inst, bad_uid, u"Bad"_s);
+                QVERIFY(!res.hasValue());
+                QCOMPARE(res.error().kind,
+                         InstanceOperations::ErrorKind::InvalidInput);
+            }
+        }
+
+        // 2. Component::revert() clears stale custom cached metadata
+        {
+            const QString custom_patch = FS::pathCombine(
+                inst_root, u"patches"_s, u"net.minecraft.json"_s);
+            QVERIFY(FS::write(
+                custom_patch,
+                R"({"formatVersion":1,"name":"Custom Name","uid":"net.minecraft","version":"1.20.4"})"));
+            QVERIFY(FS::write(
+                pack_path,
+                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true,"cachedName":"Stale Custom Name","cachedVolatile":true,"cachedRequires":[{"uid":"org.stale","equals":"1"}],"cachedConflicts":[{"uid":"org.bad"}]}]})"));
+
+            InstanceList list(global, inst_dir);
+            QCOMPARE(list.loadList(), InstanceList::NoError);
+            const auto inst = list.getInstanceById(u"comp-hard"_s);
+            QVERIFY(inst != nullptr);
+            auto* profile = inst->getPackProfile();
+            QVERIFY(profile != nullptr);
+            QVERIFY(profile->ensureLoaded());
+            Component* mc = profile->getComponent(u"net.minecraft"_s);
+            QVERIFY(mc != nullptr);
+            QVERIFY(mc->isCustom());
+            QVERIFY(mc->revert());
+            QVERIFY(!mc->isCustom());
+            QVERIFY(mc->m_cachedName.isEmpty());
+            QVERIFY(mc->m_cachedRequires.empty());
+            QVERIFY(mc->m_cachedConflicts.empty());
+            QVERIFY(!mc->m_cachedVolatile);
+        }
+
+        // 3. A3: failed saveNow() rolls back PackProfile so ~PackProfile() does
+        //    not later overwrite mmc-pack.json with uncommitted mutations
+#if defined(Q_OS_UNIX)
+        if (::geteuid() == 0)
+        {
+            return;
+        }
+#endif
+        {
+            QVERIFY(FS::write(
+                pack_path,
+                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true}]})"));
+            {
+                InstanceList list(global, inst_dir);
+                QCOMPARE(list.loadList(), InstanceList::NoError);
+                const auto inst = list.getInstanceById(u"comp-hard"_s);
+                QVERIFY(inst != nullptr);
+                {
+                    const ScopedReadOnlyFile ro_pack(pack_path);
+                    QVERIFY(ro_pack.active);
+                    QVERIFY(!InstanceOperations::addEmptyComponent(
+                                 *inst, u"org.example.fail"_s, u"Fail"_s)
+                                 .hasValue());
+                    QVERIFY(!InstanceOperations::setComponentVersion(
+                                 *inst, u"minecraft"_s, u"1.21.1"_s)
+                                 .hasValue());
+                }
+                // ScopedReadOnlyFile released here; ~InstanceList / ~PackProfile
+                // now runs while mmc-pack.json is writable again!
+                const auto comps = InstanceOperations::listComponents(*inst);
+                QVERIFY(comps.hasValue());
+                QCOMPARE(comps.value().size(), 1);
+                QCOMPARE(comps.value().first().version, u"1.20.4"_s);
+            }
+            InstanceList reloaded(global, inst_dir);
+            QCOMPARE(reloaded.loadList(), InstanceList::NoError);
+            const auto reloaded_inst = reloaded.getInstanceById(u"comp-hard"_s);
+            QVERIFY(reloaded_inst != nullptr);
+            const auto comps =
+                InstanceOperations::listComponents(*reloaded_inst);
+            QVERIFY(comps.hasValue());
+            QCOMPARE(comps.value().size(), 1);
+            QCOMPARE(comps.value().first().uid, u"net.minecraft"_s);
+            QCOMPARE(comps.value().first().version, u"1.20.4"_s);
+        }
     }
 };
 
