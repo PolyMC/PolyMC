@@ -511,6 +511,19 @@ private Q_SLOTS:
                          cwd_dir)
                      .exit_code,
                  Cli::ExitCode::NotFound);
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          QString()},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
+                          u"Bad\x1b" "[31mName"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
+                          u"Bad\x7f" "Name"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"--clear"_s},
                          cwd_dir)
                      .exit_code,
@@ -546,6 +559,16 @@ private Q_SLOTS:
                           u"does-not-exist"_s})
                      .exit_code,
                  Cli::ExitCode::NotFound);
+        QCOMPARE(env.run({u"instance"_s, u"shortcut"_s, u"pack1"_s, u"-o"_s,
+                          QString()})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        const QString not_a_dir = FS::pathCombine(cwd_dir, u"regular.txt"_s);
+        QVERIFY(FS::write(not_a_dir, "file").hasValue());
+        QCOMPARE(env.run({u"instance"_s, u"shortcut"_s, u"pack1"_s, u"-o"_s,
+                          u"regular.txt"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
 
         // Delete requires --yes (exit 8 UserActionNeeded)
         const auto del_no_yes =
@@ -582,8 +605,9 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(pack1_root));
         QVERIFY(QFileInfo::exists(outside));
 
-#if defined(Q_OS_UNIX)
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
         // Trash delete with --yes in isolated XDG_DATA_HOME
+        // (macOS ignores XDG_DATA_HOME and moves items into ~/.Trash)
         const QString fake_xdg =
             FS::pathCombine(env.temp.path(), u"xdg-data"_s);
         QVERIFY(FS::ensureFolderPathExists(fake_xdg));
@@ -896,6 +920,30 @@ bool test_headlessAppMissingDataDirAndShortcutDir()
         return false;
     }
 #endif
+    // 3. Synchronous metadata download failure (blocked meta cache dir) must
+    //    report NetworkFailure (4), not NotFound (3)
+    {
+        const QString sync_data =
+            FS::pathCombine(temp.path(), u"sync-meta-fail"_s);
+        const QString meta_blocker =
+            FS::pathCombine(sync_data, u"meta"_s, u"net.minecraft"_s);
+        if (!FS::write(meta_blocker, "not-a-directory").hasValue())
+        {
+            std::fprintf(stderr, "FAIL [syncMetaFail]: setup failed\n");
+            return false;
+        }
+        const int sync_rc = runHeadlessApp(
+            {u"polymc"_s, u"-d"_s, sync_data, u"--json"_s, u"instance"_s,
+             u"create"_s, u"SyncFail"_s, u"-m"_s, u"1.20.4"_s});
+        if (sync_rc != Cli::toInt(Cli::ExitCode::NetworkFailure))
+        {
+            std::fprintf(stderr,
+                         "FAIL [syncMetaFail]: expected NetworkFailure (4), "
+                         "got %d\n",
+                         sync_rc);
+            return false;
+        }
+    }
     return true;
 }
 

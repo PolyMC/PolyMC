@@ -194,7 +194,14 @@ public:
         Task* task = m_list->getCurrentTask();
         if (!task)
         {
-            Q_EMIT completed(false, {});
+            if (m_list->lastUpdateFailed())
+            {
+                Q_EMIT completed(true, m_list->lastUpdateError());
+            }
+            else
+            {
+                Q_EMIT completed(false, {});
+            }
             return;
         }
 
@@ -722,6 +729,12 @@ void handleNotes(InstanceCommandBase& cmd, const Context& context)
     else if (has_file)
     {
         const QString raw_path = context.m_args.optionValue(u"file"_s);
+        if (raw_path.trimmed().isEmpty())
+        {
+            cmd.failWith(context.m_output, ExitCode::UsageError,
+                         u"Notes file path must not be empty."_s);
+            return;
+        }
         const QString file_path =
             resolveUserPath(raw_path, context.m_original_cwd);
         const QFileInfo info(file_path);
@@ -773,8 +786,29 @@ void handleShortcut(InstanceCommandBase& cmd, const Context& context)
     DesktopShortcut::Options opts;
     if (context.m_args.hasOption(u"output"_s))
     {
-        opts.directory = resolveUserPath(
-            context.m_args.optionValue(u"output"_s), context.m_original_cwd);
+        const QString raw_output = context.m_args.optionValue(u"output"_s);
+        if (raw_output.trimmed().isEmpty())
+        {
+            cmd.failWith(context.m_output, ExitCode::UsageError,
+                         u"Output directory must not be empty."_s);
+            return;
+        }
+        opts.directory = resolveUserPath(raw_output, context.m_original_cwd);
+        const QFileInfo dir_info(opts.directory);
+        if (!dir_info.exists())
+        {
+            cmd.failWith(context.m_output, ExitCode::NotFound,
+                         u"Target directory '%1' does not exist."_s.arg(
+                             raw_output));
+            return;
+        }
+        if (!dir_info.isDir())
+        {
+            cmd.failWith(context.m_output, ExitCode::UsageError,
+                         u"Output path '%1' is not a directory."_s.arg(
+                             raw_output));
+            return;
+        }
     }
     opts.executable_path = cmd.executablePath(context);
     opts.data_dir = cmd.customDataDir(context);
@@ -783,11 +817,7 @@ void handleShortcut(InstanceCommandBase& cmd, const Context& context)
     const auto res = DesktopShortcut::create(*inst, opts);
     if (!res)
     {
-        const ExitCode code =
-            (!opts.directory.isEmpty() && !QFileInfo(opts.directory).isDir())
-                ? ExitCode::NotFound
-                : ExitCode::GeneralFailure;
-        cmd.failWith(context.m_output, code, res.error());
+        cmd.failWith(context.m_output, ExitCode::GeneralFailure, res.error());
         return;
     }
 

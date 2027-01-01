@@ -36,6 +36,7 @@ set(LAUNCHER_SOURCES
     SystemInformation.cpp
     Version.cpp
     VersionProxyModel.cpp
+    cli/AccountCommands.cpp
     cli/Command.cpp
     cli/InfoCommand.cpp
     cli/InstanceCommands.cpp

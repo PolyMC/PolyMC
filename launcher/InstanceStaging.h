@@ -69,4 +69,5 @@ private:
     QString m_group_name;
     QString m_committed_id;
     QTimer m_backoff_timer;
+    bool m_worlds_preserved = false;
 };

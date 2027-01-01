@@ -19,16 +19,17 @@
 
 #pragma once
 
+#include <QPointer>
 #include <QString>
 
-#include <memory>
-
+#include "Result.h"
 #include "minecraft/mod/ResourceFolderModel.h"
+#include "modplatform/ModIndex.h"
 #include "net/NetJob.h"
+#include "net/Request.h"
 #include "tasks/SequentialTask.h"
 
-#include "modplatform/ModIndex.h"
-#include "minecraft/mod/tasks/LocalModUpdateTask.h"
+class QNetworkAccessManager;
 
 class ModDownloadTask : public SequentialTask
 {
@@ -36,8 +37,9 @@ class ModDownloadTask : public SequentialTask
 public:
     explicit ModDownloadTask(const ModPlatform::IndexedPack& mod,
                              const ModPlatform::IndexedVersion& version,
-                             ResourceFolderModel* mods,
-                             bool indexed = true);
+                             ResourceFolderModel* mods, bool indexed = true,
+                             QNetworkAccessManager* network = nullptr);
+    ~ModDownloadTask() override;
     const QString& getFilename() const
     {
         return m_mod_version.fileName;
@@ -60,22 +62,23 @@ public:
     }
     bool wasCacheHit() const override;
 
+public Q_SLOTS:
+    bool abort() override;
+
 protected:
     void executeTask() override;
+    void startNext() override;
 
 private:
+    [[nodiscard]] Result<> commitDownload();
+    void cleanupStagedFile();
+
     ModPlatform::IndexedPack m_mod;
     ModPlatform::IndexedVersion m_mod_version;
-    ResourceFolderModel* mods;
-
-    QPointer<Net::Request> m_download;
+    QPointer<ResourceFolderModel> mods;
+    QNetworkAccessManager* m_network = nullptr;
     bool m_is_indexed = false;
 
-    void downloadSucceeded();
-
-    QString m_old_mod_name;
-    QString m_old_mod_filename;
-
-private Q_SLOTS:
-    void hasOldMod(QString name, QString filename);
+    QString m_staged_path;
+    QPointer<Net::Request> m_download;
 };

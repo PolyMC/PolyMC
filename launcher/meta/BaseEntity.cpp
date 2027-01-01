@@ -138,6 +138,22 @@ public:
         }
     }
 
+    void onFailed(QString reason)
+    {
+        if (BaseEntity* entity = *m_entityGuard)
+        {
+            entity->onUpdateTaskFailed(m_task, reason);
+        }
+    }
+
+    void onAborted()
+    {
+        if (BaseEntity* entity = *m_entityGuard)
+        {
+            entity->onUpdateTaskAborted(m_task);
+        }
+    }
+
     void onFinished()
     {
         if (BaseEntity* entity = *m_entityGuard)
@@ -250,8 +266,16 @@ void Meta::BaseEntity::load(Net::Mode mode)
     // if we need remote update, run the update task
     if (mode == Net::Mode::Offline || !shouldStartRemoteUpdate())
     {
+        if (mode == Net::Mode::Offline &&
+            (!m_update_task || !m_update_task->isRunning()))
+        {
+            m_last_update_failed = false;
+            m_last_update_error.clear();
+        }
         return;
     }
+    m_last_update_failed = false;
+    m_last_update_error.clear();
     if (!m_entity_guard)
     {
         m_entity_guard = std::make_shared<BaseEntity*>(this);
@@ -275,6 +299,10 @@ void Meta::BaseEntity::load(Net::Mode mode)
     auto* watcher = new BaseEntityUpdateWatcher(m_entity_guard, task);
     QObject::connect(task, &Task::succeeded, watcher,
                      &BaseEntityUpdateWatcher::onSucceeded);
+    QObject::connect(task, &Task::failed, watcher,
+                     &BaseEntityUpdateWatcher::onFailed);
+    QObject::connect(task, &Task::aborted, watcher,
+                     &BaseEntityUpdateWatcher::onAborted);
     QObject::connect(task, &Task::finished, watcher,
                      &BaseEntityUpdateWatcher::onFinished);
     m_update_task->start();
@@ -286,7 +314,29 @@ void Meta::BaseEntity::onUpdateTaskSucceeded(NetJob* task)
     {
         return;
     }
+    m_last_update_failed = false;
+    m_last_update_error.clear();
     m_load_status = LoadStatus::Remote;
+}
+
+void Meta::BaseEntity::onUpdateTaskFailed(NetJob* task, const QString& reason)
+{
+    if (m_update_task.get() != task)
+    {
+        return;
+    }
+    m_last_update_failed = true;
+    m_last_update_error = reason;
+}
+
+void Meta::BaseEntity::onUpdateTaskAborted(NetJob* task)
+{
+    if (m_update_task.get() != task)
+    {
+        return;
+    }
+    m_last_update_failed = true;
+    m_last_update_error = QObject::tr("Metadata download aborted.");
 }
 
 void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)

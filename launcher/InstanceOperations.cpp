@@ -57,7 +57,7 @@ bool hasSingleLineControlChars(QStringView value) noexcept
 {
     for (const QChar ch : value)
     {
-        if (ch == u'\0' || ch == u'\r' || ch == u'\n')
+        if (ch.unicode() < 0x20 || ch.unicode() == 0x7f)
         {
             return true;
         }
@@ -185,6 +185,7 @@ Result<BaseVersionPtr> selectLoaderVersion(const Meta::VersionList& list,
     }
 
     Meta::VersionPtr best_recommended;
+    Meta::VersionPtr best_release;
     Meta::VersionPtr best_any;
     for (const auto& entry : list.versions())
     {
@@ -199,13 +200,20 @@ Result<BaseVersionPtr> selectLoaderVersion(const Meta::VersionList& list,
         {
             best_recommended = entry;
         }
+        if (entry->type().compare("release"_L1, Qt::CaseInsensitive) == 0 &&
+            (!best_release || entry->rawTime() > best_release->rawTime()))
+        {
+            best_release = entry;
+        }
         if (!best_any || entry->rawTime() > best_any->rawTime())
         {
             best_any = entry;
         }
     }
 
-    Meta::VersionPtr chosen = best_recommended ? best_recommended : best_any;
+    Meta::VersionPtr chosen =
+        best_recommended ? best_recommended
+                         : (best_release ? best_release : best_any);
     if (!chosen)
     {
         return Unexpected(

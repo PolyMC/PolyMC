@@ -65,6 +65,14 @@ public:
 
     void load(Net::Mode mode);
     Task* getCurrentTask() const;
+    [[nodiscard]] bool lastUpdateFailed() const noexcept
+    {
+        return m_last_update_failed;
+    }
+    [[nodiscard]] const QString& lastUpdateError() const noexcept
+    {
+        return m_last_update_error;
+    }
 
 public: /* for parsers */
     void setSha256(QStringView sha256) noexcept;
@@ -81,12 +89,16 @@ protected: /* data */
 private:
     friend class BaseEntityUpdateWatcher;
     void onUpdateTaskSucceeded(NetJob* task);
+    void onUpdateTaskFailed(NetJob* task, const QString& reason);
+    void onUpdateTaskAborted(NetJob* task);
     void onUpdateTaskFinished(NetJob* task);
 
     NetJob::Ptr m_update_task;
     // Lazily allocated only when an async download is started in load()
     std::shared_ptr<BaseEntity*> m_entity_guard;
+    QString m_last_update_error;
     LoadStatus m_load_status = LoadStatus::NotLoaded;
     bool m_has_sha256 = false;
+    bool m_last_update_failed = false;
 };
 }  // namespace Meta
