@@ -36,6 +36,7 @@
 
 #include "ATLPackInstallTask.h"
 #include "ATLOptionalModSelection.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "Logging.h"
 
 #include <QCryptographicHash>
@@ -2004,6 +2005,16 @@ void PackInstallTask::startModDownloads(const QVector<QString>& selected_mods)
                 emitFailed(
                     tr("Unknown download type: %1").arg(mod.download_raw));
                 return;
+        }
+
+        const QUrl mod_download_url(url, QUrl::TolerantMode);
+        if (const auto url_res =
+                ModPlatform::validateRemoteModpackUrl(mod_download_url, true);
+            !url_res)
+        {
+            jobPtr.reset();
+            emitFailed(url_res.error());
+            return;
         }
 
         const QFileInfo file_info(mod.file);

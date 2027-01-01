@@ -13,6 +13,7 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/Resource.h"
 
+#include "modplatform/helpers/ModpackResolver.h"
 #include "modplatform/helpers/OverrideUtils.h"
 
 #include "net/ChecksumValidator.h"
@@ -959,6 +960,17 @@ void FlameCreationTask::setupDownloadJob()
             {
                 if (!result.url.isEmpty())
                 {
+                    if (const auto url_res =
+                            ModPlatform::validateRemoteModpackUrl(result.url,
+                                                                  true);
+                        !url_res)
+                    {
+                        m_unclassified_downloads.clear();
+                        m_metadata_entries.clear();
+                        m_mod_id_resolver.reset();
+                        finishCreation(Unexpected(url_res.error()));
+                        return;
+                    }
                     if (!result.classResolved &&
                         result.fileName.endsWith(".zip"_L1,
                                                  Qt::CaseInsensitive))

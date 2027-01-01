@@ -198,6 +198,8 @@ Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
     PTRY_ASSIGN(file.id, Json::requireString(obj, "id"));
     PTRY_ASSIGN(file.project_id, Json::requireString(obj, "project_id"));
     PTRY_ASSIGN(file.date, Json::requireString(obj, "date_published"));
+    file.release_type = ModPlatform::releaseTypeFromString(
+        Json::ensureString(obj, "version_type"));
     PTRY_VAR(const auto files, Json::requireArray(obj, "files"));
 
     for (const auto& file_value : files)

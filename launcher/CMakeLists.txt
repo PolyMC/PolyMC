@@ -143,6 +143,8 @@ set(LAUNCHER_SOURCES
     modplatform/helpers/HashUtils.cpp
     modplatform/helpers/ModpackInstallPolicy.cpp
     modplatform/helpers/ModpackMetadata.cpp
+    modplatform/helpers/ModpackResolver.cpp
+    modplatform/helpers/ModpackSpecSelection.cpp
     modplatform/helpers/NetworkModAPI.cpp
     modplatform/helpers/OverrideUtils.cpp
     modplatform/legacy_ftb/PackFetchTask.cpp

@@ -49,6 +49,7 @@
 
 #include "TechnicPackProcessor.h"
 #include "SolderPackManifest.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
@@ -120,10 +121,22 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
 
+    const auto solder_res = ModPlatform::validateSolderBaseUrl(
+        m_solderUrl.toString(QUrl::FullyEncoded));
+    if (!solder_res)
+    {
+        emitFailed(solder_res.error());
+        return;
+    }
+
     m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
-    const QString source_url = u"%1/modpack/%2/%3"_s.arg(
-        m_solderUrl.toString(), m_pack, m_version);
-    m_filesNetJob->addNetAction(Net::Request::makeByteArray(QUrl(source_url)));
+    const QString encoded_pack =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_pack));
+    const QString encoded_version =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_version));
+    const QUrl source_url = ModPlatform::appendEncodedUrlPath(
+        solder_res.value(), {u"modpack"_s, encoded_pack, encoded_version});
+    m_filesNetJob->addNetAction(Net::Request::makeByteArray(source_url));
 
     auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
@@ -196,10 +209,19 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     int index = 0;
     for (const auto& mod : std::as_const(build.mods))
     {
+        const QUrl mod_url(mod.url, QUrl::TolerantMode);
+        if (const auto url_res =
+                ModPlatform::validateRemoteModpackUrl(mod_url, true);
+            !url_res)
+        {
+            m_filesNetJob.reset();
+            emitFailed(url_res.error());
+            return;
+        }
         const QString path =
             FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(index));
 
-        auto download = Net::Request::makeFile(QUrl(mod.url), path);
+        auto download = Net::Request::makeFile(mod_url, path);
         if (!mod.md5.isEmpty())
         {
             const QByteArray raw_md5 = QByteArray::fromHex(mod.md5.toLatin1());

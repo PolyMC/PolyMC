@@ -98,6 +98,22 @@ only when a name is ambiguous.
 	unless *--fetch-curseforge-key* is passed to fetch and save the official
 	launcher key.
 
+*modpack install* <platform>:<pack>[@version] [options]
+	Resolve and install a modpack from *curseforge* (or *cf*, *flame*),
+	*modrinth* (or *mr*), *ftb*, *atlauncher* (or *atl*), *technic*, or *gtnh*.
+	Options: *-n, --name* <name>, *-g, --group* <group>, *--allow-blocked*,
+	*--allow-untrusted*, *--fetch-curseforge-key*, *--share-code* <code>
+	(ATLauncher), *--optional-mod* <name> (ATLauncher, repeatable),
+	*--optional-mods* <default|recommended|none> (ATLauncher),
+	*--loader-version* <version|recommended> (ATLauncher), *--java* <major>
+	(GTNH). CurseForge packs with third-party distribution disabled fail with
+	exit status *8* without bypassing the opt-out.
+
+*modpack optional-mods* atlauncher:<pack>[@version]
+	Read-only command that fetches an ATLauncher pack version manifest and
+	lists its optional mods, default/recommended flags, groups, dependencies,
+	and warnings.
+
 *modpack update* <instance> <source> [options]
 	Update an existing instance (by ID or unique name) in place from a local
 	modpack archive or HTTP(S) URL. Requires *-y*/*--yes* because updating in

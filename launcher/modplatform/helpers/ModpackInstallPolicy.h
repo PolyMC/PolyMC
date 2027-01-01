@@ -59,6 +59,7 @@ enum class ActionRequiredKind
     MissingIndexFile,
     DangerousOverride,
     LoaderVersionRequired,
+    ThirdPartyDownloadsDisabled,
     CurseForgeKeyRequired,
 };
 

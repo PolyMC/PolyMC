@@ -40,6 +40,7 @@
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
 #include "modplatform/atlauncher/ATLShareCode.h"
 #include "modplatform/helpers/ModpackInstallPolicy.h"
+#include "modplatform/helpers/ModpackResolver.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
 #include "settings/SettingsObject.h"
 
@@ -496,10 +497,421 @@ private Q_SLOTS:
         }
     }
 
+    void testParseModpackSpec()
+    {
+        const auto mr =
+            ModPlatform::parseModpackSpec(u"modrinth:fabulously-optimized@6.4.0"_s);
+        QVERIFY(static_cast<bool>(mr));
+        QCOMPARE(mr.value().platform, ModPlatform::PackPlatform::Modrinth);
+        QCOMPARE(mr.value().pack, u"fabulously-optimized"_s);
+        QCOMPARE(mr.value().version, u"6.4.0"_s);
+
+        const auto cf = ModPlatform::parseModpackSpec(u"cf:238222"_s);
+        QVERIFY(static_cast<bool>(cf));
+        QCOMPARE(cf.value().platform, ModPlatform::PackPlatform::CurseForge);
+        QCOMPARE(cf.value().pack, u"238222"_s);
+        QVERIFY(cf.value().version.isEmpty());
+
+        const auto atl = ModPlatform::parseModpackSpec(u"atl:MyPack@1.0"_s);
+        QVERIFY(static_cast<bool>(atl));
+        QCOMPARE(atl.value().platform, ModPlatform::PackPlatform::ATLauncher);
+
+        const auto ftb = ModPlatform::parseModpackSpec(u"ftb:100"_s);
+        QVERIFY(static_cast<bool>(ftb));
+        QCOMPARE(ftb.value().platform, ModPlatform::PackPlatform::FTB);
+
+        const auto technic = ModPlatform::parseModpackSpec(u"technic:tekkit@1.2"_s);
+        QVERIFY(static_cast<bool>(technic));
+        QCOMPARE(technic.value().platform, ModPlatform::PackPlatform::Technic);
+
+        const auto gtnh = ModPlatform::parseModpackSpec(u"gtnh:2.7.4"_s);
+        QVERIFY(static_cast<bool>(gtnh));
+        QCOMPARE(gtnh.value().platform, ModPlatform::PackPlatform::GTNH);
+        QCOMPARE(gtnh.value().pack, u"2.7.4"_s);
+
+        QVERIFY(!ModPlatform::parseModpackSpec(u"no-colon"_s));
+        QVERIFY(!ModPlatform::parseModpackSpec(u"unknown:pack"_s));
+        QVERIFY(!ModPlatform::parseModpackSpec(u"modrinth:"_s));
+        QVERIFY(!ModPlatform::parseModpackSpec(u"modrinth:pack@"_s));
+        QVERIFY(!ModPlatform::parseModpackSpec(u"modrinth:@1.0"_s));
+    }
+
+    void testPlatformSelectors()
+    {
+        ModPlatform::ResolveFailureKind kind =
+            ModPlatform::ResolveFailureKind::None;
+
+        // Modrinth version selection (latest, by id, by version number,
+        // ambiguous rejection).
+        QVector<Modrinth::ModpackVersion> mr_versions;
+        mr_versions.append({u"Release 2"_s, u"2.0"_s, u"ver2"_s, u"p1"_s,
+                            u"2025-02-01"_s, u"https://cdn.modrinth.com/2.mrpack"_s});
+        mr_versions.append({u"Release 1"_s, u"1.0"_s, u"ver1"_s, u"p1"_s,
+                            u"2025-01-01"_s, u"https://cdn.modrinth.com/1.mrpack"_s});
+        const auto mr_latest =
+            ModPlatform::selectModrinthVersion(mr_versions, {}, &kind);
+        QVERIFY(static_cast<bool>(mr_latest));
+        QCOMPARE(mr_latest.value().id, u"ver2"_s);
+
+        const auto mr_by_num =
+            ModPlatform::selectModrinthVersion(mr_versions, u"1.0"_s, &kind);
+        QVERIFY(static_cast<bool>(mr_by_num));
+        QCOMPARE(mr_by_num.value().id, u"ver1"_s);
+
+        // Without @version, Modrinth prefers newest full release over newer
+        // alpha/beta, falling back to newest when no release exists.
+        {
+            const QByteArray mr_json =
+                "["
+                "{"
+                "\"id\":\"ver_alpha\",\"project_id\":\"p1\",\"name\":\"3.0 Alpha\","
+                "\"version_number\":\"3.0-alpha.1\",\"version_type\":\"alpha\","
+                "\"date_published\":\"2025-03-01T00:00:00Z\","
+                "\"files\":[{\"primary\":true,\"url\":\"https://cdn.modrinth.com/3a.mrpack\"}]"
+                "},"
+                "{"
+                "\"id\":\"ver_rel\",\"project_id\":\"p1\",\"name\":\"2.0 Release\","
+                "\"version_number\":\"2.0.0\",\"version_type\":\"release\","
+                "\"date_published\":\"2025-02-01T00:00:00Z\","
+                "\"files\":[{\"primary\":true,\"url\":\"https://cdn.modrinth.com/2.mrpack\"}]"
+                "}"
+                "]";
+            Modrinth::Modpack pack;
+            QVERIFY(static_cast<bool>(Modrinth::loadIndexedVersions(
+                pack, QJsonDocument::fromJson(mr_json))));
+            const auto picked =
+                ModPlatform::selectModrinthVersion(pack.versions, {}, &kind);
+            QVERIFY(static_cast<bool>(picked));
+            QCOMPARE(picked.value().id, u"ver_rel"_s);
+
+            // Explicit @version still selects the alpha.
+            const auto explicit_alpha = ModPlatform::selectModrinthVersion(
+                pack.versions, u"3.0-alpha.1"_s, &kind);
+            QVERIFY(static_cast<bool>(explicit_alpha));
+            QCOMPARE(explicit_alpha.value().id, u"ver_alpha"_s);
+
+            // When only pre-releases exist, fall back to newest.
+            const QByteArray mr_beta_only =
+                "["
+                "{"
+                "\"id\":\"ver_b2\",\"project_id\":\"p1\",\"name\":\"Beta 2\","
+                "\"version_number\":\"0.2-beta\",\"version_type\":\"beta\","
+                "\"date_published\":\"2025-02-01T00:00:00Z\","
+                "\"files\":[{\"primary\":true,\"url\":\"https://cdn.modrinth.com/b2.mrpack\"}]"
+                "},"
+                "{"
+                "\"id\":\"ver_a1\",\"project_id\":\"p1\",\"name\":\"Alpha 1\","
+                "\"version_number\":\"0.1-alpha\",\"version_type\":\"alpha\","
+                "\"date_published\":\"2025-01-01T00:00:00Z\","
+                "\"files\":[{\"primary\":true,\"url\":\"https://cdn.modrinth.com/a1.mrpack\"}]"
+                "}"
+                "]";
+            Modrinth::Modpack beta_pack;
+            QVERIFY(static_cast<bool>(Modrinth::loadIndexedVersions(
+                beta_pack, QJsonDocument::fromJson(mr_beta_only))));
+            const auto picked_beta = ModPlatform::selectModrinthVersion(
+                beta_pack.versions, {}, &kind);
+            QVERIFY(static_cast<bool>(picked_beta));
+            QCOMPARE(picked_beta.value().id, u"ver_b2"_s);
+        }
+
+        // Without @version, CurseForge prefers newest downloadable full release
+        // (releaseType=1) over newer alpha (3) or beta (2), falling back to
+        // newest downloadable file when no release exists.
+        {
+            const QByteArray cf_json =
+                "["
+                "{\"id\":300,\"displayName\":\"16.1.0-alpha.3\",\"releaseType\":3,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/300.zip\"},"
+                "{\"id\":250,\"displayName\":\"16.0.1-blocked\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"\"},"
+                "{\"id\":200,\"displayName\":\"16.0.0\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/200.zip\"}"
+                "]";
+            const auto parsed = ModPlatform::parseFlameFileList(
+                QJsonDocument::fromJson(cf_json).array(), 42);
+            QVERIFY(static_cast<bool>(parsed));
+            const auto picked = ModPlatform::selectFlameVersion(
+                parsed.value(), {}, true, &kind);
+            QVERIFY(static_cast<bool>(picked));
+            QCOMPARE(picked.value().fileId, 200);
+
+            const QByteArray cf_pre_only =
+                "["
+                "{\"id\":400,\"displayName\":\"1.0-beta.2\",\"releaseType\":2,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/400.zip\"},"
+                "{\"id\":350,\"displayName\":\"1.0-alpha.1\",\"releaseType\":3,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/350.zip\"}"
+                "]";
+            const auto parsed_pre = ModPlatform::parseFlameFileList(
+                QJsonDocument::fromJson(cf_pre_only).array(), 42);
+            QVERIFY(static_cast<bool>(parsed_pre));
+            const auto picked_pre = ModPlatform::selectFlameVersion(
+                parsed_pre.value(), {}, true, &kind);
+            QVERIFY(static_cast<bool>(picked_pre));
+            QCOMPARE(picked_pre.value().fileId, 400);
+        }
+
+        // CurseForge opt-out must fail with ActionRequired, never fabricate URL.
+        QVector<Flame::IndexedVersion> cf_versions;
+        cf_versions.append({10, 200, u"v2"_s, u"1.20.1"_s, QString()});
+        cf_versions.append(
+            {10, 100, u"v1"_s, u"1.20.1"_s, u"https://edge.forgecdn.net/v1.zip"_s});
+        const auto cf_blocked =
+            ModPlatform::selectFlameVersion(cf_versions, u"200"_s, true, &kind);
+        QVERIFY(!cf_blocked);
+        QCOMPARE(kind, ModPlatform::ResolveFailureKind::ActionRequired);
+
+        const auto cf_latest_ok =
+            ModPlatform::selectFlameVersion(cf_versions, {}, true, &kind);
+        QVERIFY(static_cast<bool>(cf_latest_ok));
+        QCOMPARE(cf_latest_ok.value().fileId, 100);
+
+        QVector<Flame::IndexedVersion> cf_all_blocked;
+        cf_all_blocked.append({10, 200, u"v2"_s, u"1.20.1"_s, QString()});
+        const auto cf_opt_out =
+            ModPlatform::selectFlameVersion(cf_all_blocked, {}, false, &kind);
+        QVERIFY(!cf_opt_out);
+        QCOMPARE(kind, ModPlatform::ResolveFailureKind::ActionRequired);
+
+        // Even if a downloadUrl is present, allowModDistribution=false must
+        // never be bypassed.
+        const auto cf_opt_out_with_url =
+            ModPlatform::selectFlameVersion(cf_versions, {}, false, &kind);
+        QVERIFY(!cf_opt_out_with_url);
+        QCOMPARE(kind, ModPlatform::ResolveFailureKind::ActionRequired);
+
+        // Remote modpack URL validation explicitly rejects file:// (including
+        // UNC file://), empty hosts, embedded credentials, and unsupported
+        // schemes.
+        {
+            QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https://cdn.modrinth.com/pack.mrpack"_s), false)));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"http://cdn.modrinth.com/pack.mrpack"_s), false));
+            QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"http://technic.example/pack.zip"_s), true)));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https://user:pass@cdn.modrinth.com/pack.mrpack"_s),
+                true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"file:///etc/passwd"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"file://evil-smb/share/pack.zip"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"ftp://example.invalid/pack.zip"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https:///no-host.zip"_s), true));
+
+            // Solder base URL normalization rejects query/fragment/credentials
+            // and safely appends encoded path segments.
+            const auto solder_ok = ModPlatform::validateSolderBaseUrl(
+                u"  https://solder.example/api///  "_s);
+            QVERIFY(static_cast<bool>(solder_ok));
+            QCOMPARE(ModPlatform::appendEncodedUrlPath(
+                         solder_ok.value(),
+                         {u"modpack"_s,
+                          QString::fromUtf8(
+                              QUrl::toPercentEncoding(u"my pack"_s)),
+                          QString::fromUtf8(
+                              QUrl::toPercentEncoding(u"../1.0"_s))})
+                         .toString(QUrl::FullyEncoded),
+                     u"https://solder.example/api/modpack/my%20pack/..%2F1.0"_s);
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"https://solder.example/api?foo=1"_s));
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"https://solder.example/api#frag"_s));
+            QVERIFY(!ModPlatform::validateSolderBaseUrl(
+                u"file:///tmp/solder"_s));
+
+            // Display website URL sanitization strips credentials/query/frag
+            // and drops javascript:/file:/control-char URLs.
+            QCOMPARE(
+                ModPlatform::sanitizeRemoteDisplayUrl(
+                    u"https://user:secret@example.invalid/pack?token=abc#f"_s),
+                u"https://example.invalid/pack"_s);
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"javascript:alert(1)"_s)
+                        .isEmpty());
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"file:///etc/passwd"_s)
+                        .isEmpty());
+            QVERIFY(ModPlatform::sanitizeRemoteDisplayUrl(
+                        u"https://example.invalid/a\nb"_s)
+                        .isEmpty());
+        }
+
+        // Positive integer parsing rejects 0 and overflow; leading-zero
+        // CurseForge file IDs match numerically; duplicate page-boundary file
+        // IDs are deduplicated instead of falsely flagged as ambiguous.
+        {
+            int parsed32 = 0;
+            QVERIFY(!ModPlatform::parsePositiveInt32(u"0"_s, parsed32));
+            QVERIFY(!ModPlatform::parsePositiveInt32(
+                u"99999999999999999"_s, parsed32));
+            QVERIFY(ModPlatform::parsePositiveInt32(u"0012345"_s, parsed32));
+            QCOMPARE(parsed32, 12345);
+
+            const QByteArray dup_json =
+                "["
+                "{\"id\":12345,\"displayName\":\"1.0.0\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/12345.zip\"},"
+                "{\"id\":12345,\"displayName\":\"1.0.0\",\"releaseType\":1,\"gameVersions\":[\"1.21\"],\"downloadUrl\":\"https://edge.forgecdn.net/12345.zip\"}"
+                "]";
+            const auto deduped = ModPlatform::parseFlameFileList(
+                QJsonDocument::fromJson(dup_json).array(), 42);
+            QVERIFY(static_cast<bool>(deduped));
+            QCOMPARE(deduped.value().size(), 1);
+
+            const auto by_name = ModPlatform::selectFlameVersion(
+                deduped.value(), u"1.0.0"_s, true, &kind);
+            QVERIFY(static_cast<bool>(by_name));
+            QCOMPARE(by_name.value().fileId, 12345);
+
+            const auto by_padded_id = ModPlatform::selectFlameVersion(
+                deduped.value(), u"0012345"_s, true, &kind);
+            QVERIFY(static_cast<bool>(by_padded_id));
+            QCOMPARE(by_padded_id.value().fileId, 12345);
+        }
+
+        // CurseForge file-list pagination helper follows pagination metadata up
+        // to the safety page cap and stops cleanly on completion or cap.
+        {
+            const QJsonObject p1 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":0,\"pageSize\":50,\"resultCount\":50,\"totalCount\":120}}")
+                                       .object();
+            const auto next1 =
+                ModPlatform::parseFlameFilesPagination(p1, 0, 50, 1);
+            QVERIFY(next1.has_more);
+            QCOMPARE(next1.next_index, 50);
+
+            const QJsonObject p3 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":100,\"pageSize\":50,\"resultCount\":20,\"totalCount\":120}}")
+                                       .object();
+            const auto next3 =
+                ModPlatform::parseFlameFilesPagination(p3, 100, 20, 3);
+            QVERIFY(!next3.has_more);
+
+            // Safety cap at 20 pages stops even when totalCount is larger.
+            const QJsonObject p20 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":950,\"pageSize\":50,\"resultCount\":50,\"totalCount\":5000}}")
+                                        .object();
+            const auto next20 =
+                ModPlatform::parseFlameFilesPagination(p20, 950, 50, 20);
+            QVERIFY(!next20.has_more);
+
+            // Missing pagination or empty page stops safely; oversized
+            // resultCount clamps to fetched_count so items are not skipped.
+            QVERIFY(!ModPlatform::parseFlameFilesPagination(
+                         QJsonObject{}, 0, 50, 1)
+                         .has_more);
+            QVERIFY(!ModPlatform::parseFlameFilesPagination(p1, 50, 0, 2)
+                         .has_more);
+            const auto clamped =
+                ModPlatform::parseFlameFilesPagination(p1, 0, 25, 1);
+            QVERIFY(clamped.has_more);
+            QCOMPARE(clamped.next_index, 25);
+        }
+
+        // FTB versions are oldest-first; latest picks the last entry.
+        FTB::Modpack ftb_pack;
+        ftb_pack.id = 95;
+        ftb_pack.name = u"FTB Pack"_s;
+        ftb_pack.versions.append({1, u"1.0.0"_s, u"Release"_s, 10, {}});
+        ftb_pack.versions.append({2, u"1.1.0"_s, u"Release"_s, 20, {}});
+        const auto ftb_latest =
+            ModPlatform::selectFtbVersion(ftb_pack, {}, &kind);
+        QVERIFY(static_cast<bool>(ftb_latest));
+        QCOMPARE(ftb_latest.value().name, u"1.1.0"_s);
+        const auto ftb_by_id =
+            ModPlatform::selectFtbVersion(ftb_pack, u"1"_s, &kind);
+        QVERIFY(static_cast<bool>(ftb_by_id));
+        QCOMPARE(ftb_by_id.value().name, u"1.0.0"_s);
+
+        // Duplicate FTB version names fail as ambiguous; numeric ID resolves
+        // unambiguously.
+        {
+            FTB::Modpack dup_ftb;
+            dup_ftb.id = 96;
+            dup_ftb.name = u"Dup FTB"_s;
+            dup_ftb.versions.append({10, u"1.0.0"_s, u"Release"_s, 10, {}});
+            dup_ftb.versions.append({11, u"1.0.0"_s, u"Release"_s, 20, {}});
+            const auto ambig =
+                ModPlatform::selectFtbVersion(dup_ftb, u"1.0.0"_s, &kind);
+            QVERIFY(!ambig);
+            QCOMPARE(kind, ModPlatform::ResolveFailureKind::UsageError);
+            const auto exact_id =
+                ModPlatform::selectFtbVersion(dup_ftb, u"11"_s, &kind);
+            QVERIFY(static_cast<bool>(exact_id));
+            QCOMPARE(exact_id.value().id, 11);
+        }
+
+        // ATLauncher pack & version selection.
+        ATLauncher::IndexedPack atl_pack;
+        atl_pack.id = 42;
+        atl_pack.name = u"Cool Pack"_s;
+        atl_pack.safeName = u"CoolPack"_s;
+        atl_pack.versions.append({u"2.0"_s, u"1.20.1"_s});
+        atl_pack.versions.append({u"1.0"_s, u"1.19.2"_s});
+        const auto atl_found = ModPlatform::selectAtlPack(
+            {atl_pack}, u"cool-pack"_s, &kind);
+        QVERIFY(static_cast<bool>(atl_found));
+        QCOMPARE(atl_found.value().id, 42);
+        const auto atl_ver =
+            ModPlatform::selectAtlVersion(atl_found.value(), u"1.0"_s, &kind);
+        QVERIFY(static_cast<bool>(atl_ver));
+        QCOMPARE(atl_ver.value().minecraft, u"1.19.2"_s);
+
+        // Technic Solder version selection.
+        TechnicSolder::Pack solder;
+        solder.recommended = u"1.5"_s;
+        solder.latest = u"1.6"_s;
+        solder.builds = {u"1.4"_s, u"1.5"_s, u"1.6"_s};
+        const auto solder_rec =
+            ModPlatform::selectTechnicSolderVersion(solder, {}, {}, &kind);
+        QVERIFY(static_cast<bool>(solder_rec));
+        QCOMPARE(solder_rec.value(), u"1.5"_s);
+        const auto solder_missing = ModPlatform::selectTechnicSolderVersion(
+            solder, u"9.9"_s, {}, &kind);
+        QVERIFY(!solder_missing);
+        QCOMPARE(kind, ModPlatform::ResolveFailureKind::NotFound);
+
+        // GTNH download Java selection.
+        QVector<Gtnh::Download> gtnh_dls = {
+            {u"https://example.invalid/j21.zip"_s, 17, 25},
+            {u"https://example.invalid/j8.zip"_s, 8, 8},
+        };
+        const auto gtnh_j8 =
+            ModPlatform::selectGtnhDownload(gtnh_dls, 8, &kind);
+        QVERIFY(static_cast<bool>(gtnh_j8));
+        QCOMPARE(gtnh_j8.value().min_java, 8);
+        const auto gtnh_j21 =
+            ModPlatform::selectGtnhDownload(gtnh_dls, 21, &kind);
+        QVERIFY(static_cast<bool>(gtnh_j21));
+        QCOMPARE(gtnh_j21.value().min_java, 17);
+        const auto gtnh_bad_java =
+            ModPlatform::selectGtnhDownload(gtnh_dls, 11, &kind);
+        QVERIFY(!gtnh_bad_java);
+        QCOMPARE(kind, ModPlatform::ResolveFailureKind::NotFound);
+    }
+
     void testCliModpackParsingAndValidation()
     {
         Cli::Registry registry;
         Cli::registerBuiltinCommands(registry);
+
+        // modpack install with repeatable --optional-mod and global --json
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"modpack"_s, u"install"_s,
+                 u"atlauncher:MyPack@1.0"_s, u"--optional-mod"_s, u"MapA"_s,
+                 u"--optional-mod"_s, u"MapB"_s, u"--allow-blocked"_s,
+                 u"--json"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QVERIFY(res.m_command != nullptr);
+            QCOMPARE(res.m_command->fullName(), u"modpack install"_s);
+            QVERIFY(res.m_json);
+            QCOMPARE(res.m_command_args.m_positional,
+                     QStringList({u"atlauncher:MyPack@1.0"_s}));
+            QCOMPARE(res.m_command_args.optionValues(u"optional-mod"_s),
+                     QStringList({u"MapA"_s, u"MapB"_s}));
+            QVERIFY(res.m_command_args.hasOption(u"allow-blocked"_s));
+        }
 
         // Legacy --import + --launch is rejected as usage error.
         {
@@ -628,6 +1040,61 @@ private Q_SLOTS:
             QCOMPARE(err.value("exitCode"_L1).toInt(), 3);
         }
 
+        // ATLauncher-only flags rejected on Modrinth with UsageError (exit 2).
+        {
+            const auto parsed = Cli::Parser::parse(
+                {u"polymc"_s, u"--json"_s, u"modpack"_s, u"install"_s,
+                 u"modrinth:fabulously-optimized"_s, u"--share-code"_s,
+                 u"ABC123"_s},
+                registry);
+            QCOMPARE(parsed.m_mode, Cli::ParseMode::Command);
+
+            QBuffer out_buf;
+            QBuffer err_buf;
+            QVERIFY(out_buf.open(QIODevice::WriteOnly));
+            QVERIFY(err_buf.open(QIODevice::WriteOnly));
+            Cli::Output output(true, false, &out_buf, &err_buf);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_args = parsed.m_command_args;
+
+            QSignalSpy done(parsed.m_command, &Cli::Command::finished);
+            parsed.m_command->start(ctx);
+            QCOMPARE(done.count(), 1);
+            QCOMPARE(done.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UsageError);
+
+            const QJsonDocument doc = QJsonDocument::fromJson(out_buf.data());
+            const QJsonObject err = doc.object().value("error"_L1).toObject();
+            QCOMPARE(err.value("code"_L1).toString(), u"usage-error"_s);
+            QCOMPARE(err.value("exitCode"_L1).toInt(), 2);
+        }
+
+        // modpack optional-mods rejects non-ATLauncher platforms.
+        {
+            const auto parsed = Cli::Parser::parse(
+                {u"polymc"_s, u"modpack"_s, u"optional-mods"_s, u"ftb:95"_s},
+                registry);
+            QCOMPARE(parsed.m_mode, Cli::ParseMode::Command);
+
+            QBuffer out_buf;
+            QBuffer err_buf;
+            QVERIFY(out_buf.open(QIODevice::WriteOnly));
+            QVERIFY(err_buf.open(QIODevice::WriteOnly));
+            Cli::Output output(false, false, &out_buf, &err_buf);
+
+            Cli::Context ctx;
+            ctx.m_output = &output;
+            ctx.m_args = parsed.m_command_args;
+
+            QSignalSpy done(parsed.m_command, &Cli::Command::finished);
+            parsed.m_command->start(ctx);
+            QCOMPARE(done.count(), 1);
+            QCOMPARE(done.at(0).at(0).value<Cli::ExitCode>(),
+                     Cli::ExitCode::UsageError);
+        }
+
         // modpack update requires --yes (exits 8 UserActionNeeded).
         {
             QTemporaryDir temp;
@@ -693,7 +1160,8 @@ private Q_SLOTS:
             QVERIFY(msg.contains(u"--allow-blocked"_s));
         }
 
-        // ActionRequired JSON and human message for UntrustedMods.
+        // ActionRequired JSON and human message for UntrustedMods,
+        // LoaderVersionRequired, and ThirdPartyDownloadsDisabled.
         {
             ModPlatform::ModpackActionRequired untrusted;
             untrusted.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
@@ -716,9 +1184,36 @@ private Q_SLOTS:
             QVERIFY(msg.contains(u"--allow-untrusted"_s));
         }
 
-        // Unsupported import URL scheme rejected with UsageError (exit 2).
+        {
+            ModPlatform::ModpackActionRequired opt_out;
+            opt_out.kind =
+                ModPlatform::ActionRequiredKind::ThirdPartyDownloadsDisabled;
+            opt_out.message = u"Third-party downloads disabled."_s;
+            const QString site =
+                u"https://www.curseforge.com/minecraft/modpacks/example"_s;
+            const QJsonObject details =
+                Cli::actionRequiredToJson(opt_out, site);
+            QCOMPARE(details.value("kind"_L1).toString(),
+                     u"third-party-downloads-disabled"_s);
+            QCOMPARE(details.value("websiteUrl"_L1).toString(), site);
+            const QString msg = Cli::formatActionRequiredMessage(opt_out, site);
+            QVERIFY(msg.contains(site));
+        }
+
+        // Mutually exclusive ATLauncher options, empty --optional-mod, and
+        // invalid --java rejected.
         {
             const QList<QStringList> bad_invocations = {
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
+                 u"--share-code"_s, u"ABC"_s, u"--optional-mod"_s, u"ModA"_s},
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
+                 u"--optional-mod"_s, u"   "_s},
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"atlauncher:Pack"_s,
+                 u"--optional-mods"_s, u"invalid-preset"_s},
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"modrinth:pack"_s,
+                 u"--java"_s, u"21"_s},
+                {u"polymc"_s, u"modpack"_s, u"install"_s, u"gtnh:gtnh"_s,
+                 u"--java"_s, u"0"_s},
                 {u"polymc"_s, u"modpack"_s, u"import"_s,
                  u"ftp://example.invalid/pack.zip"_s},
             };
@@ -779,7 +1274,7 @@ private Q_SLOTS:
             blocked.kind = ModPlatform::ActionRequiredKind::BlockedMods;
             blocked.message = u"Blocked"_s;
             const QString blocked_hint = Cli::formatActionRequiredMessage(
-                blocked, u"my pack.zip"_s);
+                blocked, {}, u"my pack.zip"_s);
             QVERIFY(blocked_hint.contains(
                 u"polymc modpack import \"my pack.zip\" --allow-blocked"_s));
 
@@ -787,12 +1282,12 @@ private Q_SLOTS:
             untrusted.kind = ModPlatform::ActionRequiredKind::UntrustedMods;
             untrusted.message = u"Untrusted"_s;
             const QString untrusted_hint = Cli::formatActionRequiredMessage(
-                untrusted, u"pack.mrpack"_s);
+                untrusted, {}, u"pack.mrpack"_s);
             QVERIFY(untrusted_hint.contains(
                 u"polymc modpack import pack.mrpack --allow-untrusted"_s));
 
             const QString key_hint =
-                Cli::formatActionRequiredMessage(key_action, u"cf.zip"_s);
+                Cli::formatActionRequiredMessage(key_action, {}, u"cf.zip"_s);
             QVERIFY(key_hint.contains(
                 u"polymc modpack import cf.zip --fetch-curseforge-key"_s));
         }
