@@ -147,6 +147,14 @@ OpResult<PackProfile*> loadedPackProfile(MinecraftInstance& instance,
             QObject::tr("Instance '%1' has no component profile.")
                 .arg(instance.id())});
     }
+    if (require_writable && profile->getCurrentTask() != nullptr)
+    {
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            QObject::tr("Component update is already in progress for instance "
+                        "'%1'.")
+                .arg(instance.id())});
+    }
     if (!profile->ensureLoaded())
     {
         return Unexpected(OperationError{
@@ -690,9 +698,35 @@ OpResult<> ensureNoExistingPatchFile(const PackProfile& profile,
     return {};
 }
 
+bool isPortableWindowsReservedName(QStringView uid) noexcept
+{
+    const qsizetype dot = uid.indexOf(u'.');
+    const QStringView stem = (dot >= 0) ? uid.first(dot) : uid;
+    if (stem.compare("CON"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("PRN"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("AUX"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("NUL"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return true;
+    }
+    if (stem.size() == 4)
+    {
+        const QStringView prefix = stem.first(3);
+        const QChar digit = stem.at(3);
+        if (digit >= u'1' && digit <= u'9' &&
+            (prefix.compare("COM"_L1, Qt::CaseInsensitive) == 0 ||
+             prefix.compare("LPT"_L1, Qt::CaseInsensitive) == 0))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool isSafeComponentUid(QStringView uid) noexcept
 {
-    if (!FS::isSafeFileName(uid) || hasSingleLineControlChars(uid))
+    if (!FS::isSafeFileName(uid) || hasSingleLineControlChars(uid) ||
+        uid.endsWith(u'.') || isPortableWindowsReservedName(uid))
     {
         return false;
     }
@@ -706,12 +740,27 @@ bool isSafeComponentUid(QStringView uid) noexcept
             case u'|':
             case u'?':
             case u'*':
+            case u'#':
                 return false;
             default:
                 break;
         }
     }
     return true;
+}
+
+bool hasCaseInsensitiveComponent(const PackProfile& profile, QStringView uid)
+{
+    const int count = profile.rowCount();
+    for (int i = 0; i < count; ++i)
+    {
+        if (const Component* comp = profile.getComponent(i);
+            comp && comp->getID().compare(uid, Qt::CaseInsensitive) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool isReservedComponentAlias(QStringView uid) noexcept
@@ -735,7 +784,8 @@ QString resolveComponentUid(QStringView uid_or_alias)
 {
     const QString trimmed = uid_or_alias.trimmed().toString();
     if (trimmed.compare("minecraft"_L1, Qt::CaseInsensitive) == 0 ||
-        trimmed.compare("mc"_L1, Qt::CaseInsensitive) == 0)
+        trimmed.compare("mc"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("net.minecraft"_L1, Qt::CaseInsensitive) == 0)
     {
         return u"net.minecraft"_s;
     }
@@ -775,7 +825,9 @@ OpResult<ValidatedComponentTarget> validateComponentTarget(
         return Unexpected(invalidComponentUidError(raw_uid));
     }
     if ((version_required && clean_version.isEmpty()) ||
-        (!clean_version.isEmpty() && !FS::isSafeFileName(clean_version)))
+        (!clean_version.isEmpty() &&
+         (!FS::isSafeFileName(clean_version) ||
+          hasSingleLineControlChars(clean_version))))
     {
         return Unexpected(OperationError{
             ErrorKind::InvalidInput,
@@ -1005,7 +1057,16 @@ OpResult<QString> addEmptyComponent(MinecraftInstance& instance,
     }
     auto* profile = profile_res.value();
 
-    if (profile->getComponent(clean_uid) != nullptr)
+    if (profile->getComponent(clean_uid) != nullptr ||
+        hasCaseInsensitiveComponent(*profile, clean_uid))
+    {
+        return Unexpected(componentExistsError(clean_uid, instance.id()));
+    }
+    if ((clean_uid.compare("net.neoforged"_L1, Qt::CaseInsensitive) == 0 &&
+         hasCaseInsensitiveComponent(*profile, u"net.neoforged.neoforge")) ||
+        (clean_uid.compare("net.neoforged.neoforge"_L1, Qt::CaseInsensitive) ==
+             0 &&
+         hasCaseInsensitiveComponent(*profile, u"net.neoforged")))
     {
         return Unexpected(componentExistsError(clean_uid, instance.id()));
     }

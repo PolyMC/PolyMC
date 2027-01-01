@@ -1407,6 +1407,8 @@ private Q_SLOTS:
             for (const QString& bad_uid :
                  {u"org.bad*uid"_s, u"org.bad?uid"_s, u"org.bad<uid"_s,
                   u"org.bad>uid"_s, u"org.bad\"uid"_s, u"org.bad|uid"_s,
+                  u"org.bad#uid"_s, u"org.bad\x7f" "uid"_s, u"foo."_s,
+                  u"net.minecraft."_s, u"CON"_s, u"NUL.txt"_s, u"COM1"_s,
                   u"fabric"_s, u"Forge"_s, u"minecraft"_s, u"mc"_s})
             {
                 const auto res = InstanceOperations::addEmptyComponent(
@@ -1415,18 +1417,35 @@ private Q_SLOTS:
                 QCOMPARE(res.error().kind,
                          InstanceOperations::ErrorKind::InvalidInput);
             }
+            // Case-insensitive collision with installed net.minecraft refused
+            const auto ci_empty = InstanceOperations::addEmptyComponent(
+                *inst, u"NET.MINECRAFT"_s, u"Dup"_s);
+            QVERIFY(!ci_empty.hasValue());
+            QCOMPARE(ci_empty.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+            const auto ci_add = InstanceOperations::validateComponentChange(
+                *inst, u"NET.MINECRAFT"_s, u"1.20.4"_s, false);
+            QVERIFY(!ci_add.hasValue());
+            QCOMPARE(ci_add.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+            const auto dot_add = InstanceOperations::validateComponentChange(
+                *inst, u"net.minecraft."_s, u"1.20.4"_s, false);
+            QVERIFY(!dot_add.hasValue());
+            QCOMPARE(dot_add.error().kind,
+                     InstanceOperations::ErrorKind::InvalidInput);
         }
 
-        // 2. Component::revert() clears stale custom cached metadata
+        // 2. Component::revert() clears stale custom cached metadata AND resets
+        //    m_cachedVersion back to base m_version
         {
             const QString custom_patch = FS::pathCombine(
                 inst_root, u"patches"_s, u"net.minecraft.json"_s);
             QVERIFY(FS::write(
                 custom_patch,
-                R"({"formatVersion":1,"name":"Custom Name","uid":"net.minecraft","version":"1.20.4"})"));
+                R"({"formatVersion":1,"name":"Custom Name","uid":"net.minecraft","version":"1.20.4-custom"})"));
             QVERIFY(FS::write(
                 pack_path,
-                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true,"cachedName":"Stale Custom Name","cachedVolatile":true,"cachedRequires":[{"uid":"org.stale","equals":"1"}],"cachedConflicts":[{"uid":"org.bad"}]}]})"));
+                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true,"cachedVersion":"1.20.4-custom","cachedName":"Stale Custom Name","cachedVolatile":true,"cachedRequires":[{"uid":"org.stale","equals":"1"}],"cachedConflicts":[{"uid":"org.bad"}]}]})"));
 
             InstanceList list(global, inst_dir);
             QCOMPARE(list.loadList(), InstanceList::NoError);
@@ -1440,6 +1459,8 @@ private Q_SLOTS:
             QVERIFY(mc->isCustom());
             QVERIFY(mc->revert());
             QVERIFY(!mc->isCustom());
+            QCOMPARE(mc->m_cachedVersion, u"1.20.4"_s);
+            QCOMPARE(mc->getVersion(), u"1.20.4"_s);
             QVERIFY(mc->m_cachedName.isEmpty());
             QVERIFY(mc->m_cachedRequires.empty());
             QVERIFY(mc->m_cachedConflicts.empty());

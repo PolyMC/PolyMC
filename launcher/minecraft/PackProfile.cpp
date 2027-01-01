@@ -423,11 +423,25 @@ void PackProfile::discardPendingSaveAndReload()
     d->m_saveTimer.stop();
     d->dirty = false;
     invalidateLaunchProfile();
+    if (d->m_updateTask)
+    {
+        return;
+    }
     if (const auto res = load(); !res)
     {
         qCWarning(lcMinecraft)
             << "Failed to reload component list after save failure:"
             << res.error();
+        beginResetModel();
+        for (const auto& component : std::as_const(d->components))
+        {
+            disconnect(component.get(), &Component::dataChanged, this,
+                       &PackProfile::componentDataChanged);
+        }
+        d->components.clear();
+        d->componentIndex.clear();
+        d->loaded = false;
+        endResetModel();
         return;
     }
     for (const auto& component : d->components)

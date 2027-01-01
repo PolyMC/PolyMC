@@ -1812,6 +1812,13 @@ public:
                          "'--empty'."_s);
                 return;
             }
+            if (context.m_args.hasOption(u"offline"_s))
+            {
+                failWith(context.m_output, ExitCode::UsageError,
+                         u"Option '--offline' cannot be used together with "
+                         "'--empty'."_s);
+                return;
+            }
             const QString display_name =
                 has_name ? context.m_args.optionValue(u"name"_s) : component;
             const auto res = InstanceOperations::addEmptyComponent(
@@ -1910,6 +1917,7 @@ private Q_SLOTS:
             return;
         }
         const auto list = m_loader.list();
+        const auto inst = m_instance;
         cleanup();
         if (aborted)
         {
@@ -1935,7 +1943,7 @@ private Q_SLOTS:
                                  error_message);
             return;
         }
-        applyVersion(*m_instance, selected.value()->descriptor());
+        applyVersion(*inst, selected.value()->descriptor());
     }
 
     void onInterrupted()
@@ -1947,6 +1955,7 @@ private Q_SLOTS:
         m_aborted = true;
         m_interrupt_watcher.uninstall();
         m_loader.abort();
+        m_instance.reset();
         failWith(m_context.m_output, ExitCode::GeneralFailure,
                  u"Component operation cancelled."_s,
                  QJsonObject{{u"reason"_s, u"cancelled"_s}});
@@ -1957,6 +1966,7 @@ private:
     {
         m_interrupt_watcher.uninstall();
         m_loader.reset();
+        m_instance.reset();
     }
 
     void applyVersion(MinecraftInstance& inst, const QString& version)

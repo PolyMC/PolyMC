@@ -408,6 +408,7 @@ bool Component::revert()
     {
         // file gone...
         m_file.reset();
+        m_cachedVersion = m_version;
         m_cachedName.clear();
         m_cachedRequires.clear();
         m_cachedConflicts.clear();
