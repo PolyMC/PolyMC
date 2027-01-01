@@ -270,11 +270,13 @@ void Meta::BaseEntity::load(Net::Mode mode)
             (!m_update_task || !m_update_task->isRunning()))
         {
             m_last_update_failed = false;
+            m_last_update_aborted = false;
             m_last_update_error.clear();
         }
         return;
     }
     m_last_update_failed = false;
+    m_last_update_aborted = false;
     m_last_update_error.clear();
     if (!m_entity_guard)
     {
@@ -315,6 +317,7 @@ void Meta::BaseEntity::onUpdateTaskSucceeded(NetJob* task)
         return;
     }
     m_last_update_failed = false;
+    m_last_update_aborted = false;
     m_last_update_error.clear();
     m_load_status = LoadStatus::Remote;
 }
@@ -326,6 +329,7 @@ void Meta::BaseEntity::onUpdateTaskFailed(NetJob* task, const QString& reason)
         return;
     }
     m_last_update_failed = true;
+    m_last_update_aborted = false;
     m_last_update_error = reason;
 }
 
@@ -335,7 +339,8 @@ void Meta::BaseEntity::onUpdateTaskAborted(NetJob* task)
     {
         return;
     }
-    m_last_update_failed = true;
+    m_last_update_failed = false;
+    m_last_update_aborted = true;
     m_last_update_error = QObject::tr("Metadata download aborted.");
 }
 

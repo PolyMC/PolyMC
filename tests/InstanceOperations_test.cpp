@@ -147,6 +147,11 @@ private Q_SLOTS:
         QVERIFY(
             !InstanceOperations::setInstanceIcon(*alpha, icons, u"nonexistent"_s)
                  .hasValue());
+        const auto blank_icon =
+            InstanceOperations::validateIconKey(icons, u"   "_s);
+        QVERIFY(!blank_icon.hasValue());
+        QCOMPARE(blank_icon.error().kind,
+                 InstanceOperations::ErrorKind::InvalidInput);
 
         // Multiline notes allowed, NUL rejected
         QVERIFY(

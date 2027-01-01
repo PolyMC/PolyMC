@@ -300,7 +300,7 @@ Result<QString> validateGroupName(QStringView group)
 
 OpResult<> validateIconKey(const IconList& icons, const QString& key)
 {
-    if (key.isEmpty() || hasSingleLineControlChars(key))
+    if (key.trimmed().isEmpty() || hasSingleLineControlChars(key))
     {
         return Unexpected(OperationError{
             ErrorKind::InvalidInput,

@@ -45,6 +45,10 @@ public:
     {
         return m_committed_id;
     }
+    [[nodiscard]] const QString& stagingPath() const noexcept
+    {
+        return m_staging_path;
+    }
 
 protected:
     void executeTask() override;

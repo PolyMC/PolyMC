@@ -27,6 +27,7 @@
 #include "QObjectPtr.h"
 #include "cli/Command.h"
 #include "cli/InstanceLookup.h"
+#include "cli/InterruptWatcher.h"
 #include "cli/Output.h"
 #include "cli/Registry.h"
 #include "icons/IconList.h"
@@ -38,12 +39,15 @@
 #include "tasks/Task.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLatin1StringView>
 #include <QPointer>
+#include <QStringConverter>
+#include <QStringDecoder>
 
 #include <memory>
 #include <utility>
@@ -175,32 +179,56 @@ public:
         m_list.reset();
     }
 
+    void abort()
+    {
+        if (m_task)
+        {
+            Task* task = m_task.data();
+            detachTask();
+            if (task->isRunning() && task->canAbort())
+            {
+                task->abort();
+            }
+        }
+        m_list.reset();
+    }
+
     void load(Meta::VersionListPtr list, Net::Mode mode)
     {
         reset();
         m_list = std::move(list);
         if (!m_list)
         {
-            Q_EMIT completed(true, u"Metadata list is unavailable."_s);
+            Q_EMIT completed(true, false, u"Metadata list is unavailable."_s);
             return;
         }
         if (mode == Net::Mode::Offline && !m_list->versions().isEmpty())
         {
-            Q_EMIT completed(false, {});
+            Q_EMIT completed(false, false, {});
             return;
         }
 
         m_list->load(mode);
+        if (mode == Net::Mode::Offline)
+        {
+            Q_EMIT completed(false, false, {});
+            return;
+        }
+
         Task* task = m_list->getCurrentTask();
         if (!task)
         {
-            if (m_list->lastUpdateFailed())
+            if (m_list->lastUpdateAborted())
             {
-                Q_EMIT completed(true, m_list->lastUpdateError());
+                Q_EMIT completed(false, true, m_list->lastUpdateError());
+            }
+            else if (m_list->lastUpdateFailed())
+            {
+                Q_EMIT completed(true, false, m_list->lastUpdateError());
             }
             else
             {
-                Q_EMIT completed(false, {});
+                Q_EMIT completed(false, false, {});
             }
             return;
         }
@@ -224,24 +252,25 @@ public:
     }
 
 Q_SIGNALS:
-    void completed(bool network_failed, QString error_message);
+    void completed(bool network_failed, bool aborted, QString error_message);
 
 private Q_SLOTS:
     void onSucceeded()
     {
         detachTask();
-        Q_EMIT completed(false, {});
+        Q_EMIT completed(false, false, {});
     }
 
     void onFailed(QString reason)
     {
         detachTask();
-        Q_EMIT completed(true, std::move(reason));
+        Q_EMIT completed(true, false, std::move(reason));
     }
 
     void onAborted()
     {
-        onFailed(u"Metadata download aborted."_s);
+        detachTask();
+        Q_EMIT completed(false, true, u"Metadata download aborted."_s);
     }
 
 private:
@@ -751,15 +780,49 @@ void handleNotes(InstanceCommandBase& cmd, const Context& context)
                              raw_path));
             return;
         }
-        const auto bytes = FS::read(file_path);
-        if (!bytes)
+        constexpr qint64 k_max_notes_file_bytes = 1024 * 1024;
+        if (info.size() > k_max_notes_file_bytes)
+        {
+            cmd.failWith(
+                context.m_output, ExitCode::UsageError,
+                u"Notes file '%1' is too large (maximum 1 MiB)."_s.arg(
+                    raw_path));
+            return;
+        }
+        QFile file(file_path);
+        if (!file.open(QIODevice::ReadOnly))
         {
             cmd.failWith(context.m_output, ExitCode::GeneralFailure,
                          u"Failed to read notes file '%1': %2"_s.arg(
-                             raw_path, bytes.error()));
+                             raw_path, file.errorString()));
             return;
         }
-        text = QString::fromUtf8(bytes.value());
+        const QByteArray raw_bytes = file.read(k_max_notes_file_bytes + 1);
+        if (file.error() != QFileDevice::NoError)
+        {
+            cmd.failWith(context.m_output, ExitCode::GeneralFailure,
+                         u"Failed to read notes file '%1': %2"_s.arg(
+                             raw_path, file.errorString()));
+            return;
+        }
+        if (raw_bytes.size() > k_max_notes_file_bytes)
+        {
+            cmd.failWith(
+                context.m_output, ExitCode::UsageError,
+                u"Notes file '%1' is too large (maximum 1 MiB)."_s.arg(
+                    raw_path));
+            return;
+        }
+        QStringDecoder utf8_decoder(QStringDecoder::Utf8,
+                                    QStringConverter::Flag::Stateless);
+        text = utf8_decoder.decode(raw_bytes);
+        if (utf8_decoder.hasError())
+        {
+            cmd.failWith(context.m_output, ExitCode::UsageError,
+                         u"Notes file '%1' is not valid UTF-8."_s.arg(
+                             raw_path));
+            return;
+        }
     }
 
     if (const auto res = InstanceOperations::setInstanceNotes(*inst, text); !res)
@@ -836,10 +899,19 @@ class InstanceCreateCommand : public InstanceCommandBase
 public:
     explicit InstanceCreateCommand(const InstanceCommandDeps* deps,
                                    QObject* parent = nullptr)
-        : InstanceCommandBase(deps, parent), m_loader(this)
+        : InstanceCommandBase(deps, parent),
+          m_loader(this),
+          m_interrupt_watcher(this)
     {
         connect(&m_loader, &MetaVersionListLoader::completed, this,
                 &InstanceCreateCommand::onMetaListLoaded);
+        connect(&m_interrupt_watcher, &InterruptWatcher::interrupted, this,
+                &InstanceCreateCommand::onInterrupted);
+    }
+
+    ~InstanceCreateCommand() override
+    {
+        cleanup();
     }
 
     QString action() const override
@@ -886,8 +958,8 @@ public:
     void start(const Context& context) override
     {
         m_context = context;
-        m_loader.reset();
-        m_staging_task.reset();
+        m_aborted = false;
+        cleanup();
         m_mc_version.reset();
         m_loader_desc = nullptr;
         m_stage = Stage::Idle;
@@ -955,6 +1027,13 @@ public:
             }
             m_loader_requested =
                 context.m_args.optionValue(u"loader-version"_s).trimmed();
+            if (context.m_args.hasOption(u"loader-version"_s) &&
+                m_loader_requested.isEmpty())
+            {
+                failWith(context.m_output, ExitCode::UsageError,
+                         u"Option '--loader-version' must not be empty."_s);
+                return;
+            }
         }
 
         m_group.clear();
@@ -984,13 +1063,29 @@ public:
         m_net_mode = context.m_args.hasOption(u"offline"_s)
                          ? Net::Mode::Offline
                          : Net::Mode::Online;
+        m_interrupt_watcher.install();
         m_stage = Stage::LoadingMinecraft;
         loadMetaList(u"net.minecraft"_s, u"Minecraft"_s);
     }
 
 private Q_SLOTS:
-    void onMetaListLoaded(bool network_failed, QString error_message)
+    void onMetaListLoaded(bool network_failed, bool aborted,
+                          QString error_message)
     {
+        if (m_aborted)
+        {
+            return;
+        }
+        if (aborted)
+        {
+            cleanup();
+            failWith(
+                m_context.m_output, ExitCode::GeneralFailure,
+                error_message.isEmpty() ? u"Metadata download aborted."_s
+                                        : error_message,
+                QJsonObject{{u"reason"_s, u"cancelled"_s}});
+            return;
+        }
         const auto list = m_loader.list();
         const bool loading_mc = m_stage == Stage::LoadingMinecraft;
         const QString label = loading_mc
@@ -998,6 +1093,7 @@ private Q_SLOTS:
                                   : QString::fromLatin1(m_loader_desc->name);
         if (!list || list->versions().isEmpty())
         {
+            cleanup();
             failMissingMetaList(m_context.m_output, label, network_failed,
                                 error_message);
             return;
@@ -1008,6 +1104,7 @@ private Q_SLOTS:
                 *list, u"net.minecraft", {}, m_mc_requested);
             if (!mc_res)
             {
+                cleanup();
                 failVersionSelection(m_context.m_output, *list, m_mc_requested,
                                      mc_res.error(), network_failed,
                                      error_message);
@@ -1030,6 +1127,7 @@ private Q_SLOTS:
             m_loader_requested);
         if (!loader_res)
         {
+            cleanup();
             failVersionSelection(m_context.m_output, *list, m_loader_requested,
                                  loader_res.error(), network_failed,
                                  error_message);
@@ -1040,7 +1138,25 @@ private Q_SLOTS:
 
     void onStagingFinished()
     {
+        if (m_aborted)
+        {
+            return;
+        }
+        m_interrupt_watcher.uninstall();
         finishStagedInstance(m_context, m_staging_task.get());
+    }
+
+    void onInterrupted()
+    {
+        if (m_aborted)
+        {
+            return;
+        }
+        m_aborted = true;
+        abortAndCleanup();
+        failWith(m_context.m_output, ExitCode::GeneralFailure,
+                 u"Instance creation cancelled."_s,
+                 QJsonObject{{u"reason"_s, u"cancelled"_s}});
     }
 
 private:
@@ -1051,6 +1167,40 @@ private:
         LoadingLoader,
         Creating
     };
+
+    void cleanup()
+    {
+        m_interrupt_watcher.uninstall();
+        m_loader.reset();
+        if (m_staging_task)
+        {
+            disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            m_staging_task.reset();
+        }
+    }
+
+    void abortAndCleanup()
+    {
+        m_interrupt_watcher.uninstall();
+        m_loader.abort();
+        if (m_staging_task)
+        {
+            const auto* staging =
+                qobject_cast<InstanceStaging*>(m_staging_task.get());
+            const QString staging_path =
+                staging ? staging->stagingPath() : QString();
+            disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            if (m_staging_task->isRunning() && m_staging_task->canAbort())
+            {
+                m_staging_task->abort();
+            }
+            m_staging_task.reset();
+            if (!staging_path.isEmpty())
+            {
+                InstanceStaging::destroyStagingPath(staging_path);
+            }
+        }
+    }
 
     void loadMetaList(const QString& uid, const QString& label)
     {
@@ -1083,9 +1233,11 @@ private:
 
     Context m_context;
     MetaVersionListLoader m_loader;
+    InterruptWatcher m_interrupt_watcher;
     unique_qobject_ptr<Task> m_staging_task;
     Stage m_stage = Stage::Idle;
     Net::Mode m_net_mode = Net::Mode::Online;
+    bool m_aborted = false;
     QString m_name;
     QString m_mc_requested;
     QString m_loader_requested;
@@ -1100,7 +1252,18 @@ class InstanceCopyCommand : public InstanceCommandBase
     Q_OBJECT
 
 public:
-    using InstanceCommandBase::InstanceCommandBase;
+    explicit InstanceCopyCommand(const InstanceCommandDeps* deps,
+                                 QObject* parent = nullptr)
+        : InstanceCommandBase(deps, parent), m_interrupt_watcher(this)
+    {
+        connect(&m_interrupt_watcher, &InterruptWatcher::interrupted, this,
+                &InstanceCopyCommand::onInterrupted);
+    }
+
+    ~InstanceCopyCommand() override
+    {
+        cleanup();
+    }
 
     QString action() const override
     {
@@ -1144,7 +1307,8 @@ public:
     void start(const Context& context) override
     {
         m_context = context;
-        m_staging_task.reset();
+        m_aborted = false;
+        cleanup();
 
         InstanceList* list = nullptr;
         const auto source = requireInstance(context, &list);
@@ -1203,19 +1367,72 @@ public:
         m_staging_task.reset(list->wrapInstanceTask(task));
         connect(m_staging_task.get(), &Task::finished, this,
                 &InstanceCopyCommand::onCopyFinished);
+        m_interrupt_watcher.install();
         m_staging_task->start();
     }
 
 private Q_SLOTS:
     void onCopyFinished()
     {
+        if (m_aborted)
+        {
+            return;
+        }
+        m_interrupt_watcher.uninstall();
         finishStagedInstance(m_context, m_staging_task.get(), m_source_id);
     }
 
+    void onInterrupted()
+    {
+        if (m_aborted)
+        {
+            return;
+        }
+        m_aborted = true;
+        abortAndCleanup();
+        failWith(m_context.m_output, ExitCode::GeneralFailure,
+                 u"Instance copy cancelled."_s,
+                 QJsonObject{{u"reason"_s, u"cancelled"_s}});
+    }
+
 private:
+    void cleanup()
+    {
+        m_interrupt_watcher.uninstall();
+        if (m_staging_task)
+        {
+            disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            m_staging_task.reset();
+        }
+    }
+
+    void abortAndCleanup()
+    {
+        m_interrupt_watcher.uninstall();
+        if (m_staging_task)
+        {
+            const auto* staging =
+                qobject_cast<InstanceStaging*>(m_staging_task.get());
+            const QString staging_path =
+                staging ? staging->stagingPath() : QString();
+            disconnect(m_staging_task.get(), nullptr, this, nullptr);
+            if (m_staging_task->isRunning() && m_staging_task->canAbort())
+            {
+                m_staging_task->abort();
+            }
+            m_staging_task.reset();
+            if (!staging_path.isEmpty())
+            {
+                InstanceStaging::destroyStagingPath(staging_path);
+            }
+        }
+    }
+
     Context m_context;
     QString m_source_id;
+    InterruptWatcher m_interrupt_watcher;
     unique_qobject_ptr<Task> m_staging_task;
+    bool m_aborted = false;
 };
 
 class InstanceDeleteCommand : public InstanceCommandBase

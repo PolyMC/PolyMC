@@ -69,6 +69,10 @@ public:
     {
         return m_last_update_failed;
     }
+    [[nodiscard]] bool lastUpdateAborted() const noexcept
+    {
+        return m_last_update_aborted;
+    }
     [[nodiscard]] const QString& lastUpdateError() const noexcept
     {
         return m_last_update_error;
@@ -100,5 +104,6 @@ private:
     LoadStatus m_load_status = LoadStatus::NotLoaded;
     bool m_has_sha256 = false;
     bool m_last_update_failed = false;
+    bool m_last_update_aborted = false;
 };
 }  // namespace Meta

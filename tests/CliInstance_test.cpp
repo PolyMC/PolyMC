@@ -516,6 +516,38 @@ private Q_SLOTS:
                          cwd_dir)
                      .exit_code,
                  Cli::ExitCode::UsageError);
+        // Invalid UTF-8 notes file -> UsageError without overwriting notes
+        const QString bad_utf8 = FS::pathCombine(cwd_dir, u"bad_utf8.bin"_s);
+        QVERIFY(FS::write(bad_utf8, QByteArray("\xff\xfe\xfd", 3)).hasValue());
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          u"bad_utf8.bin"_s},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(clone_inst->notes(), u"Hello\nWorld"_s);
+        // Oversized (>1 MiB) notes file -> UsageError
+        const QString huge_notes = FS::pathCombine(cwd_dir, u"huge_notes.txt"_s);
+        {
+            QFile huge(huge_notes);
+            QVERIFY(huge.open(QIODevice::WriteOnly));
+            QVERIFY(huge.resize(1024 * 1024 + 64));
+        }
+        QCOMPARE(env.run({u"instance"_s, u"notes"_s, clone_id, u"-f"_s,
+                          u"huge_notes.txt"_s},
+                         cwd_dir)
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        // Empty / whitespace --loader-version -> UsageError
+        QCOMPARE(env.run({u"instance"_s, u"create"_s, u"BadLV"_s, u"-m"_s,
+                          u"1.20.4"_s, u"-l"_s, u"fabric"_s,
+                          u"--loader-version"_s, QString(), u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"instance"_s, u"create"_s, u"BadLV2"_s, u"-m"_s,
+                          u"1.20.4"_s, u"-l"_s, u"fabric"_s,
+                          u"--loader-version"_s, u"   "_s, u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
         QCOMPARE(env.run({u"instance"_s, u"rename"_s, clone_id,
                           u"Bad\x1b" "[31mName"_s})
                      .exit_code,
@@ -920,7 +952,7 @@ bool test_headlessAppMissingDataDirAndShortcutDir()
         return false;
     }
 #endif
-    // 3. Synchronous metadata download failure (blocked meta cache dir) must
+    // 3. Blocked meta cache dir causes NetJob/FileSink failure and must
     //    report NetworkFailure (4), not NotFound (3)
     {
         const QString sync_data =
