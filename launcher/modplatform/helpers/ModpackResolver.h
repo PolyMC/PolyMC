@@ -69,6 +69,18 @@ struct ModpackSpec
 
 [[nodiscard]] Result<ModpackSpec> parseModpackSpec(const QString& raw);
 [[nodiscard]] bool isAllAsciiDigits(QStringView value) noexcept;
+[[nodiscard]] Result<> validateRemoteModpackUrl(const QUrl& url,
+                                                bool allow_http = false);
+
+struct FlameFilesPageInfo
+{
+    int next_index = 0;
+    bool has_more = false;
+};
+
+[[nodiscard]] FlameFilesPageInfo parseFlameFilesPagination(
+    const QJsonObject& root, int current_index, int fetched_count,
+    int pages_fetched) noexcept;
 
 enum class ResolveFailureKind
 {
@@ -227,6 +239,7 @@ private:
     void startGtnh();
 
     void processFlamePackObject(const QJsonObject& obj);
+    void requestFlameFilesPage(int index);
     void finishFlameVersionSelection(const QJsonArray& files_array,
                                      bool allow_single_file_fallback);
     void finishFtbResolution(FTB::Modpack pack);
@@ -249,6 +262,9 @@ private:
     // Flame intermediate state
     int m_flame_addon_id = 0;
     bool m_flame_allow_distribution = true;
+    QJsonArray m_flame_files;
+    int m_flame_files_index = 0;
+    int m_flame_files_pages_fetched = 0;
 
     // GTNH intermediate state
     QPointer<Task> m_meta_task;

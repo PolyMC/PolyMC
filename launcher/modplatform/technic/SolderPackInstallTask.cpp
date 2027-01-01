@@ -121,8 +121,17 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgress(0, 0);
 
     m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
-    const QString source_url = u"%1/modpack/%2/%3"_s.arg(
-        m_solderUrl.toString(), m_pack, m_version);
+    QString base_solder = m_solderUrl.toString();
+    while (base_solder.endsWith(u'/'))
+    {
+        base_solder.chop(1);
+    }
+    const QString encoded_pack =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_pack));
+    const QString encoded_version =
+        QString::fromUtf8(QUrl::toPercentEncoding(m_version));
+    const QString source_url =
+        u"%1/modpack/%2/%3"_s.arg(base_solder, encoded_pack, encoded_version);
     m_filesNetJob->addNetAction(Net::Request::makeByteArray(QUrl(source_url)));
 
     auto* job = m_filesNetJob.get();
@@ -196,10 +205,21 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     int index = 0;
     for (const auto& mod : std::as_const(build.mods))
     {
+        const QUrl mod_url(mod.url, QUrl::TolerantMode);
+        const QString scheme = mod_url.scheme().toLower();
+        if (!mod_url.isValid() || mod_url.isLocalFile() ||
+            (scheme != "http"_L1 && scheme != "https"_L1) ||
+            mod_url.host().isEmpty())
+        {
+            m_filesNetJob.reset();
+            emitFailed(
+                tr("Refusing invalid or non-HTTP(S) Solder mod download URL."));
+            return;
+        }
         const QString path =
             FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(index));
 
-        auto download = Net::Request::makeFile(QUrl(mod.url), path);
+        auto download = Net::Request::makeFile(mod_url, path);
         if (!mod.md5.isEmpty())
         {
             const QByteArray raw_md5 = QByteArray::fromHex(mod.md5.toLatin1());

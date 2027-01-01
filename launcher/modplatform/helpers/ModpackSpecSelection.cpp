@@ -21,8 +21,10 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QUrl>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -105,6 +107,82 @@ bool isAllAsciiDigits(QStringView value) noexcept
         }
     }
     return true;
+}
+
+Result<> validateRemoteModpackUrl(const QUrl& url, bool allow_http)
+{
+    if (!url.isValid() || url.isEmpty())
+    {
+        return Unexpected(u"Resolved modpack URL is invalid."_s);
+    }
+    const QString scheme = url.scheme().toLower();
+    if (url.isLocalFile() || scheme == "file"_L1)
+    {
+        return Unexpected(
+            u"Refusing local file:// URL returned by remote modpack API."_s);
+    }
+    const bool scheme_ok =
+        scheme == "https"_L1 || (allow_http && scheme == "http"_L1);
+    if (!scheme_ok)
+    {
+        return Unexpected(
+            allow_http
+                ? u"Refusing modpack URL with unsupported scheme '%1' "
+                  "(expected http or https)."_s.arg(scheme)
+                : u"Refusing modpack URL with unsupported scheme '%1' "
+                  "(expected https)."_s.arg(scheme));
+    }
+    if (url.host().isEmpty())
+    {
+        return Unexpected(u"Refusing modpack URL without a host."_s);
+    }
+    return {};
+}
+
+FlameFilesPageInfo parseFlameFilesPagination(const QJsonObject& root,
+                                             int current_index,
+                                             int fetched_count,
+                                             int pages_fetched) noexcept
+{
+    constexpr int k_default_page_size = 50;
+    constexpr int k_max_pages = 20;
+
+    if (pages_fetched >= k_max_pages || fetched_count <= 0 ||
+        current_index < 0)
+    {
+        return {};
+    }
+
+    const QJsonObject pagination = Json::ensureObject(root, "pagination");
+    if (pagination.isEmpty())
+    {
+        return {};
+    }
+
+    const int index = Json::ensureInteger(pagination, "index", current_index);
+    const int result_count =
+        Json::ensureInteger(pagination, "resultCount", fetched_count);
+    const int total_count = Json::ensureInteger(pagination, "totalCount", 0);
+    const int page_size =
+        Json::ensureInteger(pagination, "pageSize", k_default_page_size);
+
+    const int effective_count = result_count > 0 ? result_count : fetched_count;
+    if (index < 0 || effective_count <= 0 ||
+        index > std::numeric_limits<int>::max() - effective_count)
+    {
+        return {};
+    }
+
+    const int next_index = index + effective_count;
+    if (next_index <= current_index)
+    {
+        return {};
+    }
+
+    const bool has_more = total_count > 0
+                              ? (next_index < total_count)
+                              : (page_size > 0 && effective_count >= page_size);
+    return {next_index, has_more};
 }
 
 QString packPlatformKey(PackPlatform platform)
@@ -444,13 +522,18 @@ Result<FTB::VersionInfo> selectFtbVersion(const FTB::Modpack& pack,
         return pack.versions.last();
     }
 
+    QVector<int> exact;
     QVector<int> ci;
     for (int i = 0; i < pack.versions.size(); ++i)
     {
         const auto& ver = pack.versions.at(i);
-        if (QString::number(ver.id) == requested || ver.name == requested)
+        if (QString::number(ver.id) == requested)
         {
             return ver;
+        }
+        if (ver.name == requested)
+        {
+            exact.append(i);
         }
         if (ver.name.compare(requested, Qt::CaseInsensitive) == 0)
         {
@@ -458,7 +541,7 @@ Result<FTB::VersionInfo> selectFtbVersion(const FTB::Modpack& pack,
         }
     }
     const auto idx = resolveUniqueIndex(
-        {}, ci,
+        exact, ci,
         u"Version '%1' not found for FTB modpack '%2'."_s.arg(requested,
                                                               pack.name),
         u"Ambiguous FTB version '%1'; specify the numeric version ID "

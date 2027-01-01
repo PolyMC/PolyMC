@@ -121,9 +121,10 @@ namespace
 }  // namespace
 
 PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
-                                 QWidget* parent)
+                                 QWidget* parent, int version_id)
     : m_pack(pack),
       m_version_name(std::move(version)),
+      m_version_id(version_id),
       m_progress_reporter(this, this),
       m_parent(parent)
 {
@@ -237,17 +238,31 @@ void PackInstallTask::executeTask()
         }
     }
 
-    // Find pack version
+    // Find pack version (prefer exact version_id when provided so duplicate
+    // version names cannot select the wrong build).
     auto version_it = m_pack.versions.constBegin();
-    while (version_it != m_pack.versions.constEnd() &&
-           version_it->name != m_version_name)
+    if (m_version_id > 0)
     {
-        ++version_it;
+        while (version_it != m_pack.versions.constEnd() &&
+               version_it->id != m_version_id)
+        {
+            ++version_it;
+        }
+    }
+    else
+    {
+        while (version_it != m_pack.versions.constEnd() &&
+               version_it->name != m_version_name)
+        {
+            ++version_it;
+        }
     }
 
     if (version_it == m_pack.versions.constEnd())
     {
-        emitFailed(tr("Failed to find pack version %1").arg(m_version_name));
+        emitFailed(tr("Failed to find pack version %1")
+                       .arg(m_version_id > 0 ? QString::number(m_version_id)
+                                             : m_version_name));
         return;
     }
 

@@ -66,7 +66,7 @@ class PackInstallTask final : public InstanceTask
 
 public:
     explicit PackInstallTask(const Modpack& pack, QString version,
-                             QWidget* parent = nullptr);
+                             QWidget* parent = nullptr, int version_id = 0);
     ~PackInstallTask() override;
 
     bool canAbort() const override
@@ -117,6 +117,7 @@ private:
 
     Modpack m_pack;
     QString m_version_name;
+    int m_version_id = 0;
     Version m_version;
 
     bool m_explicit_target = false;

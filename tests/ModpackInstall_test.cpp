@@ -676,6 +676,59 @@ private Q_SLOTS:
         QVERIFY(!cf_opt_out_with_url);
         QCOMPARE(kind, ModPlatform::ResolveFailureKind::ActionRequired);
 
+        // Remote modpack URL validation explicitly rejects file:// (including
+        // UNC file://), empty hosts, and unsupported schemes.
+        {
+            QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https://cdn.modrinth.com/pack.mrpack"_s), false)));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"http://cdn.modrinth.com/pack.mrpack"_s), false));
+            QVERIFY(static_cast<bool>(ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"http://technic.example/pack.zip"_s), true)));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"file:///etc/passwd"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"file://evil-smb/share/pack.zip"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"ftp://example.invalid/pack.zip"_s), true));
+            QVERIFY(!ModPlatform::validateRemoteModpackUrl(
+                QUrl(u"https:///no-host.zip"_s), true));
+        }
+
+        // CurseForge file-list pagination helper follows pagination metadata up
+        // to the safety page cap and stops cleanly on completion or cap.
+        {
+            const QJsonObject p1 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":0,\"pageSize\":50,\"resultCount\":50,\"totalCount\":120}}")
+                                       .object();
+            const auto next1 =
+                ModPlatform::parseFlameFilesPagination(p1, 0, 50, 1);
+            QVERIFY(next1.has_more);
+            QCOMPARE(next1.next_index, 50);
+
+            const QJsonObject p3 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":100,\"pageSize\":50,\"resultCount\":20,\"totalCount\":120}}")
+                                       .object();
+            const auto next3 =
+                ModPlatform::parseFlameFilesPagination(p3, 100, 20, 3);
+            QVERIFY(!next3.has_more);
+
+            // Safety cap at 20 pages stops even when totalCount is larger.
+            const QJsonObject p20 = QJsonDocument::fromJson(
+                "{\"pagination\":{\"index\":950,\"pageSize\":50,\"resultCount\":50,\"totalCount\":5000}}")
+                                        .object();
+            const auto next20 =
+                ModPlatform::parseFlameFilesPagination(p20, 950, 50, 20);
+            QVERIFY(!next20.has_more);
+
+            // Missing pagination or non-advancing index stops safely.
+            QVERIFY(!ModPlatform::parseFlameFilesPagination(
+                         QJsonObject{}, 0, 50, 1)
+                         .has_more);
+            QVERIFY(!ModPlatform::parseFlameFilesPagination(p1, 50, 50, 2)
+                         .has_more);
+        }
+
         // FTB versions are oldest-first; latest picks the last entry.
         FTB::Modpack ftb_pack;
         ftb_pack.id = 95;
@@ -690,6 +743,24 @@ private Q_SLOTS:
             ModPlatform::selectFtbVersion(ftb_pack, u"1"_s, &kind);
         QVERIFY(static_cast<bool>(ftb_by_id));
         QCOMPARE(ftb_by_id.value().name, u"1.0.0"_s);
+
+        // Duplicate FTB version names fail as ambiguous; numeric ID resolves
+        // unambiguously.
+        {
+            FTB::Modpack dup_ftb;
+            dup_ftb.id = 96;
+            dup_ftb.name = u"Dup FTB"_s;
+            dup_ftb.versions.append({10, u"1.0.0"_s, u"Release"_s, 10, {}});
+            dup_ftb.versions.append({11, u"1.0.0"_s, u"Release"_s, 20, {}});
+            const auto ambig =
+                ModPlatform::selectFtbVersion(dup_ftb, u"1.0.0"_s, &kind);
+            QVERIFY(!ambig);
+            QCOMPARE(kind, ModPlatform::ResolveFailureKind::UsageError);
+            const auto exact_id =
+                ModPlatform::selectFtbVersion(dup_ftb, u"11"_s, &kind);
+            QVERIFY(static_cast<bool>(exact_id));
+            QCOMPARE(exact_id.value().id, 11);
+        }
 
         // ATLauncher pack & version selection.
         ATLauncher::IndexedPack atl_pack;
