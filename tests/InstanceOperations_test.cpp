@@ -38,6 +38,7 @@
 #include "icons/IconList.h"
 #include "meta/Version.h"
 #include "meta/VersionList.h"
+#include "minecraft/Component.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
@@ -387,6 +388,207 @@ private Q_SLOTS:
                      .hasValue());
     }
 
+    void test_component_operations()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"comp-test"_s, u"Comp Test"_s,
+                                     u"1.20.4"_s));
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto inst = list.getInstanceById(u"comp-test"_s);
+        QVERIFY(inst != nullptr);
+
+        // List initial components
+        const auto initial = InstanceOperations::listComponents(*inst);
+        QVERIFY(initial.hasValue());
+        QCOMPARE(initial.value().size(), 1);
+        QCOMPARE(initial.value()[0].uid, u"net.minecraft"_s);
+        QCOMPARE(initial.value()[0].version, u"1.20.4"_s);
+        QVERIFY(initial.value()[0].important);
+        QVERIFY(!initial.value()[0].removable);
+
+        // Add Fabric via alias
+        const auto added =
+            InstanceOperations::addComponent(*inst, u"fabric", u"0.16.0"_s);
+        QVERIFY(added.hasValue());
+        QCOMPARE(added.value(), u"net.fabricmc.fabric-loader"_s);
+
+        // Duplicate add rejected
+        const auto dup =
+            InstanceOperations::addComponent(*inst, u"fabric", u"0.16.1"_s);
+        QVERIFY(!dup.hasValue());
+        QCOMPARE(dup.error().kind,
+                 InstanceOperations::ErrorKind::AlreadyExists);
+
+        // Incompatible loader rejected (LiteLoader on 1.20.4)
+        const auto incompat = InstanceOperations::addComponent(
+            *inst, u"liteloader", u"1.12.2-SNAPSHOT"_s);
+        QVERIFY(!incompat.hasValue());
+        QCOMPARE(incompat.error().kind,
+                 InstanceOperations::ErrorKind::InvalidInput);
+
+        // Set version of existing component (also keeps cachedVersion in sync)
+        const auto updated = InstanceOperations::setComponentVersion(
+            *inst, u"fabric", u"0.16.5"_s);
+        QVERIFY(updated.hasValue());
+        QCOMPARE(inst->getPackProfile()->getComponentVersion(
+                     u"net.fabricmc.fabric-loader"_s),
+                 u"0.16.5"_s);
+
+        // Set version of missing component rejected
+        const auto missing_set = InstanceOperations::setComponentVersion(
+            *inst, u"forge", u"49.0.0"_s);
+        QVERIFY(!missing_set.hasValue());
+        QCOMPARE(missing_set.error().kind,
+                 InstanceOperations::ErrorKind::NotFound);
+
+        // Unsafe UID / version rejected
+        QVERIFY(!InstanceOperations::addComponent(*inst, u"../evil", u"1.0"_s)
+                     .hasValue());
+        QVERIFY(!InstanceOperations::setComponentVersion(*inst, u"minecraft",
+                                                         u"../1.0"_s)
+                     .hasValue());
+
+        // Add empty custom component
+        const auto empty_res = InstanceOperations::addEmptyComponent(
+            *inst, u"org.example.custom"_s, u"My Custom Patch"_s);
+        QVERIFY(empty_res.hasValue());
+        QVERIFY(QFileInfo::exists(FS::pathCombine(
+            inst->instanceRoot(), u"patches"_s, u"org.example.custom.json"_s)));
+
+        // Removing important net.minecraft must fail
+        const auto rm_mc =
+            InstanceOperations::removeComponent(*inst, u"minecraft");
+        QVERIFY(!rm_mc.hasValue());
+        QCOMPARE(rm_mc.error().kind,
+                 InstanceOperations::ErrorKind::NotRemovable);
+
+        // Removing fabric succeeds
+        const auto rm_fabric =
+            InstanceOperations::removeComponent(*inst, u"fabric");
+        QVERIFY(rm_fabric.hasValue());
+
+        // Reload in a fresh InstanceList and verify persistence
+        InstanceList reloaded(global, inst_dir);
+        QCOMPARE(reloaded.loadList(), InstanceList::NoError);
+        const auto inst2 = reloaded.getInstanceById(u"comp-test"_s);
+        QVERIFY(inst2 != nullptr);
+        const auto after = InstanceOperations::listComponents(*inst2);
+        QVERIFY(after.hasValue());
+        QCOMPARE(after.value().size(), 2);
+        QCOMPARE(after.value()[0].uid, u"net.minecraft"_s);
+        QCOMPARE(after.value()[1].uid, u"org.example.custom"_s);
+    }
+
+    void test_custom_patch_components()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"patch-inst"_s, u"Patch Inst"_s,
+                                     u"1.20.4"_s));
+
+        const QString inst_root = FS::pathCombine(inst_dir, u"patch-inst"_s);
+        const QString mc_patch =
+            FS::pathCombine(inst_root, u"patches"_s, u"net.minecraft.json"_s);
+        QVERIFY(FS::write(
+            mc_patch,
+            R"({"formatVersion":1,"name":"Custom MC","uid":"net.minecraft","version":"1.20.4-custom"})"));
+
+        // Add a patch-only custom component and a local jarmod component
+        const QString empty_patch = FS::pathCombine(
+            inst_root, u"patches"_s, u"org.example.patchonly.json"_s);
+        QVERIFY(FS::write(
+            empty_patch,
+            R"({"formatVersion":1,"name":"Only Patch","uid":"org.example.patchonly","version":"1"})"));
+
+        const QString jar_path =
+            FS::pathCombine(inst_root, u"jarmods"_s, u"demo.jar"_s);
+        QVERIFY(FS::write(jar_path, "fake-jar-bytes"));
+        const QString jarmod_patch = FS::pathCombine(
+            inst_root, u"patches"_s, u"org.multimc.jarmod.demo.json"_s);
+        QVERIFY(FS::write(
+            jarmod_patch,
+            R"({
+                "formatVersion": 1,
+                "name": "Demo Jarmod",
+                "uid": "org.multimc.jarmod.demo",
+                "jarMods": [
+                    {
+                        "MMC-displayname": "demo",
+                        "MMC-filename": "demo.jar",
+                        "MMC-hint": "local",
+                        "name": "org.multimc.jarmods:demo:1"
+                    }
+                ]
+            })"));
+
+        const QByteArray pack_json = R"({
+            "formatVersion": 1,
+            "components": [
+                {"uid": "net.minecraft", "version": "1.20.4", "important": true, "cachedName": "Minecraft", "cachedVersion": "1.20.4"},
+                {"uid": "org.example.patchonly", "cachedName": "Only Patch", "cachedVersion": "1"},
+                {"uid": "org.multimc.jarmod.demo", "cachedName": "Demo Jarmod"}
+            ]
+        })";
+        QVERIFY(FS::write(FS::pathCombine(inst_root, u"mmc-pack.json"_s),
+                              pack_json));
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto inst = list.getInstanceById(u"patch-inst"_s);
+        QVERIFY(inst != nullptr);
+
+        // 1. component-list must recognize local patch files as custom
+        const auto comps = InstanceOperations::listComponents(*inst);
+        QVERIFY(comps.hasValue());
+        QCOMPARE(comps.value().size(), 3);
+        QVERIFY(comps.value()[0].custom);
+        QCOMPARE(comps.value()[0].name, u"Custom MC"_s);
+        QCOMPARE(comps.value()[0].version, u"1.20.4-custom"_s);
+        QVERIFY(comps.value()[1].custom);
+        QVERIFY(comps.value()[2].custom);
+
+        // 2. component-set on patch-only component must be refused and keep patch file
+        const auto set_patch_only = InstanceOperations::setComponentVersion(
+            *inst, u"org.example.patchonly", u"2.0"_s);
+        QVERIFY(!set_patch_only.hasValue());
+        QCOMPARE(set_patch_only.error().kind,
+                 InstanceOperations::ErrorKind::InvalidInput);
+        QVERIFY(QFileInfo::exists(empty_patch));
+
+        // 3. component-set on customized metadata component must remove patch file
+        const auto set_mc = InstanceOperations::setComponentVersion(
+            *inst, u"minecraft", u"1.21.1"_s);
+        QVERIFY(set_mc.hasValue());
+        QVERIFY(!QFileInfo::exists(mc_patch));
+
+        // 4. component-remove on jarmod must remove both patch json and jarmods/demo.jar
+        const auto rm_jarmod = InstanceOperations::removeComponent(
+            *inst, u"org.multimc.jarmod.demo");
+        QVERIFY(rm_jarmod.hasValue());
+        QVERIFY(!QFileInfo::exists(jarmod_patch));
+        QVERIFY(!QFileInfo::exists(jar_path));
+
+        // Reload and verify net.minecraft is no longer custom and uses 1.21.1
+        InstanceList reloaded(global, inst_dir);
+        QCOMPARE(reloaded.loadList(), InstanceList::NoError);
+        const auto inst2 = reloaded.getInstanceById(u"patch-inst"_s);
+        QVERIFY(inst2 != nullptr);
+        const auto after = InstanceOperations::listComponents(*inst2);
+        QVERIFY(after.hasValue());
+        QCOMPARE(after.value().size(), 2);
+        QCOMPARE(after.value()[0].uid, u"net.minecraft"_s);
+        QCOMPARE(after.value()[0].name, u"net.minecraft"_s);
+        QCOMPARE(after.value()[0].version, u"1.21.1"_s);
+        QVERIFY(!after.value()[0].custom);
+    }
+
     void test_delete_and_trash_never_leave_instance_folder_with_symlinks()
     {
         QTemporaryDir temp;
@@ -689,6 +891,58 @@ private Q_SLOTS:
 #endif
     }
 
+    void test_component_add_refuses_leftover_patch_files()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+
+        QVERIFY(createManualInstance(inst_dir, u"orphan"_s, u"Orphan"_s,
+                                     u"1.20.4"_s));
+        const QString inst_root = FS::pathCombine(inst_dir, u"orphan"_s);
+        const QString fabric_patch = FS::pathCombine(
+            inst_root, u"patches"_s, u"net.fabricmc.fabric-loader.json"_s);
+        const QString custom_patch =
+            FS::pathCombine(inst_root, u"patches"_s, u"my.patch.json"_s);
+        const QByteArray fabric_body =
+            R"({"formatVersion":1,"name":"My Fabric","uid":"net.fabricmc.fabric-loader","version":"0.1-mine"})";
+        const QByteArray custom_body =
+            R"({"formatVersion":1,"name":"Custom User Patch","uid":"my.patch","version":"42"})";
+        QVERIFY(FS::write(fabric_patch, fabric_body).hasValue());
+        QVERIFY(FS::write(custom_patch, custom_body).hasValue());
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto inst = list.getInstanceById(u"orphan"_s);
+        QVERIFY(inst != nullptr);
+
+        // 1. Pre-check and component-add must refuse when leftover patch exists
+        const auto precheck = InstanceOperations::validateComponentChange(
+            *inst, u"fabric", u"0.16.0"_s, false);
+        QVERIFY(!precheck.hasValue());
+        QCOMPARE(precheck.error().kind,
+                 InstanceOperations::ErrorKind::AlreadyExists);
+        QVERIFY(precheck.error().message.contains(fabric_patch));
+
+        const auto added =
+            InstanceOperations::addComponent(*inst, u"fabric", u"0.16.0"_s);
+        QVERIFY(!added.hasValue());
+        QCOMPARE(added.error().kind,
+                 InstanceOperations::ErrorKind::AlreadyExists);
+        QVERIFY(added.error().message.contains(fabric_patch));
+        QCOMPARE(FS::read(fabric_patch).value(), fabric_body);
+
+        // 2. component-add --empty must refuse without overwriting or deleting patch
+        const auto added_empty = InstanceOperations::addEmptyComponent(
+            *inst, u"my.patch", u"Overwrite"_s);
+        QVERIFY(!added_empty.hasValue());
+        QCOMPARE(added_empty.error().kind,
+                 InstanceOperations::ErrorKind::AlreadyExists);
+        QVERIFY(added_empty.error().message.contains(custom_patch));
+        QCOMPARE(FS::read(custom_patch).value(), custom_body);
+    }
+
     void test_failed_save_preserves_in_memory_state_and_signals()
     {
 #if defined(Q_OS_UNIX)
@@ -815,6 +1069,88 @@ private Q_SLOTS:
         }
     }
 
+    void test_legacy_neoforge_uid_handling()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+
+        QVERIFY(createManualInstance(inst_dir, u"old-neo"_s, u"Old Neo"_s,
+                                     u"1.20.1"_s, u"net.neoforged"_s,
+                                     u"47.1.105"_s));
+        QVERIFY(createManualInstance(inst_dir, u"new-neo"_s, u"New Neo"_s,
+                                     u"1.21.1"_s, u"net.neoforged.neoforge"_s,
+                                     u"21.1.0"_s));
+        QVERIFY(createManualInstance(inst_dir, u"vanilla"_s, u"Vanilla"_s,
+                                     u"1.21.1"_s));
+
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const auto old_neo = list.getInstanceById(u"old-neo"_s);
+        const auto new_neo = list.getInstanceById(u"new-neo"_s);
+        const auto vanilla = list.getInstanceById(u"vanilla"_s);
+        QVERIFY(old_neo != nullptr);
+        QVERIFY(new_neo != nullptr);
+        QVERIFY(vanilla != nullptr);
+
+        // Adding net.neoforged on an instance without NeoForge resolves to the new UID
+        const auto add_pre = InstanceOperations::validateComponentChange(
+            *vanilla, u"net.neoforged", u"21.1.1"_s, false);
+        QVERIFY(add_pre.hasValue());
+        QCOMPARE(add_pre.value(), u"net.neoforged.neoforge"_s);
+
+        const auto added = InstanceOperations::addComponent(
+            *vanilla, u"net.neoforged", u"21.1.1"_s);
+        QVERIFY(added.hasValue());
+        QCOMPARE(added.value(), u"net.neoforged.neoforge"_s);
+
+        // Refuse adding NeoForge while either NeoForge UID is installed
+        for (const QString& req :
+             {u"neoforge"_s, u"net.neoforged.neoforge"_s, u"net.neoforged"_s})
+        {
+            const auto add_old = InstanceOperations::validateComponentChange(
+                *old_neo, req, u"47.1.106"_s, false);
+            QVERIFY(!add_old.hasValue());
+            QCOMPARE(add_old.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+
+            const auto add_new = InstanceOperations::validateComponentChange(
+                *new_neo, req, u"21.1.1"_s, false);
+            QVERIFY(!add_new.hasValue());
+            QCOMPARE(add_new.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+        }
+
+        // Changing version of old net.neoforged is refused (remove it and add neoforge)
+        for (const QString& req : {u"net.neoforged"_s, u"neoforge"_s})
+        {
+            const auto pre_old = InstanceOperations::validateComponentChange(
+                *old_neo, req, u"21.1.1"_s, true);
+            QVERIFY(!pre_old.hasValue());
+            QCOMPARE(pre_old.error().kind,
+                     InstanceOperations::ErrorKind::InvalidInput);
+            QVERIFY(pre_old.error().message.contains(
+                "remove it and add neoforge"_L1));
+
+            const auto set_old = InstanceOperations::setComponentVersion(
+                *old_neo, req, u"21.1.1"_s);
+            QVERIFY(!set_old.hasValue());
+            QCOMPARE(set_old.error().kind,
+                     InstanceOperations::ErrorKind::InvalidInput);
+            QVERIFY(set_old.error().message.contains(
+                "remove it and add neoforge"_L1));
+        }
+
+        // Removing old net.neoforged works by exact UID
+        const auto removed =
+            InstanceOperations::removeComponent(*old_neo, u"net.neoforged");
+        QVERIFY(removed.hasValue());
+        QCOMPARE(removed.value(), u"net.neoforged"_s);
+        QCOMPARE(InstanceOperations::listComponents(*old_neo).value().size(),
+                 1);
+    }
+
     void test_failed_component_remove_keeps_patch_and_jarmod()
     {
 #if defined(Q_OS_UNIX)
@@ -892,8 +1228,12 @@ private Q_SLOTS:
             QVERIFY(QFileInfo::exists(jar_path));
             QCOMPARE(FS::read(jar_path).value(), jar_bytes);
 
-            // Patch-only component removal must also fail without deleting patch
-            QVERIFY(!profile->remove(2));
+            // CLI removal path: InstanceOperations::removeComponent must fail without deleting files
+            const auto rm_res = InstanceOperations::removeComponent(
+                *inst, u"org.example.patchonly");
+            QVERIFY(!rm_res.hasValue());
+            QCOMPARE(rm_res.error().kind,
+                     InstanceOperations::ErrorKind::Failed);
             QVERIFY(profile->getComponent(u"org.example.patchonly"_s) !=
                     nullptr);
             QVERIFY(QFileInfo::exists(custom_patch));
@@ -1043,6 +1383,135 @@ private Q_SLOTS:
         const QDir temp_root(FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s));
         QVERIFY(temp_root.entryList(QDir::NoDotAndDotDot | QDir::AllEntries)
                     .isEmpty());
+    }
+
+    void test_component_rollback_revert_and_uid_hardening()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = FS::pathCombine(temp.path(), u"instances"_s);
+        const auto global = makeGlobalSettings(temp.path());
+        QVERIFY(createManualInstance(inst_dir, u"comp-hard"_s,
+                                     u"Comp Hard"_s, u"1.20.4"_s));
+        const QString inst_root = FS::pathCombine(inst_dir, u"comp-hard"_s);
+        const QString pack_path =
+            FS::pathCombine(inst_root, u"mmc-pack.json"_s);
+
+        // 1. addEmptyComponent rejects Windows-invalid chars (<>"|?*) and
+        //    reserved aliases (fabric, forge, minecraft, mc)
+        {
+            InstanceList list(global, inst_dir);
+            QCOMPARE(list.loadList(), InstanceList::NoError);
+            const auto inst = list.getInstanceById(u"comp-hard"_s);
+            QVERIFY(inst != nullptr);
+            for (const QString& bad_uid :
+                 {u"org.bad*uid"_s, u"org.bad?uid"_s, u"org.bad<uid"_s,
+                  u"org.bad>uid"_s, u"org.bad\"uid"_s, u"org.bad|uid"_s,
+                  u"org.bad#uid"_s, u"org.bad\x7f" "uid"_s, u"foo."_s,
+                  u"net.minecraft."_s, u"CON"_s, u"NUL.txt"_s, u"COM1"_s,
+                  u"fabric"_s, u"Forge"_s, u"minecraft"_s, u"mc"_s})
+            {
+                const auto res = InstanceOperations::addEmptyComponent(
+                    *inst, bad_uid, u"Bad"_s);
+                QVERIFY(!res.hasValue());
+                QCOMPARE(res.error().kind,
+                         InstanceOperations::ErrorKind::InvalidInput);
+            }
+            // Case-insensitive collision with installed net.minecraft refused
+            const auto ci_empty = InstanceOperations::addEmptyComponent(
+                *inst, u"NET.MINECRAFT"_s, u"Dup"_s);
+            QVERIFY(!ci_empty.hasValue());
+            QCOMPARE(ci_empty.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+            const auto ci_add = InstanceOperations::validateComponentChange(
+                *inst, u"NET.MINECRAFT"_s, u"1.20.4"_s, false);
+            QVERIFY(!ci_add.hasValue());
+            QCOMPARE(ci_add.error().kind,
+                     InstanceOperations::ErrorKind::AlreadyExists);
+            const auto dot_add = InstanceOperations::validateComponentChange(
+                *inst, u"net.minecraft."_s, u"1.20.4"_s, false);
+            QVERIFY(!dot_add.hasValue());
+            QCOMPARE(dot_add.error().kind,
+                     InstanceOperations::ErrorKind::InvalidInput);
+        }
+
+        // 2. Component::revert() clears stale custom cached metadata AND resets
+        //    m_cachedVersion back to base m_version
+        {
+            const QString custom_patch = FS::pathCombine(
+                inst_root, u"patches"_s, u"net.minecraft.json"_s);
+            QVERIFY(FS::write(
+                custom_patch,
+                R"({"formatVersion":1,"name":"Custom Name","uid":"net.minecraft","version":"1.20.4-custom"})"));
+            QVERIFY(FS::write(
+                pack_path,
+                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true,"cachedVersion":"1.20.4-custom","cachedName":"Stale Custom Name","cachedVolatile":true,"cachedRequires":[{"uid":"org.stale","equals":"1"}],"cachedConflicts":[{"uid":"org.bad"}]}]})"));
+
+            InstanceList list(global, inst_dir);
+            QCOMPARE(list.loadList(), InstanceList::NoError);
+            const auto inst = list.getInstanceById(u"comp-hard"_s);
+            QVERIFY(inst != nullptr);
+            auto* profile = inst->getPackProfile();
+            QVERIFY(profile != nullptr);
+            QVERIFY(profile->ensureLoaded());
+            Component* mc = profile->getComponent(u"net.minecraft"_s);
+            QVERIFY(mc != nullptr);
+            QVERIFY(mc->isCustom());
+            QVERIFY(mc->revert());
+            QVERIFY(!mc->isCustom());
+            QCOMPARE(mc->m_cachedVersion, u"1.20.4"_s);
+            QCOMPARE(mc->getVersion(), u"1.20.4"_s);
+            QVERIFY(mc->m_cachedName.isEmpty());
+            QVERIFY(mc->m_cachedRequires.empty());
+            QVERIFY(mc->m_cachedConflicts.empty());
+            QVERIFY(!mc->m_cachedVolatile);
+        }
+
+        // 3. A3: failed saveNow() rolls back PackProfile so ~PackProfile() does
+        //    not later overwrite mmc-pack.json with uncommitted mutations
+#if defined(Q_OS_UNIX)
+        if (::geteuid() == 0)
+        {
+            return;
+        }
+#endif
+        {
+            QVERIFY(FS::write(
+                pack_path,
+                R"({"formatVersion":1,"components":[{"uid":"net.minecraft","version":"1.20.4","important":true}]})"));
+            {
+                InstanceList list(global, inst_dir);
+                QCOMPARE(list.loadList(), InstanceList::NoError);
+                const auto inst = list.getInstanceById(u"comp-hard"_s);
+                QVERIFY(inst != nullptr);
+                {
+                    const ScopedReadOnlyFile ro_pack(pack_path);
+                    QVERIFY(ro_pack.active);
+                    QVERIFY(!InstanceOperations::addEmptyComponent(
+                                 *inst, u"org.example.fail"_s, u"Fail"_s)
+                                 .hasValue());
+                    QVERIFY(!InstanceOperations::setComponentVersion(
+                                 *inst, u"minecraft"_s, u"1.21.1"_s)
+                                 .hasValue());
+                }
+                // ScopedReadOnlyFile released here; ~InstanceList / ~PackProfile
+                // now runs while mmc-pack.json is writable again!
+                const auto comps = InstanceOperations::listComponents(*inst);
+                QVERIFY(comps.hasValue());
+                QCOMPARE(comps.value().size(), 1);
+                QCOMPARE(comps.value().first().version, u"1.20.4"_s);
+            }
+            InstanceList reloaded(global, inst_dir);
+            QCOMPARE(reloaded.loadList(), InstanceList::NoError);
+            const auto reloaded_inst = reloaded.getInstanceById(u"comp-hard"_s);
+            QVERIFY(reloaded_inst != nullptr);
+            const auto comps =
+                InstanceOperations::listComponents(*reloaded_inst);
+            QVERIFY(comps.hasValue());
+            QCOMPARE(comps.value().size(), 1);
+            QCOMPARE(comps.value().first().uid, u"net.minecraft"_s);
+            QCOMPARE(comps.value().first().version, u"1.20.4"_s);
+        }
     }
 };
 

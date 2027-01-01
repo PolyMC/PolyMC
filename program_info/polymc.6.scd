@@ -117,6 +117,26 @@ only when a name is ambiguous.
 *instance notes* <instance> [<text> | *-f*, *--file*=_PATH_ | *--clear*]
 	Set an instance's notes from inline text or a UTF-8 file, or clear them.
 
+*instance component-list* <instance>
+	List installed components (UID, name, version, flags) for an instance.
+	Read-only.
+
+*instance component-set* <instance> <component> <version> [*--offline*]
+	Change the version of an installed component after verifying it against
+	version metadata. Accepts component UIDs or aliases (*minecraft*, *forge*,
+	*neoforge*, *fabric*, *quilt*, *liteloader*). Deletes any custom patch file
+	for that component after the change is saved. Refuses components that exist
+	only as custom patches, legacy *net.neoforged* components (remove and add
+	*neoforge* instead), and Minecraft changes incompatible with installed
+	loaders, and warns when Minecraft-bound loaders may need updating.
+
+*instance component-add* <instance> <component> [<version>] [*--empty*] [*--name*=_NAME_] [*--offline*]
+	Add a component or mod loader to an instance (verifying the version against
+	version metadata), or create an empty custom patch with *--empty*.
+
+*instance component-remove* <instance> <component>
+	Remove a removable component from an instance.
+
 *instance shortcut* <instance> [*-o*, *--output*=_DIRECTORY_]
 	Create a desktop launch shortcut for an instance in the Desktop folder or
 	the specified output directory. When *-d*/*--dir* is given, the shortcut

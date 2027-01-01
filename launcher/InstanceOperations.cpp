@@ -17,12 +17,17 @@
 
 #include "InstanceOperations.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QObject>
+#include <QUuid>
 
 #include <algorithm>
 #include <utility>
 
+#include "FileSystem.h"
 #include "InstanceList.h"
+#include "Logging.h"
 #include "Version.h"
 #include "icons/IconList.h"
 #include "meta/Version.h"
@@ -51,6 +56,14 @@ OperationError saveSettingsError(const QString& id)
 {
     return {ErrorKind::Failed,
             QObject::tr("Failed to save settings for instance '%1'.").arg(id)};
+}
+
+OperationError saveProfileError(const QString& id)
+{
+    return {
+        ErrorKind::Failed,
+        QObject::tr("Failed to save component profile for instance '%1'.")
+            .arg(id)};
 }
 
 bool hasSingleLineControlChars(QStringView value) noexcept
@@ -96,6 +109,157 @@ bool metaVersionMatchesMinecraft(const Meta::Version& version,
         }
     }
     return false;
+}
+
+OpResult<> ensureInstanceAccessible(const MinecraftInstance& instance,
+                                    bool require_writable, QStringView target)
+{
+    if (!instance.isValid())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInstance,
+            QObject::tr("Instance '%1' is not valid.").arg(instance.id())});
+    }
+    if (require_writable && instance.isRunning())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInstance,
+            QObject::tr("Cannot modify %1 while instance '%2' is running.")
+                .arg(target, instance.id())});
+    }
+    return {};
+}
+
+OpResult<PackProfile*> loadedPackProfile(MinecraftInstance& instance,
+                                         bool require_writable)
+{
+    if (auto ok = ensureInstanceAccessible(instance, require_writable,
+                                           u"components");
+        !ok)
+    {
+        return Unexpected(std::move(ok).error());
+    }
+    auto* profile = instance.getPackProfile();
+    if (!profile)
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInstance,
+            QObject::tr("Instance '%1' has no component profile.")
+                .arg(instance.id())});
+    }
+    if (require_writable && profile->getCurrentTask() != nullptr)
+    {
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            QObject::tr("Component update is already in progress for instance "
+                        "'%1'.")
+                .arg(instance.id())});
+    }
+    if (!profile->ensureLoaded())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            QObject::tr("Failed to load component profile for instance '%1'.")
+                .arg(instance.id())});
+    }
+    return profile;
+}
+
+OpResult<> checkLoaderCompatibilityForProfile(const PackProfile& profile,
+                                              const QString& uid,
+                                              const QString& target_version)
+{
+    if (uid == "net.minecraft"_L1 && !target_version.isEmpty())
+    {
+        const int count = profile.rowCount();
+        for (int i = 0; i < count; ++i)
+        {
+            const Component* comp = profile.getComponent(i);
+            if (!comp || !comp->isEnabled())
+            {
+                continue;
+            }
+            const auto* loader = findModLoader(comp->getID());
+            if (loader &&
+                !isLoaderCompatibleWithMinecraft(*loader, target_version))
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::InvalidInput,
+                    QObject::tr(
+                        "Mod loader '%1' is not supported for Minecraft %2. "
+                        "Remove it before changing the Minecraft version.")
+                        .arg(QString::fromLatin1(loader->name),
+                             target_version)});
+            }
+        }
+        return {};
+    }
+
+    const auto* loader = findModLoader(uid);
+    if (!loader)
+    {
+        return {};
+    }
+    const auto* mc_component = profile.getComponent(u"net.minecraft"_s);
+    if (!mc_component)
+    {
+        return {};
+    }
+    const QString mc_version = effectiveComponentVersion(*mc_component);
+    if (mc_version.isEmpty())
+    {
+        return {};
+    }
+    if (!isLoaderCompatibleWithMinecraft(*loader, mc_version))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Mod loader '%1' is not supported for Minecraft %2.")
+                .arg(QString::fromLatin1(loader->name), mc_version)});
+    }
+    return {};
+}
+
+QStringList collectMinecraftChangeWarnings(const PackProfile& profile,
+                                           const QString& old_mc_version,
+                                           const QString& new_mc_version)
+{
+    QStringList warnings;
+    const int count = profile.rowCount();
+    for (int i = 0; i < count; ++i)
+    {
+        const Component* comp = profile.getComponent(i);
+        if (!comp || !comp->isEnabled())
+        {
+            continue;
+        }
+        const auto* loader = findModLoader(comp->getID());
+        if (!loader)
+        {
+            continue;
+        }
+        bool mismatched_req = false;
+        for (const auto& req : comp->m_cachedRequires)
+        {
+            if (req.uid == "net.minecraft"_L1 && !req.equalsVersion.isEmpty() &&
+                req.equalsVersion != new_mc_version)
+            {
+                mismatched_req = true;
+                break;
+            }
+        }
+        if (mismatched_req ||
+            (loader->filter_by_minecraft && old_mc_version != new_mc_version))
+        {
+            const QString loader_ver = effectiveComponentVersion(*comp);
+            warnings.append(
+                QObject::tr("Warning: installed loader '%1' (%2) may need to "
+                            "be updated for Minecraft %3.")
+                    .arg(QString::fromLatin1(loader->name), loader_ver,
+                         new_mc_version));
+        }
+    }
+    return warnings;
 }
 
 }  // namespace
@@ -148,6 +312,27 @@ bool isLoaderCompatibleWithMinecraft(const ModLoaderDescriptor& loader,
 
 namespace
 {
+OperationError invalidComponentUidError(const QString& uid)
+{
+    return {ErrorKind::InvalidInput,
+            QObject::tr("Invalid component UID '%1'.").arg(uid)};
+}
+
+OperationError componentExistsError(const QString& uid, const QString& inst_id)
+{
+    return {ErrorKind::AlreadyExists,
+            QObject::tr("Component '%1' is already installed on instance '%2'.")
+                .arg(uid, inst_id)};
+}
+
+OperationError componentNotFoundError(const QString& uid,
+                                      const QString& inst_id)
+{
+    return {ErrorKind::NotFound,
+            QObject::tr("Component '%1' is not installed on instance '%2'.")
+                .arg(uid, inst_id)};
+}
+
 Result<BaseVersionPtr> selectLoaderVersion(const Meta::VersionList& list,
                                            const ModLoaderDescriptor& loader,
                                            const QString& mc_version,
@@ -453,6 +638,508 @@ QList<InstanceSummary> listInstances(const InstanceList& list)
     }
     std::sort(out.begin(), out.end(), summaryIdLess);
     return out;
+}
+
+OpResult<QList<ComponentSummary>> listComponents(MinecraftInstance& instance)
+{
+    auto profile_res = loadedPackProfile(instance, false);
+    if (!profile_res)
+    {
+        return Unexpected(std::move(profile_res).error());
+    }
+    const auto* profile = profile_res.value();
+    QList<ComponentSummary> out;
+    const int count = profile->rowCount();
+    out.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const Component* comp = profile->getComponent(i);
+        if (!comp)
+        {
+            continue;
+        }
+        ComponentSummary item;
+        item.uid = comp->getID();
+        item.name = comp->getName();
+        item.version = effectiveComponentVersion(*comp);
+        item.enabled = comp->isEnabled();
+        item.important = comp->m_important;
+        item.dependency_only = comp->m_dependencyOnly;
+        item.custom = comp->isCustom();
+        item.removable = comp->isRemovable();
+        out.append(std::move(item));
+    }
+    return out;
+}
+
+namespace
+{
+struct ValidatedComponentTarget
+{
+    PackProfile* profile = nullptr;
+    QString uid;
+    QString mc_version;
+    const Component* existing = nullptr;
+};
+
+OpResult<> ensureNoExistingPatchFile(const PackProfile& profile,
+                                     const QString& uid)
+{
+    const QString patch_path = profile.patchFilePathForUid(uid);
+    const QFileInfo info(patch_path);
+    if (info.exists() || info.isSymLink() || info.isJunction())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::AlreadyExists,
+            QObject::tr("A custom patch file already exists for component "
+                        "'%1': %2")
+                .arg(uid, patch_path)});
+    }
+    return {};
+}
+
+bool isPortableWindowsReservedName(QStringView uid) noexcept
+{
+    const qsizetype dot = uid.indexOf(u'.');
+    const QStringView stem = (dot >= 0) ? uid.first(dot) : uid;
+    if (stem.compare("CON"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("PRN"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("AUX"_L1, Qt::CaseInsensitive) == 0 ||
+        stem.compare("NUL"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return true;
+    }
+    if (stem.size() == 4)
+    {
+        const QStringView prefix = stem.first(3);
+        const QChar digit = stem.at(3);
+        if (digit >= u'1' && digit <= u'9' &&
+            (prefix.compare("COM"_L1, Qt::CaseInsensitive) == 0 ||
+             prefix.compare("LPT"_L1, Qt::CaseInsensitive) == 0))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isSafeComponentUid(QStringView uid) noexcept
+{
+    if (!FS::isSafeFileName(uid) || hasSingleLineControlChars(uid) ||
+        uid.endsWith(u'.') || isPortableWindowsReservedName(uid))
+    {
+        return false;
+    }
+    for (const QChar ch : uid)
+    {
+        switch (ch.unicode())
+        {
+            case u'<':
+            case u'>':
+            case u'"':
+            case u'|':
+            case u'?':
+            case u'*':
+            case u'#':
+                return false;
+            default:
+                break;
+        }
+    }
+    return true;
+}
+
+bool hasCaseInsensitiveComponent(const PackProfile& profile, QStringView uid)
+{
+    const int count = profile.rowCount();
+    for (int i = 0; i < count; ++i)
+    {
+        if (const Component* comp = profile.getComponent(i);
+            comp && comp->getID().compare(uid, Qt::CaseInsensitive) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isReservedComponentAlias(QStringView uid) noexcept
+{
+    if (uid.compare("minecraft"_L1, Qt::CaseInsensitive) == 0 ||
+        uid.compare("mc"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return true;
+    }
+    for (const auto& loader : k_mod_loaders)
+    {
+        if (uid.compare(loader.name, Qt::CaseInsensitive) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+QString resolveComponentUid(QStringView uid_or_alias)
+{
+    const QString trimmed = uid_or_alias.trimmed().toString();
+    if (trimmed.compare("minecraft"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("mc"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("net.minecraft"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return u"net.minecraft"_s;
+    }
+    if (const auto* loader = findModLoader(trimmed))
+    {
+        return QString::fromLatin1(loader->uid);
+    }
+    return trimmed;
+}
+
+QString resolveProfileComponentUid(const PackProfile& profile,
+                                   QStringView uid_or_alias)
+{
+    const QString trimmed = uid_or_alias.trimmed().toString();
+    if (profile.getComponent(trimmed) != nullptr)
+    {
+        return trimmed;
+    }
+    const QString resolved = resolveComponentUid(trimmed);
+    if (resolved == "net.neoforged.neoforge"_L1 &&
+        profile.getComponent(resolved) == nullptr &&
+        profile.getComponent(u"net.neoforged"_s) != nullptr)
+    {
+        return u"net.neoforged"_s;
+    }
+    return resolved;
+}
+
+OpResult<ValidatedComponentTarget> validateComponentTarget(
+    MinecraftInstance& instance, QStringView uid_or_alias,
+    const QString& version, bool must_exist, bool version_required)
+{
+    const QString raw_uid = uid_or_alias.trimmed().toString();
+    const QString clean_version = version.trimmed();
+    if (!isSafeComponentUid(raw_uid))
+    {
+        return Unexpected(invalidComponentUidError(raw_uid));
+    }
+    if ((version_required && clean_version.isEmpty()) ||
+        (!clean_version.isEmpty() &&
+         (!FS::isSafeFileName(clean_version) ||
+          hasSingleLineControlChars(clean_version))))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Invalid component version '%1'.").arg(clean_version)});
+    }
+
+    auto profile_res = loadedPackProfile(instance, true);
+    if (!profile_res)
+    {
+        return Unexpected(std::move(profile_res).error());
+    }
+    auto* profile = profile_res.value();
+
+    const QString uid = resolveProfileComponentUid(*profile, raw_uid);
+    const Component* existing = profile->getComponent(uid);
+    if (must_exist && !existing)
+    {
+        return Unexpected(componentNotFoundError(uid, instance.id()));
+    }
+    if (must_exist && uid == "net.neoforged"_L1)
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Legacy NeoForge component 'net.neoforged' cannot "
+                        "change versions; remove it and add neoforge.")});
+    }
+    if (!must_exist && existing)
+    {
+        return Unexpected(componentExistsError(uid, instance.id()));
+    }
+    if (!must_exist)
+    {
+        if (auto patch_ok = ensureNoExistingPatchFile(*profile, uid); !patch_ok)
+        {
+            return Unexpected(std::move(patch_ok).error());
+        }
+    }
+    if (must_exist && existing->isCustom() && existing->m_version.isEmpty())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Component '%1' exists only as a custom patch and its "
+                        "version cannot be changed.")
+                .arg(uid)});
+    }
+    if (auto compat =
+            checkLoaderCompatibilityForProfile(*profile, uid, clean_version);
+        !compat)
+    {
+        return Unexpected(std::move(compat).error());
+    }
+
+    QString mc_version;
+    if (const Component* mc = profile->getComponent(u"net.minecraft"_s))
+    {
+        mc_version = effectiveComponentVersion(*mc);
+    }
+    return ValidatedComponentTarget{profile, uid, std::move(mc_version),
+                                    existing};
+}
+
+OpResult<QString> updateComponentVersion(MinecraftInstance& instance,
+                                         QStringView uid_or_alias,
+                                         const QString& version,
+                                         bool must_exist,
+                                         QStringList* warnings)
+{
+    auto target_res = validateComponentTarget(instance, uid_or_alias, version,
+                                              must_exist, true);
+    if (!target_res)
+    {
+        return Unexpected(std::move(target_res).error());
+    }
+    auto target = std::move(target_res).value();
+    auto* profile = target.profile;
+    const QString& uid = target.uid;
+    const QString clean_version = version.trimmed();
+    const Component* existing = target.existing;
+    const QString old_mc_version = target.mc_version;
+
+    const QString patch_path = profile->patchFilePathForUid(uid);
+    QString patch_backup;
+    if (must_exist && existing && existing->isCustom())
+    {
+        const QFileInfo patch_info(patch_path);
+        if (patch_info.exists() || patch_info.isSymLink() ||
+            patch_info.isJunction())
+        {
+            patch_backup = patch_path + u".bak-"_s +
+                           QUuid::createUuid().toString(QUuid::Id128);
+            if (!QFile::rename(patch_path, patch_backup))
+            {
+                return Unexpected(OperationError{
+                    ErrorKind::Failed,
+                    QObject::tr("Failed to update custom patch file '%1'.")
+                        .arg(patch_path)});
+            }
+        }
+    }
+
+    const bool important =
+        (uid == "net.minecraft"_L1) || (existing && existing->m_important);
+    if (!profile->setComponentVersion(uid, clean_version, important))
+    {
+        if (!patch_backup.isEmpty() && !QFile::rename(patch_backup, patch_path))
+        {
+            qCWarning(lcLauncher)
+                << "Failed to restore custom patch backup" << patch_backup
+                << "to" << patch_path;
+        }
+        profile->discardPendingSaveAndReload();
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            must_exist
+                ? QObject::tr("Failed to set version of component '%1'.")
+                      .arg(uid)
+                : QObject::tr("Failed to add component '%1'.").arg(uid)});
+    }
+    if (Component* updated = profile->getComponent(uid);
+        updated && !updated->isCustom())
+    {
+        updated->m_cachedVersion = clean_version;
+    }
+    if (uid == "net.minecraft"_L1)
+    {
+        for (const QString& mapping_uid :
+             {u"net.fabricmc.intermediary"_s, u"org.quiltmc.hashed"_s})
+        {
+            if (Component* mapping = profile->getComponent(mapping_uid);
+                mapping && !mapping->isCustom())
+            {
+                mapping->m_cachedVersion = clean_version;
+            }
+        }
+    }
+    if (!profile->saveNow())
+    {
+        if (!patch_backup.isEmpty() && !QFile::rename(patch_backup, patch_path))
+        {
+            qCWarning(lcLauncher)
+                << "Failed to restore custom patch backup" << patch_backup
+                << "to" << patch_path;
+        }
+        profile->discardPendingSaveAndReload();
+        return Unexpected(saveProfileError(instance.id()));
+    }
+    if (!patch_backup.isEmpty() && !QFile::remove(patch_backup))
+    {
+        qCWarning(lcLauncher)
+            << "Failed to remove custom patch backup" << patch_backup;
+    }
+    if (warnings && uid == "net.minecraft"_L1)
+    {
+        *warnings = collectMinecraftChangeWarnings(*profile, old_mc_version,
+                                                   clean_version);
+    }
+    return uid;
+}
+
+}  // namespace
+
+OpResult<QString> validateComponentChange(MinecraftInstance& instance,
+                                          QStringView uid_or_alias,
+                                          const QString& requested_version,
+                                          bool must_exist,
+                                          QString* out_mc_version)
+{
+    auto target = validateComponentTarget(instance, uid_or_alias,
+                                          requested_version, must_exist,
+                                          must_exist);
+    if (!target)
+    {
+        return Unexpected(std::move(target).error());
+    }
+    if (out_mc_version)
+    {
+        *out_mc_version = std::move(target.value().mc_version);
+    }
+    return std::move(target.value().uid);
+}
+
+OpResult<QString> setComponentVersion(MinecraftInstance& instance,
+                                      QStringView uid_or_alias,
+                                      const QString& version,
+                                      QStringList* warnings)
+{
+    return updateComponentVersion(instance, uid_or_alias, version, true,
+                                  warnings);
+}
+
+OpResult<QString> addComponent(MinecraftInstance& instance,
+                               QStringView uid_or_alias, const QString& version)
+{
+    return updateComponentVersion(instance, uid_or_alias, version, false,
+                                  nullptr);
+}
+
+OpResult<QString> addEmptyComponent(MinecraftInstance& instance,
+                                    QStringView uid, QStringView name)
+{
+    const QString clean_uid = uid.trimmed().toString();
+    const QString clean_name = name.trimmed().toString();
+    if (!isSafeComponentUid(clean_uid))
+    {
+        return Unexpected(invalidComponentUidError(clean_uid));
+    }
+    if (isReservedComponentAlias(clean_uid))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Component UID '%1' is a reserved alias; use a "
+                        "reverse-domain UID instead.")
+                .arg(clean_uid)});
+    }
+    if (clean_name.isEmpty() || hasSingleLineControlChars(clean_name))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::InvalidInput,
+            QObject::tr("Component name must not be empty or contain control "
+                        "characters.")});
+    }
+
+    auto profile_res = loadedPackProfile(instance, true);
+    if (!profile_res)
+    {
+        return Unexpected(std::move(profile_res).error());
+    }
+    auto* profile = profile_res.value();
+
+    if (profile->getComponent(clean_uid) != nullptr ||
+        hasCaseInsensitiveComponent(*profile, clean_uid))
+    {
+        return Unexpected(componentExistsError(clean_uid, instance.id()));
+    }
+    if ((clean_uid.compare("net.neoforged"_L1, Qt::CaseInsensitive) == 0 &&
+         hasCaseInsensitiveComponent(*profile, u"net.neoforged.neoforge")) ||
+        (clean_uid.compare("net.neoforged.neoforge"_L1, Qt::CaseInsensitive) ==
+             0 &&
+         hasCaseInsensitiveComponent(*profile, u"net.neoforged")))
+    {
+        return Unexpected(componentExistsError(clean_uid, instance.id()));
+    }
+    if (auto patch_ok = ensureNoExistingPatchFile(*profile, clean_uid);
+        !patch_ok)
+    {
+        return Unexpected(std::move(patch_ok).error());
+    }
+    if (!profile->installEmpty(clean_uid, clean_name))
+    {
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            QObject::tr("Failed to install empty component '%1'.")
+                .arg(clean_uid)});
+    }
+    if (!profile->saveNow())
+    {
+        const QString patch_path = profile->patchFilePathForUid(clean_uid);
+        if (!QFile::remove(patch_path))
+        {
+            qCWarning(lcLauncher)
+                << "Failed to remove uncommitted empty patch file"
+                << patch_path;
+        }
+        profile->discardPendingSaveAndReload();
+        return Unexpected(saveProfileError(instance.id()));
+    }
+    return clean_uid;
+}
+
+OpResult<QString> removeComponent(MinecraftInstance& instance,
+                                  QStringView uid_or_alias)
+{
+    const QString raw_uid = uid_or_alias.trimmed().toString();
+    if (!isSafeComponentUid(raw_uid))
+    {
+        return Unexpected(invalidComponentUidError(raw_uid));
+    }
+
+    auto profile_res = loadedPackProfile(instance, true);
+    if (!profile_res)
+    {
+        return Unexpected(std::move(profile_res).error());
+    }
+    auto* profile = profile_res.value();
+
+    const QString uid = resolveProfileComponentUid(*profile, raw_uid);
+    const Component* existing = profile->getComponent(uid);
+    if (!existing)
+    {
+        return Unexpected(componentNotFoundError(uid, instance.id()));
+    }
+    if (!existing->isRemovable())
+    {
+        return Unexpected(OperationError{
+            ErrorKind::NotRemovable,
+            QObject::tr("Component '%1' cannot be removed because it is "
+                        "marked important.")
+                .arg(uid)});
+    }
+    if (!profile->remove(uid))
+    {
+        profile->discardPendingSaveAndReload();
+        return Unexpected(OperationError{
+            ErrorKind::Failed,
+            QObject::tr("Failed to remove component '%1'.").arg(uid)});
+    }
+    if (!profile->saveNow())
+    {
+        profile->discardPendingSaveAndReload();
+        return Unexpected(saveProfileError(instance.id()));
+    }
+    return uid;
 }
 
 }  // namespace InstanceOperations

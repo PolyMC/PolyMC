@@ -290,9 +290,10 @@ private Q_SLOTS:
         QVERIFY(registry.hasGroup(u"instance"_s));
         const QList<Cli::Command*> actions =
             registry.actionsInGroup(u"instance"_s);
-        QCOMPARE(actions.size(), 9);
+        QCOMPARE(actions.size(), 13);
 
-        const QStringList readonly_actions = {u"list"_s, u"shortcut"_s};
+        const QStringList readonly_actions = {
+            u"list"_s, u"component-list"_s, u"shortcut"_s};
         for (const Cli::Command* cmd : actions)
         {
             const bool expected_mutating =
@@ -311,6 +312,7 @@ private Q_SLOTS:
         QVERIFY(group_help.contains("list"_L1));
         QVERIFY(group_help.contains("create"_L1));
         QVERIFY(group_help.contains("delete"_L1));
+        QVERIFY(group_help.contains("component-set"_L1));
         QVERIFY(group_help.contains("shortcut"_L1));
 
         // Unknown action produces UsageError with JSON error shape
@@ -563,7 +565,7 @@ private Q_SLOTS:
         QVERIFY(clone_inst->notes().isEmpty());
     }
 
-    void test_shortcut_and_delete()
+    void test_components_shortcut_and_delete()
     {
         CliTestEnv env;
         QVERIFY(env.init());
@@ -574,6 +576,53 @@ private Q_SLOTS:
         QVERIFY(createManualInstance(env.inst_dir, u"pack1"_s, u"Pack One"_s,
                                      u"1.20.4"_s));
         QVERIFY(env.load());
+
+        // Component add (auto-resolved offline loader), set, list, empty, remove
+        const auto comp_add = env.run(
+            {u"--json"_s, u"instance"_s, u"component-add"_s, u"pack1"_s,
+             u"fabric"_s, u"--offline"_s});
+        QCOMPARE(comp_add.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(comp_add.stdout_bytes)
+                     .object()
+                     .value("version"_L1)
+                     .toString(),
+                 u"0.16.5"_s);
+
+        const auto comp_set = env.run(
+            {u"--json"_s, u"instance"_s, u"component-set"_s, u"pack1"_s,
+             u"fabric"_s, u"0.16.0"_s, u"--offline"_s});
+        QCOMPARE(comp_set.exit_code, Cli::ExitCode::Success);
+
+        const auto comp_empty = env.run(
+            {u"--json"_s, u"instance"_s, u"component-add"_s, u"pack1"_s,
+             u"org.example.patch"_s, u"--empty"_s, u"--name"_s,
+             u"Custom Patch"_s});
+        QCOMPARE(comp_empty.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(comp_empty.stdout_bytes)
+                     .object()
+                     .value("empty"_L1)
+                     .toBool(),
+                 true);
+
+        const auto comp_list = env.run(
+            {u"--json"_s, u"instance"_s, u"component-list"_s, u"pack1"_s});
+        QCOMPARE(comp_list.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(comp_list.stdout_bytes)
+                     .object()
+                     .value("components"_L1)
+                     .toArray()
+                     .size(),
+                 3);
+
+        // Removing net.minecraft must fail; removing fabric succeeds
+        QCOMPARE(env.run({u"instance"_s, u"component-remove"_s, u"pack1"_s,
+                          u"minecraft"_s})
+                     .exit_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(env.run({u"instance"_s, u"component-remove"_s, u"pack1"_s,
+                          u"fabric"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
 
         // Shortcut (relative output dir against m_original_cwd)
         const QString rel_out = u"shortcuts"_s;
@@ -676,6 +725,8 @@ private Q_SLOTS:
                                      u"1.20.4"_s));
         const QString inst_root = FS::pathCombine(env.inst_dir, u"ro-pack"_s);
         const QString cfg_path = FS::pathCombine(inst_root, u"instance.cfg"_s);
+        const QString pack_path =
+            FS::pathCombine(inst_root, u"mmc-pack.json"_s);
         const QString groups_path =
             FS::pathCombine(env.inst_dir, u"instgroups.json"_s);
         QVERIFY(
@@ -701,7 +752,84 @@ private Q_SLOTS:
                      Cli::ExitCode::GeneralFailure);
         }
 
-        // 2. Read-only instgroups.json -> group, create -g, copy -g fail with exit 1
+        // 2. Read-only mmc-pack.json -> component-set, component-add, and component-remove fail with exit 1
+        {
+            const QString mc_patch = FS::pathCombine(inst_root, u"patches"_s,
+                                                     u"net.minecraft.json"_s);
+            const QByteArray mc_patch_body =
+                R"({"formatVersion":1,"name":"Custom MC","uid":"net.minecraft","version":"1.20.4-custom"})";
+            QVERIFY(FS::write(mc_patch, mc_patch_body).hasValue());
+
+            const QString jar_path =
+                FS::pathCombine(inst_root, u"jarmods"_s, u"x.jar"_s);
+            const QByteArray jar_body = "jar-payload";
+            QVERIFY(FS::write(jar_path, jar_body));
+            const QString jm_patch =
+                FS::pathCombine(inst_root, u"patches"_s, u"jm.x.json"_s);
+            const QByteArray jm_patch_body = R"({
+                "formatVersion": 1,
+                "name": "JM X",
+                "uid": "jm.x",
+                "jarMods": [
+                    {
+                        "MMC-displayname": "x",
+                        "MMC-filename": "x.jar",
+                        "MMC-hint": "local",
+                        "name": "org.multimc.jarmods:x:1"
+                    }
+                ]
+            })";
+            QVERIFY(FS::write(jm_patch, jm_patch_body));
+            const QByteArray pack_with_jm = R"({
+                "formatVersion": 1,
+                "components": [
+                    {"uid": "net.minecraft", "version": "1.20.4", "important": true},
+                    {"uid": "jm.x", "cachedName": "JM X"}
+                ]
+            })";
+            QVERIFY(FS::write(pack_path, pack_with_jm));
+            QCOMPARE(env.list->loadList(), InstanceList::NoError);
+
+            const ScopedReadOnlyFile ro_pack(pack_path);
+            QVERIFY(ro_pack.active);
+
+            const auto cset = env.run(
+                {u"--json"_s, u"instance"_s, u"component-set"_s, u"ro-pack"_s,
+                 u"minecraft"_s, u"1.21.1"_s, u"--offline"_s});
+            QCOMPARE(cset.exit_code, Cli::ExitCode::GeneralFailure);
+            QVERIFY(QFileInfo::exists(mc_patch));
+            QCOMPARE(FS::read(mc_patch).value(), mc_patch_body);
+
+            const auto cadd = env.run(
+                {u"--json"_s, u"instance"_s, u"component-add"_s, u"ro-pack"_s,
+                 u"org.example.ro"_s, u"--empty"_s});
+            QCOMPARE(cadd.exit_code, Cli::ExitCode::GeneralFailure);
+            QVERIFY(!QFileInfo::exists(FS::pathCombine(
+                inst_root, u"patches"_s, u"org.example.ro.json"_s)));
+
+            const auto crm = env.run(
+                {u"--json"_s, u"instance"_s, u"component-remove"_s,
+                 u"ro-pack"_s, u"jm.x"_s});
+            QCOMPARE(crm.exit_code, Cli::ExitCode::GeneralFailure);
+            QVERIFY(QFileInfo::exists(jm_patch));
+            QCOMPARE(FS::read(jm_patch).value(), jm_patch_body);
+            QVERIFY(QFileInfo::exists(jar_path));
+            QCOMPARE(FS::read(jar_path).value(), jar_body);
+        }
+
+        // Verify empty explicit version rejected with UsageError
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"ro-pack"_s, u"fabric"_s, QString(),
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"ro-pack"_s, u"minecraft"_s, u"   "_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+
+        // 3. Read-only instgroups.json -> group, create -g, copy -g fail with exit 1
         {
             const ScopedReadOnlyFile ro_groups(groups_path);
             QVERIFY(ro_groups.active);
@@ -839,6 +967,121 @@ private Q_SLOTS:
              u"--permanent"_s});
         QCOMPARE(del_a1.exit_code, Cli::ExitCode::Success);
         QVERIFY(env.list->getInstanceById(u"A(1)"_s) == nullptr);
+    }
+
+    void test_component_version_and_loader_validation()
+    {
+        CliTestEnv env;
+        QVERIFY(env.init());
+        QVERIFY(createManualInstance(env.inst_dir, u"fabric-pack"_s,
+                                     u"Fabric Pack"_s, u"1.20.4"_s));
+        QVERIFY(createManualInstance(env.inst_dir, u"forge-pack"_s,
+                                     u"Forge Pack"_s, u"1.20.1"_s));
+        QVERIFY(env.load());
+
+        // Nonexistent versions must be rejected on component-add and component-set
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"fabric-pack"_s, u"minecraft"_s, u"9.99.99"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::NotFound);
+
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"fabric-pack"_s, u"fabric"_s, u"77.0-nope"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::NotFound);
+
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"forge-pack"_s, u"forge"_s, u"47.0-nope"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::NotFound);
+
+        // Existing Forge version for wrong MC (49.0.30 is for 1.20.4, pack is 1.20.1)
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"forge-pack"_s, u"forge"_s, u"49.0.30"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+
+        // Valid explicit versions succeed
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"fabric-pack"_s, u"fabric"_s, u"0.16.5"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"fabric-pack"_s, u"fabric"_s, u"77.0-nope"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"fabric-pack"_s, u"fabric"_s, u"0.16.0"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+
+        // Changing MC to 1.8.9 while Fabric is installed must fail (Fabric needs >= 1.14)
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-set"_s,
+                          u"fabric-pack"_s, u"minecraft"_s, u"1.8.9"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::UsageError);
+        const auto fabric_comps = env.run(
+            {u"--json"_s, u"instance"_s, u"component-list"_s, u"fabric-pack"_s});
+        QCOMPARE(fabric_comps.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(fabric_comps.stdout_bytes)
+                     .object()
+                     .value("components"_L1)
+                     .toArray()
+                     .at(0)
+                     .toObject()
+                     .value("version"_L1)
+                     .toString(),
+                 u"1.20.4"_s);
+
+        // Changing MC on a Forge instance warns about Forge needing update
+        QCOMPARE(env.run({u"--json"_s, u"instance"_s, u"component-add"_s,
+                          u"forge-pack"_s, u"forge"_s, u"47.2.0"_s,
+                          u"--offline"_s})
+                     .exit_code,
+                 Cli::ExitCode::Success);
+        const auto mc_upgrade = env.run(
+            {u"--json"_s, u"instance"_s, u"component-set"_s, u"forge-pack"_s,
+             u"minecraft"_s, u"1.20.4"_s, u"--offline"_s});
+        QCOMPARE(mc_upgrade.exit_code, Cli::ExitCode::Success);
+        QVERIFY(mc_upgrade.stderr_bytes.contains("forge"));
+
+        // Legacy net.neoforged: component-set refuses with exit 2; component-add uses new UID
+        QVERIFY(createManualInstance(env.inst_dir, u"neo-old"_s, u"Neo Old"_s,
+                                     u"1.20.1"_s, u"net.neoforged"_s,
+                                     u"47.1.105"_s));
+        QVERIFY(createManualInstance(env.inst_dir, u"neo-new"_s, u"Neo New"_s,
+                                     u"1.21.1"_s));
+        QCOMPARE(env.list->loadList(), InstanceList::NoError);
+
+        const auto neo_set = env.run(
+            {u"--json"_s, u"instance"_s, u"component-set"_s, u"neo-old"_s,
+             u"net.neoforged"_s, u"21.1.1"_s, u"--offline"_s});
+        QCOMPARE(neo_set.exit_code, Cli::ExitCode::UsageError);
+        QVERIFY(parseSingleJson(neo_set.stdout_bytes)
+                    .object()
+                    .value("error"_L1)
+                    .toObject()
+                    .value("message"_L1)
+                    .toString()
+                    .contains("remove it and add neoforge"_L1));
+
+        const auto neo_add = env.run(
+            {u"--json"_s, u"instance"_s, u"component-add"_s, u"neo-new"_s,
+             u"net.neoforged"_s, u"21.1.1"_s, u"--offline"_s});
+        QCOMPARE(neo_add.exit_code, Cli::ExitCode::Success);
+        QCOMPARE(parseSingleJson(neo_add.stdout_bytes)
+                     .object()
+                     .value("uid"_L1)
+                     .toString(),
+                 u"net.neoforged.neoforge"_s);
     }
 
 };

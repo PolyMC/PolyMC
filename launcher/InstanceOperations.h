@@ -60,6 +60,8 @@ enum class ErrorKind
 {
     InvalidInput,
     NotFound,
+    AlreadyExists,
+    NotRemovable,
     InvalidInstance,
     Failed
 };
@@ -113,5 +115,33 @@ struct InstanceSummary
     const InstanceList& list, const MinecraftInstance& instance);
 [[nodiscard]] QList<InstanceSummary> listInstances(const InstanceList& list);
 
+struct ComponentSummary
+{
+    QString uid;
+    QString name;
+    QString version;
+    bool enabled = true;
+    bool important = false;
+    bool dependency_only = false;
+    bool custom = false;
+    bool removable = true;
+};
+
+[[nodiscard]] OpResult<QString> validateComponentChange(
+    MinecraftInstance& instance, QStringView uid_or_alias,
+    const QString& requested_version, bool must_exist,
+    QString* out_mc_version = nullptr);
+[[nodiscard]] OpResult<QList<ComponentSummary>> listComponents(
+    MinecraftInstance& instance);
+[[nodiscard]] OpResult<QString> setComponentVersion(
+    MinecraftInstance& instance, QStringView uid_or_alias,
+    const QString& version, QStringList* warnings = nullptr);
+[[nodiscard]] OpResult<QString> addComponent(
+    MinecraftInstance& instance, QStringView uid_or_alias,
+    const QString& version);
+[[nodiscard]] OpResult<QString> addEmptyComponent(
+    MinecraftInstance& instance, QStringView uid, QStringView name);
+[[nodiscard]] OpResult<QString> removeComponent(
+    MinecraftInstance& instance, QStringView uid_or_alias);
 
 }  // namespace InstanceOperations
