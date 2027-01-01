@@ -209,6 +209,53 @@ only when a name is ambiguous.
 	the caller's working directory. Ctrl+C cancellation exits with status *1*
 	and sets *error.details.reason* to *cancelled*.
 
+*mod* <action> ...
+	Manage loader mods for an instance. Actions: *search*, *list*, *add*,
+	*update*, *enable*, *disable*, *remove*.
+
+	Here and in *resourcepack*, *texturepack*, *shaderpack*, *datapack*,
+	*world*, and *server*, <instance> (and *--instance*) accepts an instance
+	ID, *id:<ID>*, or exact display name; an ambiguous match fails with
+	status *2* and lists the matching IDs.
+
+	- *search* [query] [--provider modrinth|curseforge] [--source source]
+	  [--instance instance] [--mc-version version] [--loader loader]... [--sort field]
+	  [--offset n] [--limit n] [--open-source]
+	- *list* <instance> [--enabled|--disabled]
+	- *add* <instance> <target>... [--file] [--provider modrinth|curseforge]
+	  [--source source] [--version id] [--mc-version version]
+	  [--loader loader]... [--channel release|beta|alpha]... [--no-deps]
+	  [--allow-no-loader]
+	- *update* <instance> [item...] [--dry-run]
+	  [--metadata-provider modrinth|curseforge] [--metadata-source source]
+	  [--try-other-provider] [--include-locked] [--no-deps]
+	  (*--dry-run* cannot be combined with *--metadata-provider* or
+	  *--metadata-source* because metadata generation writes index files)
+	- *enable* <instance> <item>...
+	- *disable* <instance> <item>...
+	- *remove* <instance> <item>... -y/--yes
+
+*resourcepack* <action> ...
+	Manage resource packs for an instance. Supports the same actions and
+	options as *mod*, except mod-only *--loader*, *--allow-no-loader*, and
+	*--no-deps*.
+
+*texturepack* <action> ...
+	Manage legacy texture packs for an instance (*search*, *list*, *add*,
+	*enable*, *disable*, *remove*). *update* is not available because legacy
+	texture pack folders are not metadata-indexed in PolyMC; remote search
+	and download use the resource pack category on Modrinth and CurseForge.
+
+*shaderpack* <action> ...
+	Manage shader packs for an instance. Supports the same actions and
+	options as *resourcepack*.
+
+*datapack* <action> ...
+	Manage data packs for a world. Supports the same actions and options as
+	*resourcepack*. All instance actions (*list*, *add*, *update*, *enable*,
+	*disable*, *remove*) require *-w, --world* <world> (exact folder name or
+	unique display name).
+
 *world* <action> ...
 	Inspect worlds in an instance.
 

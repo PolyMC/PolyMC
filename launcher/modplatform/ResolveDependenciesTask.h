@@ -55,6 +55,16 @@ public:
                             QList<Mod*> installed);
     ~ResolveDependenciesTask() override;
 
+    void setTarget(QString mc_version, ModPlatform::ModLoaderTypes loaders);
+    const QString& targetMcVersion() const
+    {
+        return m_minecraft_version;
+    }
+    ModPlatform::ModLoaderTypes targetLoaders() const
+    {
+        return m_loaders;
+    }
+
     const QList<Resolved>& resolved() const
     {
         return m_resolved;
@@ -121,6 +131,9 @@ private:
 
     QString m_minecraft_version;
     ModPlatform::ModLoaderTypes m_loaders;
+    QString m_target_mc_version;
+    ModPlatform::ModLoaderTypes m_target_loaders = ModPlatform::Unspecified;
+    bool m_has_target_override = false;
 
     QList<Pending> m_pending;
     // Projects installed, picked or looked at already

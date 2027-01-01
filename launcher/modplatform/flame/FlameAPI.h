@@ -31,12 +31,30 @@ public:
         const QByteArray& response);
 
     NetJob::Ptr getProjects(QStringList addons) const override;
+    QString getProjectBySlugURL(const QString& slug, ResourceType type) const;
+    NetJob::Ptr getProjectBySlug(const QString& slug, ResourceType type) const;
     NetJob::Ptr searchModpacks(const QString& query) const;
 
     bool supportsModLoader(ModLoaderType type) const noexcept override;
     NetJob::Ptr getCategories(ResourceType type) const override;
     [[nodiscard]] Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const override;
+
+    static int getClassId(ResourceType type) noexcept
+    {
+        // https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true
+        switch (type)
+        {
+            case ResourcePack:
+                return 12;
+            case ShaderPack:
+                return 6552;
+            case DataPack:
+                return 6945;
+            default:
+                return 6;
+        }
+    }
 
     static int getMappedModLoader(ModLoaderType loader) noexcept;
     static QStringList getModLoaderIds(ModLoaderTypes loaders);
@@ -57,22 +75,6 @@ private:
                : sorting == QLatin1StringView("Category")       ? 7
                : sorting == QLatin1StringView("GameVersion")    ? 8
                                                                 : 1;
-    }
-
-    static inline int getClassId(ResourceType type) noexcept
-    {
-        // https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true
-        switch (type)
-        {
-            case ResourcePack:
-                return 12;
-            case ShaderPack:
-                return 6552;
-            case DataPack:
-                return 6945;
-            default:
-                return 6;
-        }
     }
 
     QString getModSearchURL(SearchArgs& args) const override;

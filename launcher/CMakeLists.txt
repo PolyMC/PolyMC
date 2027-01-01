@@ -38,6 +38,7 @@ set(LAUNCHER_SOURCES
     VersionProxyModel.cpp
     cli/AccountCommands.cpp
     cli/Command.cpp
+    cli/ContentCommands.cpp
     cli/InfoCommand.cpp
     cli/InstanceCommands.cpp
     cli/InstanceLookup.cpp
@@ -117,6 +118,8 @@ set(LAUNCHER_SOURCES
     minecraft/mod/tasks/ModParse.cpp
     minecraft/services/ProfileServices.cpp
     modplatform/CheckUpdateTask.h
+    modplatform/ContentTasks.cpp
+    modplatform/ContentUtils.cpp
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp
     modplatform/ResolveDependenciesTask.cpp
