@@ -96,9 +96,56 @@ public: /* methods */
         return m_pid;
     }
 
-    void markGameLaunched() noexcept
+    void setHeadless(bool headless) noexcept
     {
-        m_game_launched = true;
+        m_headless = headless;
+    }
+
+    [[nodiscard]] bool isHeadless() const noexcept
+    {
+        return m_headless;
+    }
+
+    void markGameLaunched();
+
+    [[nodiscard]] bool gameLaunched() const noexcept
+    {
+        return m_game_launched;
+    }
+
+    void markGameFinished() noexcept
+    {
+        m_game_finished = true;
+    }
+
+    [[nodiscard]] bool gameFinished() const noexcept
+    {
+        return m_game_finished;
+    }
+
+    void setGameAborted(bool aborted) noexcept
+    {
+        m_game_aborted = aborted;
+    }
+
+    [[nodiscard]] bool gameAborted() const noexcept
+    {
+        return m_game_aborted;
+    }
+
+    [[nodiscard]] bool wasAborted() const noexcept
+    {
+        return m_was_aborted;
+    }
+
+    void setProcessCrashed(bool crashed) noexcept
+    {
+        m_process_crashed = crashed;
+    }
+
+    [[nodiscard]] bool processCrashed() const noexcept
+    {
+        return m_process_crashed;
     }
 
     void setExitCode(int code) noexcept
@@ -134,6 +181,8 @@ public: /* methods */
 
     bool canAbort() const override;
 
+    [[nodiscard]] bool requestGameStop();
+
     /**
      * @brief pause or resume the running game
      */
@@ -163,6 +212,10 @@ Q_SIGNALS:
 
     void requestLogging();
 
+    void logLineAdded(const QString& line, MessageLevel::Enum level);
+
+    void gameStarted(qint64 pid);
+
 public Q_SLOTS:
     void onLogLines(const QStringList& lines,
                     MessageLevel::Enum level = MessageLevel::Launcher);
@@ -189,9 +242,14 @@ protected: /* data */
     int currentStep = -1;
     State state = NotStarted;
     qint64 m_pid = -1;
+    bool m_headless = false;
     bool m_game_launched = false;
+    bool m_game_finished = false;
+    bool m_game_aborted = false;
     bool m_failed = false;
     bool m_was_aborted = false;
+    bool m_abort_pending = false;
+    bool m_process_crashed = false;
     bool m_has_exit_code = false;
     int m_exit_code = 0;
     QString m_fail_reason;

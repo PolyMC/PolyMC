@@ -28,7 +28,9 @@ install and remove mods by simply dragging and dropping.
 	Launch the instance specified by INSTANCE_ID.
 
 *-s, --server*=ADDRESS
-	Join the specified server ADDRESS on launch (only valid in combination with --launch).
+	Join the Minecraft server specified by ADDRESS on launch (only valid in
+	combination with --launch). Accepted forms are _host_, _host:port_,
+	_[ipv6]_, and _[ipv6]:port_, with port in 1..65535.
 
 *-a, --profile*=PROFILE
 	Use the account specified by PROFILE (only valid in combination with --launch).

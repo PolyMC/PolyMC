@@ -155,7 +155,7 @@ bool AccountTask::abort()
 
 void AccountTask::executeTask()
 {
-    if (m_current_stage != Stage::None)
+    if (!isRunning() || m_current_stage != Stage::None)
     {
         return;
     }

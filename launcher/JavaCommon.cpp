@@ -40,38 +40,42 @@
 
 using namespace Qt::StringLiterals;
 
-bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
+Result<> JavaCommon::validateJVMArgs(const QString& args)
 {
     if (args.contains("-XX:PermSize="_L1) || args.contains("-Xms"_L1) ||
         args.contains("-Xmx"_L1) || args.contains("-XX:MaxHeapSize"_L1) ||
         args.contains("-XX:InitialHeapSize"_L1))
     {
-        const QString warning_message = QObject::tr(
+        return Unexpected(QObject::tr(
             "You tried to manually set a JVM memory option (using "
             "\"-XX:PermSize\", \"-XX:MaxHeapSize\", \"-XX:InitialHeapSize\", "
             "\"-Xmx\" or \"-Xms\").\n"
             "There are dedicated boxes for these in the settings (Java tab, in "
             "the Memory group at the top).\n"
             "This message will be displayed until you remove them from the JVM "
-            "arguments.");
-        CustomMessageBox::selectable(parent,
-                                     QObject::tr("JVM arguments warning"),
-                                     warning_message, QMessageBox::Warning)
-            ->exec();
-        return false;
+            "arguments."));
     }
     // block lunacy with passing required version to the JVM
     if (args.contains("-version:"_L1))
     {
-        const QString warning_message = QObject::tr(
+        return Unexpected(QObject::tr(
             "You tried to pass required Java version argument to the JVM "
             "(using \"-version:xxx\"). This is not safe and will not be "
             "allowed.\n"
             "This message will be displayed until you remove this from the JVM "
-            "arguments.");
+            "arguments."));
+    }
+    return {};
+}
+
+bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
+{
+    const auto res = validateJVMArgs(args);
+    if (!res)
+    {
         CustomMessageBox::selectable(parent,
                                      QObject::tr("JVM arguments warning"),
-                                     warning_message, QMessageBox::Warning)
+                                     res.error(), QMessageBox::Warning)
             ->exec();
         return false;
     }

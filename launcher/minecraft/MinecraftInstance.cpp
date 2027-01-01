@@ -507,8 +507,20 @@ bool MinecraftInstance::supportsDemo() const
     {
         qCWarning(lcMinecraft) << res.error();
     }
-    const Version instance_version{
-        m_components->getComponentVersion(u"net.minecraft"_s)};
+    QString mc_version = m_components->getComponentVersion(u"net.minecraft"_s);
+    if (mc_version.isEmpty())
+    {
+        if (const auto* component =
+                m_components->getComponent(u"net.minecraft"_s))
+        {
+            mc_version = component->m_version;
+        }
+    }
+    if (mc_version.isEmpty())
+    {
+        return false;
+    }
+    const Version instance_version{mc_version};
     return instance_version >= Version(u"1.3.1"_s);
 }
 
