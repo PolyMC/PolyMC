@@ -2957,6 +2957,29 @@ void removeExistingForMerge(const fs::path& target,
     }
 #endif
 }
+
+bool isJunctionEntry(const fs::path& path) noexcept
+{
+#if defined Q_OS_WIN32
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES ||
+        (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
+    {
+        return false;
+    }
+    WIN32_FIND_DATAW find_data{};
+    HANDLE handle = FindFirstFileW(path.c_str(), &find_data);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
+    FindClose(handle);
+    return find_data.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT;
+#else
+    (void)path;
+    return false;
+#endif
+}
 }  // namespace
 
 bool mergeFolders(const QString& destination, const QString& source) noexcept
@@ -3014,6 +3037,13 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
             }
 
             const fs::path child_dst = dst_dir / name;
+            if (isJunctionEntry(entry.path()))
+            {
+                qCWarning(lcFS)
+                    << "Skipping junction during folder merge:"
+                    << toQString(entry.path());
+                continue;
+            }
             entries.push_back({entry, child_dst});
 
             std::error_code type_ec;

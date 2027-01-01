@@ -143,12 +143,22 @@ void InstanceStaging::childSucceeded()
     const unsigned sleep_time = m_backoff;
     const unsigned next_backoff = m_backoff * 2;
     m_backoff = qMin(next_backoff, k_max_backoff);
-    if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
-                                       m_group_name,
-                                       m_child->shouldOverride(),
-                                       m_child->targetInstanceId()))
+    bool permanent_failure = false;
+    if (m_parent->commitStagedInstance(
+            m_staging_path, m_instance_name, m_group_name,
+            m_child->shouldOverride(), m_child->targetInstanceId(),
+            &permanent_failure, &m_worlds_preserved))
     {
         emitSucceeded();
+        return;
+    }
+
+    if (permanent_failure)
+    {
+        m_parent->destroyStagingPath(m_staging_path);
+        emitFailed(
+            tr("Failed to commit instance because existing worlds could not "
+               "be safely preserved."));
         return;
     }
 

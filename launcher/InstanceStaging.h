@@ -63,4 +63,5 @@ private:
     InstanceName m_instance_name;
     QString m_group_name;
     QTimer m_backoff_timer;
+    bool m_worlds_preserved = false;
 };

@@ -143,7 +143,8 @@ bool isInstanceSavesDirName(QStringView name) noexcept
 }
 
 bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
-                                      const QString& src_game_path)
+                                      const QString& src_game_path,
+                                      bool* permanent_failure)
 {
     constexpr QDir::Filters k_all_entries =
         QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
@@ -162,6 +163,10 @@ bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
         qCWarning(lcLauncher)
             << "Refusing to overwrite symlinked or junctioned game directory"
             << dst_game_path;
+        if (permanent_failure != nullptr)
+        {
+            *permanent_failure = true;
+        }
         return false;
     }
 
@@ -173,6 +178,10 @@ bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
         qCWarning(lcLauncher)
             << "Refusing to replace existing game directory" << dst_game_path
             << "with non-directory staged entry" << src_game_path;
+        if (permanent_failure != nullptr)
+        {
+            *permanent_failure = true;
+        }
         return false;
     }
 
@@ -251,8 +260,26 @@ bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
             QDir(src_saves_path).entryInfoList(k_all_entries);
         for (const QFileInfo& staged_world : staged_worlds)
         {
-            if (existing_world_names.contains(
-                    staged_world.fileName().toCaseFolded()))
+            bool collides = existing_world_names.contains(
+                staged_world.fileName().toCaseFolded());
+            if (!collides)
+            {
+                // Probe the filesystem directly as well to catch Unicode
+                // normalization equivalence (e.g. APFS NFC/NFD) and Windows
+                // NTFS 8.3 short-name / trailing-dot aliases.
+                for (const QFileInfo& dst_saves : dst_saves_entries)
+                {
+                    const QFileInfo dst_probe(FS::pathCombine(
+                        dst_saves.filePath(), staged_world.fileName()));
+                    if (dst_probe.exists() || dst_probe.isSymLink() ||
+                        dst_probe.isJunction())
+                    {
+                        collides = true;
+                        break;
+                    }
+                }
+            }
+            if (collides)
             {
                 qCDebug(lcLauncher)
                     << "Preserving existing world" << staged_world.fileName()
@@ -275,7 +302,8 @@ bool preserveExistingWorldsForGameDir(const QString& dst_game_path,
     return true;
 }
 
-bool preserveExistingWorlds(const QString& destination, const QString& staging)
+bool preserveExistingWorlds(const QString& destination, const QString& staging,
+                            bool* permanent_failure)
 {
     constexpr QDir::Filters k_all_entries =
         QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
@@ -332,6 +360,10 @@ bool preserveExistingWorlds(const QString& destination, const QString& staging)
             qCWarning(lcLauncher)
                 << "Refusing to merge mismatched staged game directory"
                 << src_entry.filePath() << "into" << destination;
+            if (permanent_failure != nullptr)
+            {
+                *permanent_failure = true;
+            }
             return false;
         }
     }
@@ -347,7 +379,8 @@ bool preserveExistingWorlds(const QString& destination, const QString& staging)
                     src_norm, Qt::CaseInsensitive) == 0)
             {
                 if (!preserveExistingWorldsForGameDir(dst_entry.filePath(),
-                                                      src_entry.filePath()))
+                                                      src_entry.filePath(),
+                                                      permanent_failure))
                 {
                     return false;
                 }
@@ -1230,8 +1263,13 @@ QString InstanceList::getStagedInstancePath()
 bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& name,
                                         const QString& group, bool overwrite,
-                                        const QString& target)
+                                        const QString& target, bool* permanent,
+                                        bool* preserved)
 {
+    if (permanent != nullptr)
+    {
+        *permanent = false;
+    }
     QString instance_id;
     if (!target.isEmpty())
     {
@@ -1268,12 +1306,24 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         if (overwrite)
         {
-            if (!preserveExistingWorlds(destination, path))
+            if (preserved == nullptr || !*preserved)
             {
-                qCWarning(lcLauncher)
-                    << "Failed to preserve existing worlds while overriding"
-                    << path << "to" << destination;
-                return false;
+                bool is_permanent = false;
+                if (!preserveExistingWorlds(destination, path, &is_permanent))
+                {
+                    if (permanent != nullptr)
+                    {
+                        *permanent = is_permanent;
+                    }
+                    qCWarning(lcLauncher)
+                        << "Failed to preserve existing worlds while overriding"
+                        << path << "to" << destination;
+                    return false;
+                }
+                if (preserved != nullptr)
+                {
+                    *preserved = true;
+                }
             }
             if (!FS::mergeFolders(destination, path))
             {

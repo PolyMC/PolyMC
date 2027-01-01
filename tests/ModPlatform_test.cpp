@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include "FileSystem.h"
 #include "InstanceList.h"
+#include "InstanceStaging.h"
 #include "InstanceTask.h"
 #include "Json.h"
 #include "Version.h"
@@ -29,6 +32,37 @@
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+class MismatchedLayoutStagingTask : public InstanceTask
+{
+public:
+    explicit MismatchedLayoutStagingTask(QString target_id)
+        : m_target_id(std::move(target_id))
+    {
+        setName(InstanceName(u"Bad Layout"_s, u"2"_s));
+        setOverride(true);
+        setTargetInstanceId(m_target_id);
+    }
+
+protected:
+    void executeTask() override
+    {
+        if (!FS::write(
+                FS::pathCombine(m_stagingPath, u"minecraft/mods/bad.jar"_s),
+                "bad"))
+        {
+            emitFailed(u"Failed to seed staged file"_s);
+            return;
+        }
+        emitSucceeded();
+    }
+
+private:
+    QString m_target_id;
+};
+}  // namespace
 
 class ModPlatformTest : public QObject
 {
@@ -1489,6 +1523,210 @@ private Q_SLOTS:
             QVERIFY(data);
             QCOMPARE(data.value(), QByteArray("user-mc-world"));
         }
+    }
+
+    void testCommitRetryPreservesPartialNewBundledWorld()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+
+        auto global_settings = std::make_shared<SettingsObject>(
+            FS::pathCombine(temp.path(), u"global.cfg"_s));
+        const QString instances_dir =
+            FS::pathCombine(temp.path(), u"instances"_s);
+        const QString inst_id = u"RetryPack"_s;
+        const QString inst_root = FS::pathCombine(instances_dir, inst_id);
+        const QString game_root = FS::pathCombine(inst_root, u".minecraft"_s);
+        QVERIFY(FS::ensureFolderPathExists(game_root));
+
+        {
+            auto inst_settings = std::make_shared<SettingsObject>(
+                FS::pathCombine(inst_root, u"instance.cfg"_s));
+            MinecraftInstance inst(global_settings, inst_settings, inst_root);
+            inst.setName(u"Retry Pack"_s);
+            inst.saveNow();
+        }
+
+        // Seed an existing user world in destination.
+        QVERIFY(FS::write(
+            FS::pathCombine(game_root, u"saves/ExistingWorld/level.dat"_s),
+            "user-existing"));
+
+        InstanceList list(global_settings, instances_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+
+        const QString staging = list.getStagedInstancePath();
+        QVERIFY(!staging.isEmpty());
+        // Staged update carries both colliding ExistingWorld and brand-new
+        // NewBundledWorld.
+        QVERIFY(FS::write(
+            FS::pathCombine(staging,
+                            u".minecraft/saves/ExistingWorld/level.dat"_s),
+            "clobber-attempt"));
+        QVERIFY(FS::write(
+            FS::pathCombine(staging,
+                            u".minecraft/saves/NewBundledWorld/level.dat"_s),
+            "new-level"));
+        QVERIFY(FS::write(
+            FS::pathCombine(
+                staging,
+                u".minecraft/saves/NewBundledWorld/region/r.0.0.mca"_s),
+            "new-region"));
+
+        // Simulate Pass 1 succeeding at preserveExistingWorlds (dropping
+        // ExistingWorld) and moving level.dat before failing on a transient
+        // lock, leaving region/r.0.0.mca in staging for Pass 2.
+        bool permanent = false;
+        bool worlds_preserved = false;
+        QVERIFY(list.commitStagedInstance(
+            staging, InstanceName(u"Retry Pack"_s, u"2"_s), {}, true, inst_id,
+            &permanent, &worlds_preserved));
+        QVERIFY(!permanent);
+        QVERIFY(worlds_preserved);
+
+        // Now simulate a retry where NewBundledWorld already exists in dst
+        // (partially moved) while remaining chunk is still in staging.
+        const QString staging2 = list.getStagedInstancePath();
+        QVERIFY(!staging2.isEmpty());
+        QVERIFY(FS::write(
+            FS::pathCombine(
+                staging2,
+                u".minecraft/saves/NewBundledWorld/region/r.1.0.mca"_s),
+            "retry-region"));
+        QVERIFY(list.commitStagedInstance(
+            staging2, InstanceName(u"Retry Pack"_s, u"2"_s), {}, true, inst_id,
+            &permanent, &worlds_preserved));
+
+        const auto existing_data = FS::read(
+            FS::pathCombine(game_root, u"saves/ExistingWorld/level.dat"_s));
+        QVERIFY(existing_data);
+        QCOMPARE(existing_data.value(), QByteArray("user-existing"));
+
+        const auto retry_chunk = FS::read(FS::pathCombine(
+            game_root, u"saves/NewBundledWorld/region/r.1.0.mca"_s));
+        QVERIFY(retry_chunk);
+        QCOMPARE(retry_chunk.value(), QByteArray("retry-region"));
+
+        // Permanent refusal (mismatched game dir) must set permanent=true
+        // immediately so InstanceStaging does not spin in backoff retries.
+        const QString staging_bad = list.getStagedInstancePath();
+        QVERIFY(!staging_bad.isEmpty());
+        QVERIFY(FS::write(
+            FS::pathCombine(staging_bad, u"minecraft/mods/wrong-layout.jar"_s),
+            "bad"));
+        bool bad_permanent = false;
+        bool bad_preserved = false;
+        QVERIFY(!list.commitStagedInstance(
+            staging_bad, InstanceName(u"Retry Pack"_s, u"3"_s), {}, true,
+            inst_id, &bad_permanent, &bad_preserved));
+        QVERIFY(bad_permanent);
+        QVERIFY(!bad_preserved);
+        QVERIFY(list.destroyStagingPath(staging_bad));
+
+        // InstanceStaging must fail immediately on permanent refusal rather
+        // than spinning through exponential backoff retries (7.5s).
+        auto* raw_task = new MismatchedLayoutStagingTask(inst_id);
+        std::unique_ptr<Task> wrapped(list.wrapInstanceTask(raw_task));
+        QSignalSpy finished(wrapped.get(), &Task::finished);
+        QElapsedTimer timer;
+        timer.start();
+        wrapped->start();
+        QVERIFY(!finished.isEmpty() || finished.wait(3000));
+        QVERIFY(!wrapped->wasSuccessful());
+        QVERIFY2(timer.elapsed() < 2000,
+                 qPrintable(u"Permanent failure waited %1ms instead of failing "
+                            "immediately"_s.arg(timer.elapsed())));
+    }
+
+    void testMergeFoldersSkipsWindowsJunction()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("NTFS junction test is Windows-only");
+#else
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+
+        const QString external_dir = FS::pathCombine(temp.path(), u"ext"_s);
+        const QString external_file =
+            FS::pathCombine(external_dir, u"keep.txt"_s);
+        QVERIFY(FS::write(external_file, "EXTERNAL_DATA"));
+
+        const QString src_dir = FS::pathCombine(temp.path(), u"src"_s);
+        const QString dst_dir = FS::pathCombine(temp.path(), u"dst"_s);
+        QVERIFY(FS::write(FS::pathCombine(src_dir, u"normal.txt"_s),
+                          "NORMAL_DATA"));
+
+        const QString junction_path = FS::pathCombine(src_dir, u"linked"_s);
+        const int rc = QProcess::execute(
+            u"cmd.exe"_s,
+            {u"/c"_s, u"mklink"_s, u"/J"_s,
+             QDir::toNativeSeparators(junction_path),
+             QDir::toNativeSeparators(external_dir)});
+        QCOMPARE(rc, 0);
+        QVERIFY(QFileInfo(junction_path).isJunction());
+
+        QVERIFY(FS::mergeFolders(dst_dir, src_dir));
+
+        // Regular file moved, junction target files untouched and not copied.
+        const auto normal_data =
+            FS::read(FS::pathCombine(dst_dir, u"normal.txt"_s));
+        QVERIFY(normal_data);
+        QCOMPARE(normal_data.value(), QByteArray("NORMAL_DATA"));
+        QVERIFY(!QFileInfo::exists(
+            FS::pathCombine(dst_dir, u"linked/keep.txt"_s)));
+        const auto ext_data = FS::read(external_file);
+        QVERIFY(ext_data);
+        QCOMPARE(ext_data.value(), QByteArray("EXTERNAL_DATA"));
+#endif
+    }
+
+    void testCommitPreservesUnicodeNormalizedWorld()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+
+        auto global_settings = std::make_shared<SettingsObject>(
+            FS::pathCombine(temp.path(), u"global.cfg"_s));
+        const QString instances_dir =
+            FS::pathCombine(temp.path(), u"instances"_s);
+        const QString inst_id = u"UniPack"_s;
+        const QString inst_root = FS::pathCombine(instances_dir, inst_id);
+        const QString game_root = FS::pathCombine(inst_root, u".minecraft"_s);
+        QVERIFY(FS::ensureFolderPathExists(game_root));
+
+        {
+            auto inst_settings = std::make_shared<SettingsObject>(
+                FS::pathCombine(inst_root, u"instance.cfg"_s));
+            MinecraftInstance inst(global_settings, inst_settings, inst_root);
+            inst.setName(u"Uni Pack"_s);
+            inst.saveNow();
+        }
+
+        // NFC "Café" in destination vs NFD "Cafe\u0301" in staging
+        const QString nfc_name = u"Caf\u00e9"_s;
+        const QString nfd_name = u"Cafe\u0301"_s;
+        const QString dst_nfc_level = FS::pathCombine(
+            game_root, u"saves"_s, nfc_name, u"level.dat"_s);
+        QVERIFY(FS::write(dst_nfc_level, "user-cafe"));
+
+        InstanceList list(global_settings, instances_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+
+        const QString staging = list.getStagedInstancePath();
+        QVERIFY(!staging.isEmpty());
+        QVERIFY(FS::write(FS::pathCombine(staging, u".minecraft/saves"_s,
+                                          nfd_name, u"level.dat"_s),
+                          "pack-cafe"));
+
+        QVERIFY(list.commitStagedInstance(
+            staging, InstanceName(u"Uni Pack"_s, u"2"_s), {}, true, inst_id));
+
+        // On normalization-insensitive filesystems (APFS), the filesystem probe
+        // drops the staged NFD copy; on normalization-sensitive filesystems,
+        // both remain distinct without overwriting user-cafe.
+        const auto data = FS::read(dst_nfc_level);
+        QVERIFY(data);
+        QCOMPARE(data.value(), QByteArray("user-cafe"));
     }
 };
 
