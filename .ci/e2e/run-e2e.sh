@@ -8,14 +8,17 @@
 #      WORK         where each run's folder goes (default: ./runs)
 #      AUTO_JAVA    mojang|adoptium|azul: let the launcher download Java itself
 #      EXPECT_JAVA  with AUTO_JAVA, the Java version the game must run on
-set -uo pipefail
+set -euo pipefail
 
 MC_VERSION=${1:-1.21.1}
 TIMEOUT=${2:-300}
 LAUNCHER=${LAUNCHER:-polymc}
 AUTO_JAVA=${AUTO_JAVA:-}
 EXPECT_JAVA=${EXPECT_JAVA:-}
-[ -z "$AUTO_JAVA" ] && JAVA=${JAVA:-$(command -v java)}
+JAVA=${JAVA:-}
+if [ -z "$AUTO_JAVA" ] && [ -z "$JAVA" ]; then
+  JAVA=$(command -v java || true)
+fi
 CACHE=${CACHE:-$PWD/mc-cache}
 WORK=${WORK:-$PWD/runs}
 USER_NAME=E2ETester
@@ -24,11 +27,17 @@ if [ -z "${DISPLAY:-}" ]; then
   echo "No DISPLAY: run this under xvfb-run (see the usage line)." >&2
   exit 2
 fi
+if [ -z "$AUTO_JAVA" ] && [ -z "$JAVA" ]; then
+  echo "No java binary found (set JAVA or install java on PATH)." >&2
+  exit 2
+fi
 
-mkdir -p "$WORK"
+mkdir -p "$WORK" "$CACHE"/{assets,libraries,meta,versions,cache}
+WORK=$(realpath "$WORK")
+CACHE=$(realpath "$CACHE")
 RUN=$(mktemp -d "$WORK/run.XXXX")
 DATA=$RUN/data
-mkdir -p "$DATA/instances/e2e" "$CACHE"/{assets,libraries,meta,versions,cache}
+mkdir -p "$DATA/instances/e2e"
 for d in assets libraries meta versions cache; do ln -s "$CACHE/$d" "$DATA/$d"; done
 
 cat > "$DATA/polymc.cfg" <<EOF
@@ -64,14 +73,18 @@ LPID=$!
 
 # the launcher and the game share one process group
 cleanup() {
-  kill -- -"$LPID" 2>/dev/null; sleep 1; kill -9 -- -"$LPID" 2>/dev/null
+  kill -- -"$LPID" 2>/dev/null || true
+  sleep 1
+  kill -9 -- -"$LPID" 2>/dev/null || true
 }
 trap cleanup EXIT
 
 GAMELOG=$DATA/instances/e2e/.minecraft/logs/latest.log
 # stage name | file | pattern (first match wins, stages recorded in any order)
 STAGES=()
-[ -n "$AUTO_JAVA" ] && STAGES+=("Java downloaded|$RUN/launcher.out|JavaRuntime::InstallTask.*succeeded")
+if [ -n "$AUTO_JAVA" ]; then
+  STAGES+=("Java downloaded|$RUN/launcher.out|JavaRuntime::InstallTask.*succeeded")
+fi
 STAGES+=(
   "files ready (meta+libs+assets)|$RUN/launcher.out|ScanModFolders.*succeeded"
   "game JVM up (Setting user)|$GAMELOG|Setting user:"
@@ -85,19 +98,24 @@ END=$(( $(date +%s) + TIMEOUT ))
 while (( $(date +%s) < END )); do
   for s in "${STAGES[@]}"; do
     IFS='|' read -r name file pat <<<"$s"
-    [ -z "${T[$name]:-}" ] && [ -f "$file" ] && grep -qE "$pat" "$file" && T[$name]=$(elapsed)
+    if [ -z "${T[$name]:-}" ] && [ -f "$file" ] && grep -qE "$pat" "$file"; then
+      T[$name]=$(elapsed)
+    fi
   done
   # while the game runs, note which java binary it runs on
-  if [ -z "${GAME_JAVA:-}" ] && [ -n "${T["game JVM up (Setting user)"]:-}" ]; then
-    for pid in $(pgrep -g "$LPID"); do
+  if [ -z "${GAME_JAVA:-}" ] && { [ -n "${T["game JVM up (Setting user)"]:-}" ] || [ -n "${T["rendering (texture atlas built)"]:-}" ]; }; then
+    for pid in $(pgrep -g "$LPID" || true); do
       exe=$(readlink "/proc/$pid/exe" 2>/dev/null) || continue
-      [ "${exe##*/}" = java ] && GAME_JAVA=$exe && break
+      if [ "${exe##*/}" = java ]; then
+        GAME_JAVA=$exe
+        break
+      fi
     done
   fi
   if [ -n "${T["rendering (texture atlas built)"]:-}" ]; then RESULT=PASS; REASON="game rendered"; break; fi
   if ! kill -0 "$LPID" 2>/dev/null; then REASON="launcher exited early"; break; fi
   # on a failed launch the launcher shows an error and stays open, so don't wait it out
-  FAILED=$(grep -m1 -E 'Task "LaunchController\([^)]*\)" failed:' "$RUN/launcher.out" | sed -E 's/.*failed: *"?//; s/"$//')
+  FAILED=$(grep -m1 -E 'Task "LaunchController\([^)]*\)" failed:' "$RUN/launcher.out" 2>/dev/null | sed -E 's/.*failed: *"?//; s/"$//' || true)
   if [ -n "$FAILED" ]; then REASON="launch failed: $FAILED"; break; fi
   sleep 0.2
 done
@@ -107,8 +125,10 @@ JAVA_LINE=
 if [ -n "$AUTO_JAVA" ] && [ "$RESULT" = PASS ]; then
   PICKED=
   # "1.8.0_x" -> 8, "21.0.5" -> 21
-  [ -n "${GAME_JAVA:-}" ] && PICKED=$("$GAME_JAVA" -version 2>&1 | grep -m1 -oE 'version "[0-9.]+' |
-    sed -E 's/version "(1\.)?([0-9]+).*/\2/')
+  if [ -n "${GAME_JAVA:-}" ]; then
+    PICKED=$("$GAME_JAVA" -version 2>&1 | grep -m1 -oE 'version "[0-9.]+' |
+      sed -E 's/version "(1\.)?([0-9]+).*/\2/' || true)
+  fi
   JAVA_LINE="Java from $AUTO_JAVA: game ran on Java ${PICKED:-?} (${GAME_JAVA:-not seen}), expected ${EXPECT_JAVA:-any}"
   # downloaded runtimes live in <dir>/java/<provider>-…
   if [[ "${GAME_JAVA:-}" != "$(realpath "$DATA")/java/$AUTO_JAVA-"* ]]; then
@@ -120,7 +140,10 @@ fi
 
 {
   echo "### PolyMC → Minecraft $MC_VERSION: $RESULT ($REASON)"
-  [ -n "$JAVA_LINE" ] && echo && echo "$JAVA_LINE"
+  if [ -n "$JAVA_LINE" ]; then
+    echo
+    echo "$JAVA_LINE"
+  fi
   echo
   echo "| stage | seconds since launcher start |"
   echo "|---|---|"
