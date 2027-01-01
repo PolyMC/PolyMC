@@ -27,6 +27,8 @@ set(TEST_SOURCES
     Index_test.cpp
     Version_test.cpp
     Commandline_test.cpp
+    Cli_test.cpp
+    CliApp_test.cpp
     ModPlatform_test.cpp
     ModDownloadHash_test.cpp
     Theme_test.cpp

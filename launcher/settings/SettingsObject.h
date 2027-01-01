@@ -114,6 +114,14 @@ public:
     bool reload();
     void suspendSave();
     void resumeSave();
+    void setReadOnly(bool readonly) noexcept
+    {
+        m_read_only = readonly;
+    }
+    [[nodiscard]] bool isReadOnly() const noexcept
+    {
+        return m_read_only;
+    }
 
 Q_SIGNALS:
     void settingChanged(const QString& id, const QVariant& value);
@@ -147,4 +155,5 @@ private:
     QHash<QString, Entry> m_entries;
     int m_suspend_save_count = 0;
     bool m_do_save = false;
+    bool m_read_only = false;
 };

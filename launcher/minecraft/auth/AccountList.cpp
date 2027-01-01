@@ -556,6 +556,15 @@ bool AccountList::loadList()
         return false;
     }
 
+    const QFileInfo file_info(m_listFilePath);
+    if (!file_info.exists() && !file_info.isSymLink() &&
+        !file_info.isJunction())
+    {
+        qCDebug(lcAuth) << "Account list file does not exist yet:"
+                        << m_listFilePath;
+        return false;
+    }
+
     QFile file(m_listFilePath);
 
     // Try to open the file and fail if we can't.
@@ -607,6 +616,13 @@ bool AccountList::loadList()
         break;
         default:
         {
+            if (m_read_only)
+            {
+                qCWarning(lcAuth)
+                    << "Unknown format version when loading account list"
+                    << m_listFilePath;
+                return false;
+            }
             const QString new_name =
                 QFileInfo(m_listFilePath).dir().filePath(u"accounts-old.json"_s);
             qCWarning(lcAuth) << "Unknown format version when loading account list. "
@@ -664,6 +680,10 @@ bool AccountList::loadV3(const QJsonObject& root)
 
 bool AccountList::saveList()
 {
+    if (m_read_only)
+    {
+        return false;
+    }
     if (m_listFilePath.isEmpty())
     {
         qCCritical(lcAuth) << "Can't save Mojang account list. No file path given and "

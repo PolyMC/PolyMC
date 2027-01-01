@@ -44,7 +44,8 @@ protected:
         m_is_client = client.isClient();
         if (m_is_client)
         {
-            m_sent = client.sendMessage(m_payload, m_timeout_ms);
+            m_sent = client.sendMessageWithStatus(m_payload, m_timeout_ms) ==
+                     LocalPeer::SendStatus::Delivered;
         }
     }
 

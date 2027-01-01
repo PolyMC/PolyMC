@@ -34,6 +34,13 @@ set(LAUNCHER_SOURCES
     SystemInformation.cpp
     Version.cpp
     VersionProxyModel.cpp
+    cli/Command.cpp
+    cli/InfoCommand.cpp
+    cli/InstanceLookup.cpp
+    cli/InterruptWatcher.cpp
+    cli/Output.cpp
+    cli/Parser.cpp
+    cli/Registry.cpp
     icons/IconList.cpp
     icons/IconUtils.cpp
     icons/MMCIcon.cpp
@@ -398,6 +405,7 @@ elseif(APPLE)
     find_library(SPARKLE_FRAMEWORK Sparkle PATHS "${MACOSX_SPARKLE_DIR}" NO_DEFAULT_PATH REQUIRED)
     target_link_libraries(Launcher_logic
         "-framework AppKit"
+        "-framework ApplicationServices"
         "-framework Foundation"
         "${SPARKLE_FRAMEWORK}"
     )

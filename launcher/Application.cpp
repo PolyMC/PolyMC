@@ -72,14 +72,21 @@
 #include "ui/pagedialog/PageDialog.h"
 
 #include "ApplicationMessage.h"
+#include "cli/Command.h"
+#include "cli/Output.h"
+#include "cli/Parser.h"
+#include "cli/Registry.h"
 
-#include <iostream>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <thread>
 #include <utility>
 
 #include <QAccessible>
 #include <QByteArray>
-#include <QCommandLineParser>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
@@ -90,6 +97,7 @@
 #include <QFont>
 #include <QFontInfo>
 #include <QHostInfo>
+#include <QJsonObject>
 #include <QLatin1String>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
@@ -156,25 +164,109 @@ using namespace Qt::StringLiterals;
 #include <QApplicationStateChangeEvent>
 #endif
 
-#include <cstdio>
-
 #if defined Q_OS_WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <stdio.h>
 #endif
 
 namespace
 {
+#if defined Q_OS_WIN32
+bool isWinStdHandleRedirected(DWORD std_handle_id) noexcept
+{
+    const HANDLE handle = GetStdHandle(std_handle_id);
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    const DWORD file_type = GetFileType(handle);
+    if (file_type == FILE_TYPE_DISK || file_type == FILE_TYPE_PIPE)
+    {
+        return true;
+    }
+    if (file_type == FILE_TYPE_CHAR)
+    {
+        DWORD console_mode = 0;
+        return GetConsoleMode(handle, &console_mode) == 0;
+    }
+    return false;
+}
+#endif
+
 QMutex g_log_mutex;
 bool g_log_shutdown = false;
+bool g_cli_quiet = false;
+bool g_cli_allow_debug = false;
 std::unique_ptr<QFile> g_log_file;
 QElapsedTimer g_start_time;
 #if defined Q_OS_WIN32
 bool g_write_stderr = false;
 #endif
+
+QString canonicalDataDirPath(const QString& path)
+{
+    const QFileInfo info(path);
+    if (info.exists())
+    {
+        const QString canonical = info.canonicalFilePath();
+        if (!canonical.isEmpty())
+        {
+            return canonical;
+        }
+    }
+    return QDir(path).absolutePath();
+}
+
+void cliDebugOutput(QtMsgType type, const QMessageLogContext& context,
+                    const QString& msg)
+{
+    thread_local bool logging = false;
+    if (logging)
+    {
+        return;
+    }
+
+    QMutexLocker locker(&g_log_mutex);
+    if (g_log_shutdown)
+    {
+        return;
+    }
+
+    if (g_cli_quiet && type != QtCriticalMsg && type != QtFatalMsg)
+    {
+        return;
+    }
+    if (!g_cli_allow_debug && type == QtDebugMsg)
+    {
+        return;
+    }
+
+    QString out;
+    if (context.category && strcmp(context.category, "default") != 0)
+    {
+        out = u"[%1] %2\n"_s.arg(QString::fromLatin1(context.category), msg);
+    }
+    else
+    {
+        out = msg + u'\n';
+    }
+
+    logging = true;
+    const QByteArray bytes = out.toUtf8();
+#if defined Q_OS_WIN32
+    if (g_write_stderr)
+#endif
+    {
+        std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()),
+                    stderr);
+        std::fflush(stderr);
+    }
+    logging = false;
+}
 
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
                     const QString& msg)
@@ -228,8 +320,12 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
             g_log_file->flush();
         }
     }
+    const bool emit_stderr =
+        !g_cli_quiet || type == QtCriticalMsg || type == QtFatalMsg;
 #if defined Q_OS_WIN32
-    if (g_write_stderr)
+    if (g_write_stderr && emit_stderr)
+#else
+    if (emit_stderr)
 #endif
     {
         std::fwrite(utf8.constData(), 1, static_cast<size_t>(utf8.size()),
@@ -240,6 +336,50 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
         }
     }
     logging = false;
+}
+
+struct SanitizedQtArgv
+{
+    int m_argc = 1;
+    std::string m_argv0;
+    char* m_argv[2] = {nullptr, nullptr};
+};
+
+SanitizedQtArgv g_sanitized_qt_argv;
+
+QStringList rawArgumentsFromArgv(int argc, char** argv)
+{
+#if defined(Q_OS_WIN32)
+    if (argv && argc == __argc && argv == __argv)
+    {
+        int wargc = 0;
+        if (wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc))
+        {
+            QStringList args;
+            args.reserve(wargc);
+            for (int i = 0; i < wargc; ++i)
+            {
+                args.append(QString::fromWCharArray(wargv[i]));
+            }
+            LocalFree(wargv);
+            return args;
+        }
+    }
+#endif
+    QStringList args;
+    if (argc <= 0 || !argv)
+    {
+        return args;
+    }
+    args.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+    {
+        if (argv[i])
+        {
+            args.append(QString::fromLocal8Bit(argv[i]));
+        }
+    }
+    return args;
 }
 
 }  // namespace
@@ -299,11 +439,13 @@ struct ApplicationPrivate
 #if defined Q_OS_WIN32
     // used on Windows to attach the standard IO streams
     bool m_console_attached = false;
+    bool m_reopened_stdout = false;
+    bool m_reopened_stderr = false;
+    bool m_reopened_stdin = false;
 #endif
 
     // main state variables
     size_t m_running_instances = 0;
-    int m_exit_code = 0;
 
     QString m_instance_id_to_launch;
     QString m_server_to_join;
@@ -317,36 +459,121 @@ struct ApplicationPrivate
     bool m_account_refresh_started = false;
     bool m_applying_theme = false;
     bool m_system_theme_refresh_pending = false;
+
+    Cli::ExitCode m_exit_code = Cli::ExitCode::Success;
+    bool m_headless = false;
+    bool m_read_only = false;
+    bool m_json_output = false;
+    bool m_quiet_output = false;
+    QList<QByteArray> m_pending_messages;
+    std::unique_ptr<QEventLoopLocker> m_cli_event_loop_locker;
+    std::unique_ptr<Cli::Output> m_cli_output;
+    std::unique_ptr<Cli::Registry> m_cli_registry;
+    Cli::Command* m_cli_command = nullptr;
+    Cli::Context m_cli_context;
+};
+
+struct Application::QtArgvSetup
+{
+    int* m_qt_argc = nullptr;
+    char** m_qt_argv = nullptr;
+    QStringList m_raw_args;
+    bool m_sanitized = false;
+    std::unique_ptr<Cli::Registry> m_registry;
+
+    static QtArgvSetup prepare(int& argc, char** argv,
+                               std::unique_ptr<Cli::Registry> cli_registry)
+    {
+        QtArgvSetup setup;
+        if (cli_registry)
+        {
+            setup.m_registry = std::move(cli_registry);
+        }
+        else
+        {
+            setup.m_registry = std::make_unique<Cli::Registry>();
+            Cli::registerBuiltinCommands(*setup.m_registry);
+        }
+        setup.m_raw_args = rawArgumentsFromArgv(argc, argv);
+        if (Cli::wantsOffscreenPlatform(setup.m_raw_args, *setup.m_registry))
+        {
+            g_sanitized_qt_argv.m_argv0 =
+                (argc > 0 && argv && argv[0]) ? std::string(argv[0])
+                                              : std::string("polymc");
+            g_sanitized_qt_argv.m_argc = 1;
+            g_sanitized_qt_argv.m_argv[0] = g_sanitized_qt_argv.m_argv0.data();
+            g_sanitized_qt_argv.m_argv[1] = nullptr;
+            setup.m_qt_argc = &g_sanitized_qt_argv.m_argc;
+            setup.m_qt_argv = g_sanitized_qt_argv.m_argv;
+            setup.m_sanitized = true;
+        }
+        else
+        {
+            setup.m_qt_argc = &argc;
+            setup.m_qt_argv = argv;
+            setup.m_sanitized = false;
+        }
+        return setup;
+    }
 };
 
 Application::Application(int& argc, char** argv)
-    : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
+    : Application(argc, argv, nullptr)
+{
+}
+
+Application::Application(int& argc, char** argv,
+                         std::unique_ptr<Cli::Registry> cli_registry)
+    : Application(QtArgvSetup::prepare(argc, argv, std::move(cli_registry)))
+{
+}
+
+Application::Application(QtArgvSetup setup)
+    : QApplication(*setup.m_qt_argc, setup.m_qt_argv),
+      m_d(std::make_unique<ApplicationPrivate>())
 {
     g_start_time.start();
 
 #if defined Q_OS_WIN32
-    // attach the parent console
-    if (AttachConsole(ATTACH_PARENT_PROCESS))
+    // Check each standard handle before AttachConsole so we preserve pipes,
+    // file redirections, and NUL redirections (e.g. `polymc --json ... | tool`).
+    const bool stdout_redirected = isWinStdHandleRedirected(STD_OUTPUT_HANDLE);
+    const bool stderr_redirected = isWinStdHandleRedirected(STD_ERROR_HANDLE);
+    const bool stdin_redirected = isWinStdHandleRedirected(STD_INPUT_HANDLE);
+
+    if ((!stdout_redirected || !stderr_redirected || !stdin_redirected) &&
+        AttachConsole(ATTACH_PARENT_PROCESS))
     {
-        // if attach succeeds, reopen and sync all the i/o
-        FILE* reopened;
-        if (freopen_s(&reopened, "CON", "w", stdout) == 0)
+        // Only reopen streams that are not already redirected.
+        FILE* reopened = nullptr;
+        if (!stdout_redirected &&
+            freopen_s(&reopened, "CONOUT$", "w", stdout) == 0)
         {
             std::cout.sync_with_stdio();
+            m_d->m_reopened_stdout = true;
         }
-        if (freopen_s(&reopened, "CON", "w", stderr) == 0)
+        if (!stderr_redirected &&
+            freopen_s(&reopened, "CONOUT$", "w", stderr) == 0)
         {
             std::cerr.sync_with_stdio();
+            m_d->m_reopened_stderr = true;
         }
-        if (freopen_s(&reopened, "CON", "r", stdin) == 0)
+        if (!stdin_redirected &&
+            freopen_s(&reopened, "CONIN$", "r", stdin) == 0)
         {
             std::cin.sync_with_stdio();
+            m_d->m_reopened_stdin = true;
         }
-        auto out = GetStdHandle(STD_OUTPUT_HANDLE);
-        DWORD written;
-        const char* endline = "\n";
-        WriteConsole(out, endline, static_cast<DWORD>(strlen(endline)),
-                     &written, nullptr);
+        if (m_d->m_reopened_stdout)
+        {
+            const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+            if (out != nullptr && out != INVALID_HANDLE_VALUE)
+            {
+                DWORD written = 0;
+                const char endline[] = "\n";
+                WriteConsoleA(out, endline, 1U, &written, nullptr);
+            }
+        }
         m_d->m_console_attached = true;
     }
     {
@@ -365,55 +592,56 @@ Application::Application(int& argc, char** argv)
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
 
-    // Commandline parsing
-    QCommandLineParser parser;
-    parser.setApplicationDescription(BuildConfig.LAUNCHER_NAME);
+    m_d->m_cli_registry = std::move(setup.m_registry);
+    const QStringList parse_args =
+        setup.m_sanitized ? setup.m_raw_args : arguments();
+    Cli::ParseResult parsed =
+        Cli::Parser::parse(parse_args, *m_d->m_cli_registry);
 
-    parser.addOptions(
-        {{{u"d"_s, u"dir"_s},
-          u"Use a custom path as application root (use '.' for current "
-          "directory)"_s,
-          u"directory"_s},
-         {{u"l"_s, u"launch"_s},
-          u"Launch the specified instance (by instance ID)"_s,
-          u"instance"_s},
-         {{u"s"_s, u"server"_s},
-          u"Join the specified server on launch (only valid in combination "
-          u"with "
-          "--launch)"_s,
-          u"address"_s},
-         {{u"a"_s, u"profile"_s},
-          u"Use the account specified by its profile name (only valid in "
-          "combination with --launch)"_s,
-          u"profile"_s},
-         {{u"I"_s, u"import"_s},
-          u"Import instance from specified zip (local path or URL)"_s,
-          u"file"_s}});
-    parser.addHelpOption();
-    parser.addVersionOption();
-
-    parser.process(arguments());
-
-    m_d->m_instance_id_to_launch = parser.value(u"launch"_s);
-    m_d->m_server_to_join = parser.value(u"server"_s);
-    m_d->m_profile_to_use = parser.value(u"profile"_s);
-    m_d->m_zip_to_import = QUrl::fromUserInput(
-        parser.value(u"import"_s), QDir::currentPath(), QUrl::AssumeLocalFile);
-
-    // error if --launch is missing with --server or --profile
-    if ((!m_d->m_server_to_join.isEmpty() ||
-         !m_d->m_profile_to_use.isEmpty()) &&
-        m_d->m_instance_id_to_launch.isEmpty())
+    m_d->m_json_output = parsed.m_json;
+    m_d->m_quiet_output = parsed.m_quiet;
     {
-        std::cerr << "--server and --profile can only be used in combination "
-                     "with --launch!"
-                  << std::endl;
+        QMutexLocker locker(&g_log_mutex);
+        g_cli_quiet = parsed.m_quiet;
+    }
+
+    if (parsed.m_mode == Cli::ParseMode::Help ||
+        parsed.m_mode == Cli::ParseMode::Version)
+    {
+        Cli::Output output(parsed.m_json, false);
+        if (parsed.m_json)
+        {
+            QJsonObject obj;
+            if (parsed.m_mode == Cli::ParseMode::Version)
+            {
+                obj.insert(u"version"_s, parsed.m_message);
+            }
+            else
+            {
+                obj.insert(u"help"_s, parsed.m_message);
+            }
+            output.writeJson(obj);
+        }
+        else
+        {
+            output.writeHelp(parsed.m_message);
+        }
+        m_d->m_exit_code = Cli::ExitCode::Success;
+        m_d->m_status = Application::Succeeded;
+        return;
+    }
+
+    if (parsed.m_mode == Cli::ParseMode::UsageError)
+    {
+        Cli::Output output(parsed.m_json, parsed.m_quiet);
+        output.writeError(Cli::ExitCode::UsageError, parsed.m_message);
+        m_d->m_exit_code = Cli::ExitCode::UsageError;
         m_d->m_status = Application::Failed;
         return;
     }
 
-    QString original_cwd = QDir::currentPath();
-    QString app_bin_path = applicationDirPath();
+    const QString original_cwd = QDir::currentPath();
+    const QString app_bin_path = applicationDirPath();
 
     {
         // Root path is used for updates and portable data
@@ -426,51 +654,31 @@ Application::Application(int& argc, char** argv)
 #elif defined(Q_OS_MACOS)
         QDir foo(FS::pathCombine(app_bin_path, u"../.."_s));
         m_d->m_root_path = foo.absolutePath();
-        // on macOS, touch the root to force Finder to reload the .app metadata
-        // (and fix any icon change issues)
-        FS::updateTimestamp(m_d->m_root_path);
+        if (parsed.m_mode != Cli::ParseMode::Command)
+        {
+            // on macOS, touch the root to force Finder to reload the .app
+            // metadata (and fix any icon change issues)
+            FS::updateTimestamp(m_d->m_root_path);
+        }
 #endif
     }
 
     QString adjusted_by;
-    QString data_path;
-    // change folder
-    QString dir_param = parser.value(u"dir"_s);
-    if (!dir_param.isEmpty())
+    const QString data_path = resolveDataPath(parsed.m_dir, adjusted_by);
+
+    if (parsed.m_mode == Cli::ParseMode::Command)
     {
-        // the dir param. it makes multimc data path point to whatever the user
-        // specified on command line
-        adjusted_by = u"Command line"_s;
-        data_path = dir_param;
+        initHeadlessCommand(parsed, data_path, original_cwd);
+        return;
     }
-    else
+
+    m_d->m_instance_id_to_launch = parsed.m_launch_instance;
+    m_d->m_server_to_join = parsed.m_server;
+    m_d->m_profile_to_use = parsed.m_profile;
+    if (!parsed.m_import_path.isEmpty())
     {
-        QDir foo(FS::pathCombine(
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
-            u".."_s));
-        data_path = foo.absolutePath();
-        adjusted_by = u"Persistent data path"_s;
-
-#ifdef Q_OS_LINUX
-        // TODO: this should be removed in a future version
-        // TODO: provide a migration path similar to macOS migration
-        QDir bar(FS::pathCombine(QStandardPaths::writableLocation(
-                                     QStandardPaths::GenericDataLocation),
-                                 u"polymc"_s));
-        if (bar.exists())
-        {
-            data_path = bar.absolutePath();
-            adjusted_by = u"Legacy data path"_s;
-        }
-#endif
-
-#ifndef Q_OS_MACOS
-        if (QFile::exists(FS::pathCombine(m_d->m_root_path, u"portable.txt"_s)))
-        {
-            data_path = m_d->m_root_path;
-            adjusted_by = u"Portable data path"_s;
-        }
-#endif
+        m_d->m_zip_to_import = QUrl::fromUserInput(
+            parsed.m_import_path, original_cwd, QUrl::AssumeLocalFile);
     }
 
     if (!FS::ensureFolderPathExists(data_path))
@@ -509,50 +717,116 @@ Application::Application(int& argc, char** argv)
      * to avoid messing with the log of a potential already running copy.
      */
     {
-        auto app_id = ApplicationId::fromPath(QDir::currentPath());
+        auto app_id =
+            ApplicationId::fromPath(canonicalDataDirPath(QDir::currentPath()));
 
         m_d->m_peer_instance = new LocalPeer(this, app_id);
         connect(m_d->m_peer_instance, &LocalPeer::messageReceived, this,
                 &Application::messageReceived);
         if (m_d->m_peer_instance->isClient())
         {
-            int timeout = 2000;
+            constexpr int k_peer_timeout_ms = 2000;
+            constexpr int k_lock_retry_attempts = 4;
+            constexpr int k_lock_retry_delay_ms = 150;
 
+            QList<QByteArray> messages;
+            ApplicationMessage primary_msg;
             if (m_d->m_instance_id_to_launch.isEmpty())
             {
-                ApplicationMessage activate;
-                activate.command = u"activate"_s;
-                m_d->m_peer_instance->sendMessage(activate.serialize(),
-                                                  timeout);
-
+                primary_msg.command = u"activate"_s;
+                messages.append(primary_msg.serialize());
                 if (!m_d->m_zip_to_import.isEmpty())
                 {
                     ApplicationMessage import;
                     import.command = u"import"_s;
                     import.args.insert(u"path"_s,
                                        m_d->m_zip_to_import.toString());
-                    m_d->m_peer_instance->sendMessage(import.serialize(),
-                                                      timeout);
+                    messages.append(import.serialize());
                 }
             }
             else
             {
-                ApplicationMessage launch;
-                launch.command = u"launch"_s;
-                launch.args[u"id"_s] = m_d->m_instance_id_to_launch;
-
+                primary_msg.command = u"launch"_s;
+                primary_msg.args[u"id"_s] = m_d->m_instance_id_to_launch;
                 if (!m_d->m_server_to_join.isEmpty())
                 {
-                    launch.args[u"server"_s] = m_d->m_server_to_join;
+                    primary_msg.args[u"server"_s] = m_d->m_server_to_join;
                 }
                 if (!m_d->m_profile_to_use.isEmpty())
                 {
-                    launch.args[u"profile"_s] = m_d->m_profile_to_use;
+                    primary_msg.args[u"profile"_s] = m_d->m_profile_to_use;
                 }
-                m_d->m_peer_instance->sendMessage(launch.serialize(), timeout);
+                messages.append(primary_msg.serialize());
             }
-            m_d->m_status = Application::Succeeded;
-            return;
+
+            bool acquired_lock = false;
+            bool connected_to_peer = false;
+            qsizetype msg_index = 0;
+            int attempt = 0;
+            while (msg_index < messages.size() &&
+                   attempt < k_lock_retry_attempts)
+            {
+                const LocalPeer::SendStatus send_status =
+                    m_d->m_peer_instance->sendMessageWithStatus(
+                        messages.at(msg_index), k_peer_timeout_ms);
+                if (send_status == LocalPeer::SendStatus::TimedOut &&
+                    !m_d->m_peer_instance->isClient())
+                {
+                    acquired_lock = true;
+                    break;
+                }
+                if (send_status == LocalPeer::SendStatus::Delivered ||
+                    send_status == LocalPeer::SendStatus::TimedOut)
+                {
+                    ++msg_index;
+                    attempt = 0;
+                    if (msg_index == messages.size())
+                    {
+                        connected_to_peer = true;
+                        break;
+                    }
+                    continue;
+                }
+
+                // No socket accepted the connection, or the peer closed it
+                // without answering. Re-check the lock in case the previous
+                // process (or a quick CLI command) just exited.
+                if (!m_d->m_peer_instance->isClient())
+                {
+                    acquired_lock = true;
+                    break;
+                }
+
+                ++attempt;
+                if (attempt < k_lock_retry_attempts)
+                {
+                    std::this_thread::sleep_for(
+                        std::chrono::milliseconds(k_lock_retry_delay_ms));
+                    if (!m_d->m_peer_instance->isClient())
+                    {
+                        acquired_lock = true;
+                        break;
+                    }
+                }
+            }
+
+            if (connected_to_peer)
+            {
+                m_d->m_status = Application::Succeeded;
+                return;
+            }
+            if (!acquired_lock)
+            {
+                m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+                showFatalErrorMessage(
+                    u"Another PolyMC process is already using this data folder."_s,
+                    u"Another PolyMC process (such as a CLI command) is "
+                    "currently using this data folder and cannot accept "
+                    "launcher requests.\n"
+                    "\n"
+                    "Wait for it to finish and try again."_s);
+                return;
+            }
         }
     }
 
@@ -631,14 +905,304 @@ Application::Application(int& argc, char** argv)
         qCDebug(lcLauncher) << "<> Paths set.";
     }
 
-    // Cap the global pixmap cache (Qt defaults to 10 MB) so transient dialog
-    // and SVG icon renders do not hoard memory indefinitely.
-    QPixmapCache::setCacheLimit(2048);
+    initCoreSubsystems(false, false);
+    initGuiSubsystems();
+
+    connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
+
+    updateCapabilities();
+
+    if (!m_d->m_instance_id_to_launch.isEmpty() &&
+        !m_d->m_instances->getInstanceById(m_d->m_instance_id_to_launch))
+    {
+        Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
+        output.writeError(
+            Cli::ExitCode::NotFound,
+            u"Instance '%1' not found."_s.arg(m_d->m_instance_id_to_launch));
+        m_d->m_exit_code = Cli::ExitCode::NotFound;
+        m_d->m_status = Application::Failed;
+        return;
+    }
+}
+
+QString Application::resolveDataPath(const QString& dirparam,
+                                     QString& adjustedby) const
+{
+    if (!dirparam.isEmpty())
+    {
+        // the dir param. it makes multimc data path point to whatever the user
+        // specified on command line
+        adjustedby = u"Command line"_s;
+        return dirparam;
+    }
+
+    QDir foo(FS::pathCombine(
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
+        u".."_s));
+    QString data_path = foo.absolutePath();
+    adjustedby = u"Persistent data path"_s;
+
+#ifdef Q_OS_LINUX
+    // TODO: this should be removed in a future version
+    // TODO: provide a migration path similar to macOS migration
+    QDir bar(FS::pathCombine(QStandardPaths::writableLocation(
+                                 QStandardPaths::GenericDataLocation),
+                             u"polymc"_s));
+    if (bar.exists())
+    {
+        data_path = bar.absolutePath();
+        adjustedby = u"Legacy data path"_s;
+    }
+#endif
+
+#ifndef Q_OS_MACOS
+    if (QFile::exists(FS::pathCombine(m_d->m_root_path, u"portable.txt"_s)))
+    {
+        data_path = m_d->m_root_path;
+        adjustedby = u"Portable data path"_s;
+    }
+#endif
+
+    return data_path;
+}
+
+void Application::initHeadlessCommand(Cli::ParseResult& parsed,
+                                      const QString& datapath,
+                                      const QString& originalcwd)
+{
+    m_d->m_headless = true;
+    Cli::Command* command = parsed.m_command;
+    const bool changes_data = command->changesData(parsed.m_command_args);
+    m_d->m_read_only = !changes_data;
+    m_d->m_cli_output =
+        std::make_unique<Cli::Output>(parsed.m_json, parsed.m_quiet);
+
+    {
+        QMutexLocker locker(&g_log_mutex);
+        g_log_shutdown = false;
+        g_cli_quiet = parsed.m_quiet;
+        g_cli_allow_debug = !qEnvironmentVariableIsEmpty("QT_LOGGING_RULES");
+    }
+    qInstallMessageHandler(cliDebugOutput);
+
+    QString resolved_data_dir;
+    if (changes_data)
+    {
+        if (!FS::ensureFolderPathExists(datapath))
+        {
+            showFatalErrorMessage(
+                u"The launcher data folder could not be created."_s, datapath);
+            return;
+        }
+        if (!QDir::setCurrent(datapath))
+        {
+            showFatalErrorMessage(
+                u"The launcher data folder could not be opened."_s, datapath);
+            return;
+        }
+        resolved_data_dir = canonicalDataDirPath(QDir::currentPath());
+    }
+    else if (command->needsLauncherSubsystems())
+    {
+        if (!QFileInfo(datapath).isDir())
+        {
+            m_d->m_cli_output->writeError(
+                Cli::ExitCode::NotFound,
+                u"Launcher data folder not found: %1"_s.arg(datapath));
+            m_d->m_exit_code = Cli::ExitCode::NotFound;
+            m_d->m_status = Application::Failed;
+            return;
+        }
+        if (!QDir::setCurrent(datapath))
+        {
+            showFatalErrorMessage(
+                u"The launcher data folder could not be opened."_s, datapath);
+            return;
+        }
+        resolved_data_dir = canonicalDataDirPath(QDir::currentPath());
+    }
+    else
+    {
+        resolved_data_dir = canonicalDataDirPath(datapath);
+    }
+
+    if (!setupHeadlessPeer(command, resolved_data_dir, originalcwd,
+                           parsed.m_command_args))
+    {
+        return;
+    }
+
+    if (command->needsLauncherSubsystems())
+    {
+        initCoreSubsystems(!changes_data, true);
+        updateCapabilities();
+    }
+    connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
+
+    m_d->m_cli_command = command;
+    m_d->m_cli_context.m_app = this;
+    m_d->m_cli_context.m_output = m_d->m_cli_output.get();
+    m_d->m_cli_context.m_data_dir = resolved_data_dir;
+    m_d->m_cli_context.m_original_cwd = originalcwd;
+    m_d->m_cli_context.m_args = std::move(parsed.m_command_args);
+
+    m_d->m_status = Application::Initialized;
+}
+
+bool Application::setupHeadlessPeer(Cli::Command* command,
+                                    const QString& datadir,
+                                    const QString& originalcwd,
+                                    const Cli::ParsedCommandArgs& args)
+{
+    const auto app_id = ApplicationId::fromPath(datadir);
+    m_d->m_peer_instance = new LocalPeer(this, app_id);
+
+    if (!command->changesData(args))
+    {
+        m_d->m_cli_context.m_other_instance_running =
+            m_d->m_peer_instance->isOtherInstanceRunning();
+        return true;
+    }
+
+    const LocalPeer::LockStatus lock_status =
+        m_d->m_peer_instance->tryAcquireLockWithStatus();
+    if (lock_status == LocalPeer::LockStatus::Acquired)
+    {
+        m_d->m_cli_context.m_other_instance_running = false;
+        return true;
+    }
+    if (lock_status == LocalPeer::LockStatus::Error)
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::GeneralFailure,
+            u"Failed to acquire the single-instance lock for this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    if (!command->supportsForwarding())
+    {
+        m_d->m_cli_output->writeError(
+            Cli::ExitCode::AlreadyRunning,
+            u"Another PolyMC instance is already running on this data "
+            "folder."_s);
+        m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    m_d->m_read_only = true;
+    if (command->needsLauncherSubsystems())
+    {
+        initCoreSubsystems(true, true);
+        updateCapabilities();
+    }
+
+    Cli::Context forward_ctx;
+    forward_ctx.m_app = this;
+    forward_ctx.m_output = m_d->m_cli_output.get();
+    forward_ctx.m_data_dir = datadir;
+    forward_ctx.m_original_cwd = originalcwd;
+    forward_ctx.m_other_instance_running = true;
+    forward_ctx.m_args = args;
+
+    const auto forward_msg = command->buildForwardMessage(forward_ctx);
+    if (forward_msg.has_value())
+    {
+        constexpr int k_forward_timeout_ms = 2000;
+        const LocalPeer::SendStatus send_status =
+            m_d->m_peer_instance->sendMessageWithStatus(
+                forward_msg->serialize(), k_forward_timeout_ms);
+        if (send_status == LocalPeer::SendStatus::Delivered)
+        {
+            command->onForwarded(forward_ctx, *forward_msg);
+            m_d->m_exit_code = Cli::ExitCode::Success;
+            m_d->m_status = Application::Succeeded;
+            return false;
+        }
+        Cli::ExitCode err_code = Cli::ExitCode::AlreadyRunning;
+        QString err_message =
+            u"Another PolyMC process is already using this data folder and "
+            "cannot accept forwarded commands."_s;
+        if (send_status == LocalPeer::SendStatus::TimedOut)
+        {
+            err_code = Cli::ExitCode::GeneralFailure;
+            err_message =
+                u"PolyMC did not answer in time; the request may still be "
+                "carried out."_s;
+        }
+        else if (send_status == LocalPeer::SendStatus::PeerClosed)
+        {
+            err_code = Cli::ExitCode::GeneralFailure;
+            err_message =
+                u"PolyMC closed the connection without answering; the request "
+                "may or may not have been carried out."_s;
+        }
+        m_d->m_cli_output->writeError(err_code, err_message);
+        m_d->m_exit_code = err_code;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    if (const auto err_code = m_d->m_cli_output->lastErrorCode();
+        err_code.has_value())
+    {
+        m_d->m_exit_code = *err_code;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
+    m_d->m_cli_output->writeError(
+        Cli::ExitCode::AlreadyRunning,
+        u"Another PolyMC instance is already running on this data folder."_s);
+    m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+    m_d->m_status = Application::Failed;
+    return false;
+}
+
+void Application::startCliCommand()
+{
+    if (!m_d->m_cli_command)
+    {
+        if (m_d->m_cli_output && !m_d->m_cli_output->lastErrorCode().has_value())
+        {
+            m_d->m_cli_output->writeError(Cli::ExitCode::GeneralFailure,
+                                          u"No CLI command selected."_s);
+        }
+        onCliCommandFinished(Cli::ExitCode::GeneralFailure);
+        return;
+    }
+    m_d->m_cli_event_loop_locker = std::make_unique<QEventLoopLocker>();
+    connect(m_d->m_cli_command, &Cli::Command::finished, this,
+            &Application::onCliCommandFinished, Qt::QueuedConnection);
+    m_d->m_cli_command->start(m_d->m_cli_context);
+}
+
+void Application::onCliCommandFinished(Cli::ExitCode code)
+{
+    if (code != Cli::ExitCode::Success && m_d->m_cli_output &&
+        m_d->m_cli_output->isJson() && !m_d->m_cli_output->hasJsonOutput())
+    {
+        m_d->m_cli_output->writeError(
+            code, u"Command failed (%1)."_s.arg(Cli::exitCodeName(code)));
+    }
+    m_d->m_exit_code = code;
+    m_d->m_status = (code == Cli::ExitCode::Success) ? Application::Succeeded
+                                                     : Application::Failed;
+    exit(Cli::toInt(code));
+}
+
+void Application::initCoreSubsystems(bool readonly, bool headless)
+{
+    m_d->m_read_only = readonly;
 
     // Initialize application settings
     {
         m_d->m_settings =
             std::make_shared<SettingsObject>(BuildConfig.LAUNCHER_CONFIGFILE);
+        m_d->m_settings->setReadOnly(readonly);
         auto& settings_obj = m_d->m_settings;
         // Updates
         // Multiple channels are separated by spaces
@@ -668,18 +1232,21 @@ Application::Application(int& argc, char** argv)
         monospace_default = u"Monospace"_s;
 #endif
 
-        // resolve the font so the default actually matches
-        QFont console_font;
-        console_font.setFamily(monospace_default);
-        console_font.setStyleHint(QFont::Monospace);
-        console_font.setFixedPitch(true);
+        QString monospace_default_resolved = monospace_default;
+        if (!headless)
+        {
+            // resolve the font so the default actually matches
+            QFont console_font;
+            console_font.setFamily(monospace_default);
+            console_font.setStyleHint(QFont::Monospace);
+            console_font.setFixedPitch(true);
 
-        QFontInfo console_font_info(console_font);
+            QFontInfo console_font_info(console_font);
+            monospace_default_resolved = console_font_info.family();
 
-        QString monospace_default_resolved = console_font_info.family();
-
-        qCDebug(lcLauncher)
-            << "Detected default console font:" << monospace_default_resolved;
+            qCDebug(lcLauncher) << "Detected default console font:"
+                                << monospace_default_resolved;
+        }
 
         settings_obj->registerSetting(u"ConsoleFont"_s,
                                       monospace_default_resolved);
@@ -827,26 +1394,30 @@ Application::Application(int& argc, char** argv)
                                           PasteUpload::PasteType::Mclogs);
             settings_obj->registerSetting(u"PastebinCustomAPIBase"_s, u""_s);
 
-            QString pastebin_url =
-                settings_obj->get(u"PastebinURL"_s).toString();
-
-            bool is_default_pastebin = pastebin_url == "https://0x0.st"_L1;
-            if (!pastebin_url.isEmpty() && !is_default_pastebin)
+            if (!readonly)
             {
-                settings_obj->set(u"PastebinType"_s,
-                                  PasteUpload::PasteType::NullPointer);
-                settings_obj->set(u"PastebinCustomAPIBase"_s, pastebin_url);
-                settings_obj->reset(u"PastebinURL"_s);
-            }
+                QString pastebin_url =
+                    settings_obj->get(u"PastebinURL"_s).toString();
 
-            bool ok;
-            int pastebin_type = settings_obj->get(u"PastebinType"_s).toInt(&ok);
-            // If PastebinType is invalid then reset the related settings.
-            if (!ok || !(PasteUpload::PasteType::First <= pastebin_type &&
-                         pastebin_type <= PasteUpload::PasteType::Last))
-            {
-                settings_obj->reset(u"PastebinType"_s);
-                settings_obj->reset(u"PastebinCustomAPIBase"_s);
+                bool is_default_pastebin = pastebin_url == "https://0x0.st"_L1;
+                if (!pastebin_url.isEmpty() && !is_default_pastebin)
+                {
+                    settings_obj->set(u"PastebinType"_s,
+                                      PasteUpload::PasteType::NullPointer);
+                    settings_obj->set(u"PastebinCustomAPIBase"_s, pastebin_url);
+                    settings_obj->reset(u"PastebinURL"_s);
+                }
+
+                bool ok;
+                int pastebin_type =
+                    settings_obj->get(u"PastebinType"_s).toInt(&ok);
+                // If PastebinType is invalid then reset the related settings.
+                if (!ok || !(PasteUpload::PasteType::First <= pastebin_type &&
+                             pastebin_type <= PasteUpload::PasteType::Last))
+                {
+                    settings_obj->reset(u"PastebinType"_s);
+                    settings_obj->reset(u"PastebinCustomAPIBase"_s);
+                }
             }
         }
         // meta URL
@@ -866,28 +1437,8 @@ Application::Application(int& argc, char** argv)
         settings_obj->registerSetting(u"FlameKeyShouldBeFetchedOnStartup"_s,
                                       true);
         settings_obj->registerSetting(u"UserAgentOverride"_s, u""_s);
-
-        // Init page provider
-        {
-            m_d->m_global_settings_provider =
-                std::make_unique<GenericPageProvider>(
-                    "Application", QT_TRANSLATE_NOOP("Application", "Settings"));
-            m_d->m_global_settings_provider->addPage<LauncherPage>();
-            m_d->m_global_settings_provider->addPage<MinecraftPage>();
-            m_d->m_global_settings_provider->addPage<JavaPage>();
-            m_d->m_global_settings_provider->addPage<LanguagePage>();
-            m_d->m_global_settings_provider->addPage<CustomCommandsPage>();
-            m_d->m_global_settings_provider->addPage<ProxyPage>();
-            m_d->m_global_settings_provider->addPage<ExternalToolsPage>();
-            m_d->m_global_settings_provider->addPage<AccountListPage>();
-            m_d->m_global_settings_provider->addPage<APIPage>();
-        }
         qCDebug(lcLauncher) << "<> Settings loaded.";
     }
-
-#ifndef QT_NO_ACCESSIBILITY
-    QAccessible::installFactory(groupViewAccessibleFactory);
-#endif /* !QT_NO_ACCESSIBILITY */
 
     // initialize network access and proxy setup
     {
@@ -903,26 +1454,6 @@ Application::Application(int& argc, char** argv)
         qCDebug(lcLauncher) << "<> Network done.";
     }
 
-    // load translations
-    {
-        m_d->m_translations =
-            std::make_unique<TranslationsModel>(u"translations"_s);
-        auto language_name_bcp47 =
-            m_d->m_settings->get(u"Language"_s).toString();
-        m_d->m_translations->selectLanguage(language_name_bcp47, true);
-        qCDebug(lcLauncher) << "Your language is" << language_name_bcp47;
-        qCDebug(lcLauncher) << "<> Translations loaded.";
-    }
-
-    // initialize the updater
-#ifdef Q_OS_MACOS
-    if (BuildConfig.UPDATER_ENABLED)
-    {
-        m_d->m_updater = std::make_unique<MacSparkleUpdater>();
-        qCDebug(lcLauncher) << "<> Updater started.";
-    }
-#endif
-
     // Instance icons
     {
         const QStringList folders = {u":/icons/multimc/32x32/instances/"_s,
@@ -930,36 +1461,13 @@ Application::Application(int& argc, char** argv)
                                      u":/icons/multimc/128x128/instances/"_s,
                                      u":/icons/multimc/scalable/instances/"_s};
         m_d->m_icons = std::make_unique<IconList>(
-            folders, m_d->m_settings->get(u"IconsDir"_s).toString());
+            folders, m_d->m_settings->get(u"IconsDir"_s).toString(), nullptr,
+            readonly);
         connect(m_d->m_settings.get(), &SettingsObject::settingChanged, this,
                 &Application::onSettingChanged);
         connect(m_d->m_icons.get(), &IconList::iconUpdated, this,
                 &Application::onIconAssetUpdated);
         qCDebug(lcLauncher) << "<> Instance icons intialized.";
-    }
-
-    // Icon themes
-    {
-        // TODO: icon themes and instance icons do not mesh well together.
-        // Rearrange and fix discrepancies! set icon theme search path!
-        m_d->m_system_icon_theme = QIcon::themeName();
-        auto search_paths = QIcon::themeSearchPaths();
-        search_paths.append(u"iconthemes"_s);
-        QIcon::setThemeSearchPaths(search_paths);
-        qCDebug(lcLauncher) << "<> Icon themes initialized.";
-    }
-
-    // Initialize widget themes
-    {
-        insertTheme(Theme::system());
-        insertTheme(Theme::bright());
-        insertTheme(Theme::dark());
-        insertTheme(Theme::oled(Theme::OledVariant::Native));
-        if (Theme::hasNativeWin11Style())
-        {
-            insertTheme(Theme::oled(Theme::OledVariant::Fusion));
-        }
-        qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
 
     // initialize and load all instances
@@ -974,7 +1482,7 @@ Application::Application(int& argc, char** argv)
                    "to cause java problems!";
         }
         m_d->m_instances = std::make_unique<InstanceList>(
-            m_d->m_settings, instance_dir, nullptr);
+            m_d->m_settings, instance_dir, nullptr, readonly);
         connect(m_d->m_settings.get(), &SettingsObject::settingChanged,
                 m_d->m_instances.get(), &InstanceList::onSettingChanged);
         qCDebug(lcLauncher) << "Loading Instances...";
@@ -986,13 +1494,15 @@ Application::Application(int& argc, char** argv)
     {
         m_d->m_accounts = std::make_unique<AccountList>(nullptr);
         qCDebug(lcLauncher) << "Loading accounts...";
-        m_d->m_accounts->setListFilePath(u"accounts.json"_s, true);
+        m_d->m_accounts->setReadOnly(readonly);
+        m_d->m_accounts->setListFilePath(u"accounts.json"_s, !readonly);
         m_d->m_accounts->loadList();
         qCDebug(lcLauncher) << "<> Accounts loaded.";
     }
 
     // Initialize the HTTP meta cache
     m_d->m_metacache = std::make_unique<HttpMetaCache>(u"metacache"_s);
+    m_d->m_metacache->setReadOnly(readonly);
     m_d->m_metacache->addBase(u"asset_indexes"_s,
                               QDir(u"assets/indexes"_s).absolutePath());
     m_d->m_metacache->addBase(u"asset_objects"_s,
@@ -1035,12 +1545,6 @@ Application::Application(int& argc, char** argv)
     m_d->m_metacache->Load();
     qCDebug(lcLauncher) << "<> Cache initialized.";
 
-    // now we have network, download translation updates when needed
-    if (m_d->m_translations->needsStartupIndexDownload())
-    {
-        m_d->m_translations->downloadIndex();
-    }
-
     // FIXME: what to do with these?
     m_d->m_profilers.emplace(u"jprofiler"_s,
                              std::make_unique<JProfilerFactory>());
@@ -1055,13 +1559,87 @@ Application::Application(int& argc, char** argv)
     {
         m_d->m_mcedit = std::make_unique<MCEditTool>(m_d->m_settings);
     }
+}
+
+void Application::initGuiSubsystems()
+{
+    // Cap the global pixmap cache (Qt defaults to 10 MB) so transient dialog
+    // and SVG icon renders do not hoard memory indefinitely.
+    QPixmapCache::setCacheLimit(2048);
+
+    // load translations
+    {
+        m_d->m_translations =
+            std::make_unique<TranslationsModel>(u"translations"_s);
+        auto language_name_bcp47 =
+            m_d->m_settings->get(u"Language"_s).toString();
+        m_d->m_translations->selectLanguage(language_name_bcp47, true);
+        qCDebug(lcLauncher) << "Your language is" << language_name_bcp47;
+        qCDebug(lcLauncher) << "<> Translations loaded.";
+    }
+
+    // Init page provider
+    {
+        m_d->m_global_settings_provider = std::make_unique<GenericPageProvider>(
+            "Application", QT_TRANSLATE_NOOP("Application", "Settings"));
+        m_d->m_global_settings_provider->addPage<LauncherPage>();
+        m_d->m_global_settings_provider->addPage<MinecraftPage>();
+        m_d->m_global_settings_provider->addPage<JavaPage>();
+        m_d->m_global_settings_provider->addPage<LanguagePage>();
+        m_d->m_global_settings_provider->addPage<CustomCommandsPage>();
+        m_d->m_global_settings_provider->addPage<ProxyPage>();
+        m_d->m_global_settings_provider->addPage<ExternalToolsPage>();
+        m_d->m_global_settings_provider->addPage<AccountListPage>();
+        m_d->m_global_settings_provider->addPage<APIPage>();
+    }
+
+#ifndef QT_NO_ACCESSIBILITY
+    QAccessible::installFactory(groupViewAccessibleFactory);
+#endif /* !QT_NO_ACCESSIBILITY */
+
+    // initialize the updater
+#ifdef Q_OS_MACOS
+    if (BuildConfig.UPDATER_ENABLED)
+    {
+        m_d->m_updater = std::make_unique<MacSparkleUpdater>();
+        qCDebug(lcLauncher) << "<> Updater started.";
+    }
+#endif
+
+    // Icon themes
+    {
+        // TODO: icon themes and instance icons do not mesh well together.
+        // Rearrange and fix discrepancies! set icon theme search path!
+        m_d->m_system_icon_theme = QIcon::themeName();
+        auto search_paths = QIcon::themeSearchPaths();
+        search_paths.append(u"iconthemes"_s);
+        QIcon::setThemeSearchPaths(search_paths);
+        qCDebug(lcLauncher) << "<> Icon themes initialized.";
+    }
+
+    // Initialize widget themes
+    {
+        insertTheme(Theme::system());
+        insertTheme(Theme::bright());
+        insertTheme(Theme::dark());
+        insertTheme(Theme::oled(Theme::OledVariant::Native));
+        if (Theme::hasNativeWin11Style())
+        {
+            insertTheme(Theme::oled(Theme::OledVariant::Fusion));
+        }
+        qCDebug(lcLauncher) << "<> Widget themes initialized.";
+    }
+
+    // now we have network, download translation updates when needed
+    if (m_d->m_translations->needsStartupIndexDownload())
+    {
+        m_d->m_translations->downloadIndex();
+    }
 
 #ifdef Q_OS_MACOS
     connect(this, &Application::clickedOnDock, this,
             &Application::showMainWindow);
 #endif
-
-    connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
 
     {
         setIconTheme(settings()->get(u"IconTheme"_s).toString());
@@ -1086,12 +1664,16 @@ Application::Application(int& argc, char** argv)
     }
     connect(this, &QGuiApplication::focusWindowChanged, this,
             &Application::onFocusWindowChanged);
-
-    updateCapabilities();
 }
 
 void Application::start()
 {
+    if (m_d->m_headless)
+    {
+        startCliCommand();
+        return;
+    }
+
     QEventLoopLocker startup_lock;
     if (createSetupWizard())
     {
@@ -1103,7 +1685,7 @@ void Application::start()
 
 void Application::onSettingChanged(const QString& id, const QVariant& value)
 {
-    if (id == "IconsDir"_L1)
+    if (id == "IconsDir"_L1 && m_d->m_icons)
     {
         AssetColorSampler::clearCache();
         m_d->m_icons->directoryChanged(value.toString());
@@ -1123,14 +1705,17 @@ void Application::insertTheme(Theme theme)
 
 void Application::onAboutToQuit()
 {
-    // Save any remaining instance and cache state while everything is intact.
-    if (m_d->m_instances)
+    if (!m_d->m_read_only)
     {
-        m_d->m_instances->saveNow();
-    }
-    if (m_d->m_metacache)
-    {
-        m_d->m_metacache->SaveNow();
+        // Save any remaining instance and cache state while everything is intact.
+        if (m_d->m_instances)
+        {
+            m_d->m_instances->saveNow();
+        }
+        if (m_d->m_metacache)
+        {
+            m_d->m_metacache->SaveNow();
+        }
     }
 
     // Tear down windows and high-level models before QCoreApplication::exec()
@@ -1149,6 +1734,11 @@ void Application::onAboutToQuit()
 
 void Application::cleanupUiAndModels()
 {
+    m_d->m_cli_command = nullptr;
+    m_d->m_cli_registry.reset();
+    m_d->m_cli_output.reset();
+    m_d->m_cli_event_loop_locker.reset();
+
     m_d->m_setup_wizard.reset();
     m_d->m_main_window.reset();
 
@@ -1253,8 +1843,8 @@ bool Application::event(QEvent* event)
     {
         m_d->m_setup_wizard->disconnect(this);
     }
-    if (event->type() == QEvent::ThemeChange && m_d && !m_d->m_applying_theme &&
-        !m_d->m_system_theme_refresh_pending)
+    if (event->type() == QEvent::ThemeChange && m_d && !m_d->m_headless &&
+        !m_d->m_applying_theme && !m_d->m_system_theme_refresh_pending)
     {
         m_d->m_system_theme_refresh_pending = true;
         QTimer::singleShot(0, this, &Application::onSystemThemeChanged);
@@ -1343,6 +1933,10 @@ void Application::performMainStartupAction()
                                   &Application::startDeferredAccountRefresh,
                                   Qt::QueuedConnection);
         launch(inst, true, false, nullptr, target_server, minecraft_account);
+        if (!m_d->m_pending_messages.isEmpty())
+        {
+            QTimer::singleShot(0, this, &Application::processPendingMessages);
+        }
         return;
     } while (0);
 
@@ -1396,6 +1990,10 @@ void Application::performMainStartupAction()
             << "<> Importing instance from zip:" << m_d->m_zip_to_import;
         m_d->m_main_window->droppedURLs({m_d->m_zip_to_import});
     }
+    if (!m_d->m_pending_messages.isEmpty())
+    {
+        QTimer::singleShot(0, this, &Application::processPendingMessages);
+    }
     {
         QMutexLocker locker(&g_log_mutex);
         if (g_log_file && g_log_file->isOpen())
@@ -1409,6 +2007,26 @@ void Application::showFatalErrorMessage(const QString& title,
                                         const QString& content)
 {
     m_d->m_status = Application::Failed;
+    if (m_d->m_exit_code == Cli::ExitCode::Success)
+    {
+        m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+    }
+    if (m_d->m_headless || m_d->m_json_output ||
+        QGuiApplication::platformName() == "offscreen"_L1)
+    {
+        const QString message =
+            title.isEmpty() ? content : (title + u"\n"_s + content);
+        if (m_d->m_cli_output)
+        {
+            m_d->m_cli_output->writeError(m_d->m_exit_code, message);
+        }
+        else
+        {
+            Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
+            output.writeError(m_d->m_exit_code, message);
+        }
+        return;
+    }
     QMessageBox dialog(QMessageBox::Critical, title, content, QMessageBox::Ok);
     dialog.setTextInteractionFlags(Qt::TextBrowserInteraction);
     dialog.exec();
@@ -1418,6 +2036,9 @@ Application::~Application()
 {
 #if defined Q_OS_WIN32
     const bool detach_console = m_d && m_d->m_console_attached;
+    const bool close_stdout = m_d && m_d->m_reopened_stdout;
+    const bool close_stdin = m_d && m_d->m_reopened_stdin;
+    const bool close_stderr = m_d && m_d->m_reopened_stderr;
 #endif
     cleanupUiAndModels();
     m_d.reset();
@@ -1436,12 +2057,23 @@ Application::~Application()
     }
 
 #if defined Q_OS_WIN32
-    // Detach from Windows console
+    // Detach from Windows console, closing only streams we reopened.
     if (detach_console)
     {
-        fclose(stdout);
-        fclose(stdin);
-        fclose(stderr);
+        std::fflush(stdout);
+        std::fflush(stderr);
+        if (close_stdout)
+        {
+            std::fclose(stdout);
+        }
+        if (close_stdin)
+        {
+            std::fclose(stdin);
+        }
+        if (close_stderr)
+        {
+            std::fclose(stderr);
+        }
         FreeConsole();
     }
 #endif
@@ -1452,7 +2084,9 @@ void Application::messageReceived(const QByteArray& message)
     if (status() != Initialized)
     {
         qCDebug(lcLauncher) << "Received message" << message
-                            << "while still initializing. It will be ignored.";
+                            << "while still initializing; queuing until "
+                               "startup finishes.";
+        m_d->m_pending_messages.append(message);
         return;
     }
 
@@ -1543,6 +2177,20 @@ void Application::messageReceived(const QByteArray& message)
     }
 }
 
+void Application::processPendingMessages()
+{
+    if (status() != Initialized || m_d->m_pending_messages.isEmpty())
+    {
+        return;
+    }
+    const QList<QByteArray> queued = std::move(m_d->m_pending_messages);
+    m_d->m_pending_messages.clear();
+    for (const QByteArray& msg : queued)
+    {
+        messageReceived(msg);
+    }
+}
+
 std::shared_ptr<SettingsObject> Application::settings() const
 {
     return m_d->m_settings;
@@ -1599,7 +2247,17 @@ Application::Status Application::status() const
 
 int Application::exitCode() const noexcept
 {
-    return m_d->m_exit_code;
+    if (m_d->m_status == Application::Failed &&
+        m_d->m_exit_code == Cli::ExitCode::Success)
+    {
+        return Cli::toInt(Cli::ExitCode::GeneralFailure);
+    }
+    return Cli::toInt(m_d->m_exit_code);
+}
+
+bool Application::isHeadless() const noexcept
+{
+    return m_d->m_headless;
 }
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
@@ -2133,7 +2791,7 @@ void Application::controllerFailed(const QString& /*error*/)
         subRunningInstance();
         if (!hasVisibleWindows() && m_d->m_running_instances == 0)
         {
-            m_d->m_exit_code = 1;
+            m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
         }
     }
     if (!extras.m_window && !extras.m_controller)
@@ -2155,7 +2813,7 @@ void Application::ShowGlobalSettings(QWidget* parent, const QString& page)
 
 MainWindow* Application::showMainWindow()
 {
-    m_d->m_exit_code = 0;
+    m_d->m_exit_code = Cli::ExitCode::Success;
     if (m_d->m_main_window && m_d->m_main_window->isVisible())
     {
         m_d->m_main_window->setWindowState(m_d->m_main_window->windowState() &

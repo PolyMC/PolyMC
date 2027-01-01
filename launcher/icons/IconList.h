@@ -36,7 +36,7 @@ class IconList : public QAbstractListModel
     Q_OBJECT
 public:
     explicit IconList(const QStringList& builtins, const QString& path,
-                      QObject* parent = nullptr);
+                      QObject* parent = nullptr, bool read_only = false);
     virtual ~IconList() {};
 
     QIcon getIcon(const QString& key) const;
@@ -86,6 +86,7 @@ public Q_SLOTS:
 private:
     QFileSystemWatcher* m_watcher = nullptr;
     bool is_watching;
+    bool m_read_only = false;
     QMap<QString, int> name_index;
     QVector<MMCIcon> icons;
     QDir m_dir;

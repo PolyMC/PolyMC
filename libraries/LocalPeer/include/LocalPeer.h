@@ -80,10 +80,28 @@ class LocalPeer : public QObject
     Q_OBJECT
 
 public:
+    enum class LockStatus
+    {
+        Acquired,
+        AlreadyLocked,
+        Error,
+    };
+
+    enum class SendStatus
+    {
+        Delivered,
+        TimedOut,
+        PeerClosed,
+        NoListener,
+    };
+
     LocalPeer(QObject *parent, const ApplicationId &appId);
     ~LocalPeer();
     bool isClient();
-    bool sendMessage(const QByteArray &message, int timeout);
+    bool isOtherInstanceRunning();
+    bool tryAcquireLock();
+    LockStatus tryAcquireLockWithStatus();
+    SendStatus sendMessageWithStatus(const QByteArray &message, int timeout);
     ApplicationId applicationId() const;
 
 Q_SIGNALS:
@@ -93,6 +111,9 @@ protected Q_SLOTS:
     void receiveConnection();
 
 protected:
+    bool tryLockWithStaleCleanup();
+    bool probeSocketListening() const;
+
     ApplicationId id;
     QString socketName;
     // lockFile must outlive server so the socket is closed and unlinked while locked

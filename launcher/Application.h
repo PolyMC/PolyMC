@@ -35,6 +35,8 @@
 
 #pragma once
 
+#include "cli/ExitCode.h"
+
 #include <QApplication>
 #include <QFlag>
 #include <QIcon>
@@ -65,6 +67,14 @@ class QWidget;
 class Setting;
 class SettingsObject;
 class TranslationsModel;
+
+namespace Cli
+{
+class Command;
+struct ParseResult;
+struct ParsedCommandArgs;
+class Registry;
+}  // namespace Cli
 
 namespace Meta
 {
@@ -105,6 +115,8 @@ public:
 
 public:
     Application(int& argc, char** argv);
+    Application(int& argc, char** argv,
+                std::unique_ptr<Cli::Registry> cli_registry);
     virtual ~Application();
 
     bool event(QEvent* event) override;
@@ -143,7 +155,9 @@ public:
     AccountList* accounts() const;
 
     Status status() const;
-    int exitCode() const noexcept;
+
+    [[nodiscard]] int exitCode() const noexcept;
+    [[nodiscard]] bool isHeadless() const noexcept;
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
         const;
@@ -222,6 +236,7 @@ public Q_SLOTS:
 private Q_SLOTS:
     void onInstanceWindowClosed();
     void messageReceived(const QByteArray& message);
+    void processPendingMessages();
     void controllerSucceeded();
     void controllerFailed(const QString& error);
     void setupWizardFinished(int status);
@@ -232,8 +247,21 @@ private Q_SLOTS:
     void onSystemThemeChanged();
     void onFocusWindowChanged(QWindow* window);
     void startDeferredAccountRefresh();
+    void startCliCommand();
+    void onCliCommandFinished(Cli::ExitCode code);
 
 private:
+    struct QtArgvSetup;
+    explicit Application(QtArgvSetup setup);
+
+    QString resolveDataPath(const QString& dirparam, QString& adjustedby) const;
+    void initHeadlessCommand(Cli::ParseResult& parsed, const QString& datapath,
+                             const QString& originalcwd);
+    bool setupHeadlessPeer(Cli::Command* command, const QString& datadir,
+                           const QString& originalcwd,
+                           const Cli::ParsedCommandArgs& args);
+    void initCoreSubsystems(bool readonly, bool headless);
+    void initGuiSubsystems();
     void applyActiveThemeWindowChrome(QWindow* window) const;
     void ensureCustomThemeLoaded() const;
     void onSettingChanged(const QString& id, const QVariant& value);

@@ -244,9 +244,15 @@ QProcessEnvironment CleanEnviroment()
     QProcessEnvironment env;
 
     const QStringList ignored = {
-        u"JAVA_ARGS"_s,    u"CLASSPATH"_s,        u"CONFIGPATH"_s,
-        u"JAVA_HOME"_s,    u"JRE_HOME"_s,         u"_JAVA_OPTIONS"_s,
-        u"JAVA_OPTIONS"_s, u"JAVA_TOOL_OPTIONS"_s};
+        u"JAVA_ARGS"_s,
+        u"CLASSPATH"_s,
+        u"CONFIGPATH"_s,
+        u"JAVA_HOME"_s,
+        u"JRE_HOME"_s,
+        u"_JAVA_OPTIONS"_s,
+        u"JAVA_OPTIONS"_s,
+        u"JAVA_TOOL_OPTIONS"_s,
+        u"QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"_s};
 
     const QStringList stripped = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)

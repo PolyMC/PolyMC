@@ -10,6 +10,8 @@ polymc - a launcher and instance manager for Minecraft.
 
 *polymc* [OPTIONS...]
 
+*polymc* [GLOBAL OPTIONS...] <command> [action] [ARGUMENTS...] [OPTIONS...]
+
 
 # DESCRIPTION
 
@@ -40,13 +42,75 @@ install and remove mods by simply dragging and dropping.
 *-v, --version*
 	Display program version and exit.
 
+*--json*
+	Emit machine-readable JSON on standard output. For CLI commands and errors,
+	standard output contains exactly one JSON document. Errors use the shape
+	{"error":{"code":"...","exitCode":N,"message":"..."}}. Logs and human error
+	messages remain on standard error.
+
+*-q, --quiet*
+	Suppress non-error output on standard output and standard error. Errors are
+	still printed. When combined with *--json*, JSON results are still printed
+	to standard output.
+
+# COMMANDS
+
+CLI commands use the form:
+
+	*polymc* [global options] <group> <action> [arguments] [options]
+
+Standalone commands omit <action>. Global options (*-d/--dir*, *--json*,
+*-q/--quiet*, *-h/--help*, *-v/--version*) are accepted both before and after
+the command. Run *polymc <group> --help* to list the actions in a group, or
+*polymc <group> <action> --help* for detailed usage.
+
+Commands run headlessly without opening a window, setup wizard, dialog, or
+display server connection, and do not rotate or truncate *PolyMC-\*.log*.
+Read-only commands can run alongside an already running PolyMC instance using
+the same data folder. Commands that modify launcher data exit with status *7*
+if another PolyMC process is already using the same data folder, unless the
+command forwards its request to the running instance (in which case exit status
+*0* means the message was delivered to the running instance, not that the action
+has finished; if the running instance does not answer in time or closes the
+connection without answering, the command exits with status *1* because the
+request may still be carried out). Commands that select an instance accept an
+instance ID or display name; prefix with *id:<ID>* to match an exact instance ID
+only when a name is ambiguous.
+
+*info*
+	Show launcher version, build platform, resolved data folder, and whether
+	another PolyMC process is currently running on that data folder.
+
 # EXIT STATUS
 
 *0*
-	Success
+	Success (*ok*).
 
 *1*
-	Failure (syntax or usage error; configuration error; unexpected error).
+	General failure (*general-failure*).
+
+*2*
+	Usage or syntax error (*usage-error*).
+
+*3*
+	Requested resource not found, such as an unknown instance ID (*not-found*).
+
+*4*
+	Network failure (*network-failure*).
+
+*5*
+	Instance launch failure (*launch-failure*).
+
+*6*
+	Authentication failure (*auth-failure*).
+
+*7*
+	Another PolyMC process is already running on the same data folder and the
+	action cannot be performed safely (*already-running*).
+
+*8*
+	User action needed, such as blocked mods or an interactive prompt that
+	requires an explicit flag (*user-action-needed*).
 
 # BUGS
 

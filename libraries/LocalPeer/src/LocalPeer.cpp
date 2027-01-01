@@ -350,11 +350,8 @@ ApplicationId LocalPeer::applicationId() const
     return id;
 }
 
-bool LocalPeer::isClient()
+bool LocalPeer::tryLockWithStaleCleanup()
 {
-    if (lockFile->isLocked() || server->isListening())
-        return false;
-
     bool locked = lockFile->tryLock();
     if (!locked && lockFile->error() == QLockFile::LockFailedError)
     {
@@ -380,8 +377,27 @@ bool LocalPeer::isClient()
             }
         }
     }
+    return locked;
+}
 
-    if (!locked)
+bool LocalPeer::probeSocketListening() const
+{
+    QLocalSocket probe;
+    probe.connectToServer(socketName);
+    if (probe.waitForConnected(250))
+    {
+        probe.disconnectFromServer();
+        return true;
+    }
+    return false;
+}
+
+bool LocalPeer::isClient()
+{
+    if (lockFile->isLocked() || server->isListening())
+        return false;
+
+    if (!tryLockWithStaleCleanup())
     {
         if (lockFile->error() == QLockFile::LockFailedError)
         {
@@ -393,11 +409,8 @@ bool LocalPeer::isClient()
                  static_cast<int>(lockFile->error()));
 
         // Lock file could not be created; probe whether a live instance is listening
-        QLocalSocket probe;
-        probe.connectToServer(socketName);
-        if (probe.waitForConnected(250))
+        if (probeSocketListening())
         {
-            probe.disconnectFromServer();
             return true;
         }
     }
@@ -413,12 +426,66 @@ bool LocalPeer::isClient()
     return false;
 }
 
-
-bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
+bool LocalPeer::isOtherInstanceRunning()
 {
-    if (!isClient())
+    if (lockFile->isLocked() || server->isListening())
+    {
         return false;
+    }
 
+    if (!QFileInfo::exists(lockFile->fileName()))
+    {
+        return false;
+    }
+
+    if (tryLockWithStaleCleanup())
+    {
+        lockFile->unlock();
+        return false;
+    }
+
+    if (lockFile->error() == QLockFile::LockFailedError)
+    {
+        return true;
+    }
+
+    return probeSocketListening();
+}
+
+LocalPeer::LockStatus LocalPeer::tryAcquireLockWithStatus()
+{
+    if (lockFile->isLocked() || server->isListening())
+    {
+        return LockStatus::Acquired;
+    }
+
+    if (tryLockWithStaleCleanup())
+    {
+        return LockStatus::Acquired;
+    }
+
+    if (lockFile->error() == QLockFile::LockFailedError)
+    {
+        return LockStatus::AlreadyLocked;
+    }
+
+    qWarning("QtLocalPeer: Failed to lock %s (error %d)",
+             qPrintable(lockFile->fileName()),
+             static_cast<int>(lockFile->error()));
+
+    return probeSocketListening() ? LockStatus::AlreadyLocked
+                                  : LockStatus::Error;
+}
+
+bool LocalPeer::tryAcquireLock()
+{
+    return tryAcquireLockWithStatus() == LockStatus::Acquired;
+}
+
+
+LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
+    const QByteArray &message, int timeout)
+{
     QLocalSocket socket;
     bool connOk = false;
     int tries = 2;
@@ -437,7 +504,7 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
     }
     if (!connOk)
     {
-        return false;
+        return SendStatus::NoListener;
     }
 
     QByteArray uMsg(message);
@@ -446,7 +513,12 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
     ds.writeBytes(uMsg.constData(), uMsg.size());
     if(!socket.waitForBytesWritten(timeout))
     {
-        return false;
+        if (socket.error() == QLocalSocket::PeerClosedError ||
+            socket.state() == QLocalSocket::UnconnectedState)
+        {
+            return SendStatus::PeerClosed;
+        }
+        return SendStatus::TimedOut;
     }
 
     // wait for 'ack'
@@ -461,22 +533,27 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
             const qint64 remainingMs = static_cast<qint64>(timeout) - ackTimer.elapsed();
             if (remainingMs <= 0)
             {
-                return false;
+                return SendStatus::TimedOut;
             }
             waitMs = static_cast<int>(remainingMs);
         }
         if (!socket.waitForReadyRead(waitMs))
         {
-            return false;
+            if (socket.error() == QLocalSocket::PeerClosedError ||
+                socket.state() == QLocalSocket::UnconnectedState)
+            {
+                return SendStatus::PeerClosed;
+            }
+            return SendStatus::TimedOut;
         }
     }
 
     // make sure we got 'ack'
     if (socket.read(ackLen) != ack)
     {
-        return false;
+        return SendStatus::TimedOut;
     }
-    return true;
+    return SendStatus::Delivered;
 }
 
 

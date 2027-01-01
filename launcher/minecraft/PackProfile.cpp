@@ -278,6 +278,11 @@ void PackProfile::buildingFromScratch()
 
 void PackProfile::scheduleSave()
 {
+    if (d->m_instance && d->m_instance->settings() &&
+        d->m_instance->settings()->isReadOnly())
+    {
+        return;
+    }
     if (!d->loaded)
     {
         qCDebug(lcMinecraft) << "Component list should never save if it didn't "
@@ -320,6 +325,12 @@ QString PackProfile::patchFilePathForUid(const QString& uid) const
 
 void PackProfile::save_internal()
 {
+    if (d->m_instance && d->m_instance->settings() &&
+        d->m_instance->settings()->isReadOnly())
+    {
+        d->dirty = false;
+        return;
+    }
     qCDebug(lcMinecraft) << "Component list save performed now for"
                          << d->m_instance->name();
     const auto filename = componentsFilePath();

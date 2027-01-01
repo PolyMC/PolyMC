@@ -37,13 +37,47 @@
 
 #include <QGuiApplication>
 
-#ifdef __APPLE__
+#if defined(Q_OS_UNIX)
+#include "cli/Parser.h"
+#include "cli/Registry.h"
+
+#include <memory>
+#endif
+
+#ifdef Q_OS_MACOS
+#include <ApplicationServices/ApplicationServices.h>
 #include <QFont>
 #include <QFontDatabase>
 #endif
 
 int main(int argc, char* argv[])
 {
+#if defined(Q_OS_UNIX)
+#if !defined(Q_OS_MACOS)
+    bool forced_offscreen = false;
+    const bool had_qpa_env = qEnvironmentVariableIsSet("QT_QPA_PLATFORM");
+    const QByteArray prev_qpa_env = qgetenv("QT_QPA_PLATFORM");
+#endif
+    auto pre_registry = std::make_unique<Cli::Registry>();
+    Cli::registerBuiltinCommands(*pre_registry);
+    if (Cli::wantsOffscreenPlatform(argc, argv, *pre_registry))
+    {
+#if defined(Q_OS_MACOS)
+        if (qEnvironmentVariableIsEmpty(
+                "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"))
+        {
+            qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+        }
+        ProcessSerialNumber psn = {0, kCurrentProcess};
+        static_cast<void>(TransformProcessType(
+            &psn, kProcessTransformToBackgroundApplication));
+#else
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        forced_offscreen = true;
+#endif
+    }
+#endif
+
 #ifdef Q_OS_WIN
     // Qt 6's DirectWrite font database populates every installed system font
     // face on first fallback (e.g. an emoji in a modpack description or
@@ -70,10 +104,32 @@ int main(int argc, char* argv[])
     Q_INIT_RESOURCE(flat);
 
     // initialize Qt
+#if defined(Q_OS_UNIX)
+    Application app(argc, argv, std::move(pre_registry));
+#else
     Application app(argc, argv);
+#endif
 
-#ifdef __APPLE__
-    app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (forced_offscreen)
+    {
+        if (had_qpa_env)
+        {
+            qputenv("QT_QPA_PLATFORM", prev_qpa_env);
+        }
+        else
+        {
+            qunsetenv("QT_QPA_PLATFORM");
+        }
+    }
+#endif
+
+#ifdef Q_OS_MACOS
+    if (!app.isHeadless() && (app.status() == Application::StartingUp ||
+                              app.status() == Application::Initialized))
+    {
+        app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
+    }
 #endif
 
     switch (app.status())
@@ -87,9 +143,8 @@ int main(int argc, char* argv[])
             return exit_code != 0 ? exit_code : app.exitCode();
         }
         case Application::Failed:
-            return 1;
         case Application::Succeeded:
-            return 0;
+            return app.exitCode();
     }
-    return 0;
+    return app.exitCode();
 }

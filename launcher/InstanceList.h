@@ -45,7 +45,7 @@ class InstanceList : public QAbstractListModel
 
 public:
     explicit InstanceList(SettingsObjectPtr settings, const QString& dir,
-                          QObject* parent = nullptr);
+                          QObject* parent = nullptr, bool read_only = false);
     ~InstanceList() override;
 
     QModelIndex index(int row, int column = 0,
@@ -188,6 +188,7 @@ private:
 
     int64_t m_total_play_time = 0;
     bool m_instances_probed = false;
+    bool m_read_only = false;
 
     QList<InstancePtr> m_instances;
     QHash<InstanceId, int> m_id_to_row;
