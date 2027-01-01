@@ -556,6 +556,15 @@ bool AccountList::loadList()
         return false;
     }
 
+    const QFileInfo file_info(m_listFilePath);
+    if (!file_info.exists() && !file_info.isSymLink() &&
+        !file_info.isJunction())
+    {
+        qCDebug(lcAuth) << "Account list file does not exist yet:"
+                        << m_listFilePath;
+        return false;
+    }
+
     QFile file(m_listFilePath);
 
     // Try to open the file and fail if we can't.
