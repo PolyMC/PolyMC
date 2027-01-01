@@ -21,7 +21,10 @@
 #include <QDir>
 #include <QString>
 
+#include <optional>
+
 #include "QObjectPtr.h"
+#include "minecraft/mod/MetadataHandler.h"
 #include "modplatform/ModIndex.h"
 #include "tasks/Task.h"
 
@@ -33,6 +36,9 @@ public:
 
     explicit LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack mod,
                                 ModPlatform::IndexedVersion version);
+
+    [[nodiscard]] static std::optional<Metadata::ModStruct> findExisting(
+        const QDir& dir, const ModPlatform::IndexedPack& mod);
 
     bool canAbort() const override
     {

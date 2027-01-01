@@ -46,10 +46,36 @@
 #include <QDebug>
 #include <QtConcurrentRun>
 
+#include <filesystem>
+#include <system_error>
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 namespace
 {
+std::filesystem::path worldListToFsPath(const QString& path) noexcept
+{
+#ifdef Q_OS_WIN32
+    return std::filesystem::path(
+        QDir::toNativeSeparators(path).toStdWString());
+#else
+    return std::filesystem::path(QFile::encodeName(path).toStdString());
+#endif
+}
+
+QList<World> scanDirectoryForModel(const QString& path)
+{
+    auto res = WorldList::scanDirectory(path);
+    if (!res)
+    {
+        qCWarning(lcMinecraft) << "Failed to scan worlds directory" << path
+                               << ":" << res.error();
+        return {};
+    }
+    return std::move(res).value();
+}
+
 void installWorlds(const QList<QFileInfo>& files, const QString& destination)
 {
     for (const QFileInfo& file : files)
@@ -73,13 +99,100 @@ void installWorlds(const QList<QFileInfo>& files, const QString& destination)
 }
 }  // namespace
 
-QList<World> WorldList::scanDirectory(const QString& path)
+Result<QList<World>> WorldList::scanDirectory(const QString& path)
 {
-    QDir dir(path);
-    if (!dir.exists() || !dir.isReadable())
+    if (path.isEmpty())
     {
-        return {};
+        return Unexpected(tr("Saves directory path is empty."));
     }
+
+    const QString clean_path = QDir::cleanPath(path);
+    const QFileInfo dir_info(clean_path);
+    const bool is_junction = dir_info.isJunction();
+    const std::filesystem::path fs_path = worldListToFsPath(clean_path);
+    std::error_code link_ec;
+    const auto link_status = std::filesystem::symlink_status(fs_path, link_ec);
+    if (!is_junction &&
+        link_status.type() == std::filesystem::file_type::not_found)
+    {
+        const QString parent_path = dir_info.path();
+        if (!parent_path.isEmpty() && parent_path != clean_path)
+        {
+            const bool parent_is_junction = QFileInfo(parent_path).isJunction();
+            const std::filesystem::path parent_fs_path =
+                worldListToFsPath(parent_path);
+            std::error_code parent_link_ec;
+            const auto parent_link_status = std::filesystem::symlink_status(
+                parent_fs_path, parent_link_ec);
+            if (!parent_is_junction &&
+                parent_link_status.type() ==
+                    std::filesystem::file_type::not_found)
+            {
+                return QList<World>{};
+            }
+            if (!parent_is_junction && parent_link_ec)
+            {
+                return Unexpected(
+                    tr("Unable to inspect game folder: %1")
+                        .arg(QString::fromStdString(parent_link_ec.message())));
+            }
+            std::error_code parent_ec;
+            const auto parent_status =
+                std::filesystem::status(parent_fs_path, parent_ec);
+            if (parent_status.type() == std::filesystem::file_type::not_found)
+            {
+                return Unexpected(
+                    tr("Game folder path is a broken symbolic link."));
+            }
+            if (parent_ec)
+            {
+                return Unexpected(
+                    tr("Unable to access game folder: %1")
+                        .arg(QString::fromStdString(parent_ec.message())));
+            }
+            if (parent_status.type() != std::filesystem::file_type::directory)
+            {
+                return Unexpected(tr("Game folder path is not a directory."));
+            }
+        }
+        return QList<World>{};
+    }
+    if (!is_junction && link_ec)
+    {
+        return Unexpected(
+            tr("Unable to inspect saves directory: %1")
+                .arg(QString::fromStdString(link_ec.message())));
+    }
+
+    std::error_code target_ec;
+    const auto target_status = std::filesystem::status(fs_path, target_ec);
+    if (target_status.type() == std::filesystem::file_type::not_found)
+    {
+        return Unexpected(
+            tr("Saves directory path is a broken symbolic link."));
+    }
+    if (target_ec)
+    {
+        return Unexpected(
+            tr("Unable to access saves directory: %1")
+                .arg(QString::fromStdString(target_ec.message())));
+    }
+    if (target_status.type() != std::filesystem::file_type::directory)
+    {
+        return Unexpected(tr("Saves path is not a directory."));
+    }
+
+    std::error_code iter_ec;
+    const std::filesystem::directory_iterator iter(fs_path, iter_ec);
+    (void)iter;
+    if (iter_ec)
+    {
+        return Unexpected(
+            tr("Unable to read saves directory: %1")
+                .arg(QString::fromStdString(iter_ec.message())));
+    }
+
+    QDir dir(clean_path);
     dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
                   QDir::Dirs);
     dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
@@ -196,7 +309,7 @@ bool WorldList::update()
         return true;
     }
     m_update_watcher.setFuture(
-        QtConcurrent::run(&WorldList::scanDirectory, m_dir.absolutePath()));
+        QtConcurrent::run(scanDirectoryForModel, m_dir.absolutePath()));
     return true;
 }
 
@@ -212,7 +325,7 @@ bool WorldList::isValid()
 
 bool WorldList::deleteWorld(int index)
 {
-    if (index >= worlds.size() || index < 0)
+    if (m_read_only || index >= worlds.size() || index < 0)
     {
         return false;
     }
@@ -230,7 +343,7 @@ bool WorldList::deleteWorld(int index)
 
 bool WorldList::deleteWorlds(int first, int last)
 {
-    if (first < 0 || last < first || last >= worlds.size())
+    if (m_read_only || first < 0 || last < first || last >= worlds.size())
     {
         return false;
     }
@@ -259,7 +372,7 @@ bool WorldList::deleteWorlds(int first, int last)
 
 bool WorldList::resetIcon(int row)
 {
-    if (row >= worlds.size() || row < 0)
+    if (m_read_only || row >= worlds.size() || row < 0)
     {
         return false;
     }
@@ -459,6 +572,10 @@ QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
 Qt::ItemFlags WorldList::flags(const QModelIndex& index) const
 {
     const Qt::ItemFlags default_flags = QAbstractListModel::flags(index);
+    if (m_read_only)
+    {
+        return default_flags;
+    }
     if (index.isValid())
     {
         return Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled |
@@ -472,18 +589,30 @@ Qt::ItemFlags WorldList::flags(const QModelIndex& index) const
 
 Qt::DropActions WorldList::supportedDragActions() const
 {
+    if (m_read_only)
+    {
+        return Qt::IgnoreAction;
+    }
     // move to other mod lists or VOID
     return Qt::MoveAction;
 }
 
 Qt::DropActions WorldList::supportedDropActions() const
 {
+    if (m_read_only)
+    {
+        return Qt::IgnoreAction;
+    }
     // copy from outside, move from within and other mod lists
     return Qt::CopyAction | Qt::MoveAction;
 }
 
 void WorldList::installWorld(const QFileInfo& filename)
 {
+    if (m_read_only)
+    {
+        return;
+    }
     qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
     auto world = World::fromPath(filename);
     if (!world)
@@ -529,6 +658,10 @@ void WorldList::installFinished()
 
 bool WorldList::queueWorldInstalls(const QList<QFileInfo>& files)
 {
+    if (m_read_only)
+    {
+        return false;
+    }
     const auto existing = m_dir.entryInfoList();
     QList<QFileInfo> to_install;
     for (const auto& info : files)
@@ -559,6 +692,10 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
                              int /*row*/, int /*column*/,
                              const QModelIndex& /*parent*/)
 {
+    if (m_read_only)
+    {
+        return false;
+    }
     if (action == Qt::IgnoreAction)
     {
         return true;

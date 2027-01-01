@@ -106,10 +106,11 @@ std::optional<ServerEntry::AcceptsTextures> parseAcceptsTextures(
     return std::nullopt;
 }
 
-QJsonObject serverToJson(int index, const ServerEntry& entry)
+QJsonObject serverToJson(qsizetype index, const ServerEntry& entry)
 {
+    const qint64 json_index = index;
     return QJsonObject{
-        {u"index"_s, index},
+        {u"index"_s, json_index},
         {u"name"_s, entry.m_name},
         {u"address"_s, entry.m_address},
         {u"resourcePacks"_s, acceptsTexturesToString(entry.m_accepts_textures)},
@@ -117,12 +118,12 @@ QJsonObject serverToJson(int index, const ServerEntry& entry)
     };
 }
 
-QList<int> findMatchingServers(const QList<ServerEntry>& servers,
-                               QStringView target)
+QList<qsizetype> findMatchingServers(const QList<ServerEntry>& servers,
+                                     QStringView target)
 {
-    QList<int> exact;
-    QList<int> insensitive;
-    for (int i = 0; i < servers.size(); ++i)
+    QList<qsizetype> exact;
+    QList<qsizetype> insensitive;
+    for (qsizetype i = 0; i < servers.size(); ++i)
     {
         const auto& s = servers.at(i);
         if (s.m_name == target || s.m_address == target)
@@ -180,6 +181,13 @@ protected:
             finish(error_code);
             return false;
         }
+        if (!instance->isValid())
+        {
+            fail(context, ExitCode::GeneralFailure,
+                 u"Instance '%1' is invalid and cannot be used."_s.arg(
+                     instance->id()));
+            return false;
+        }
         if (writable && instance->isRunning())
         {
             fail(context, ExitCode::AlreadyRunning,
@@ -187,7 +195,15 @@ protected:
                      .arg(instance->id()));
             return false;
         }
-        path = ServersFile::pathForGameRoot(instance->gameRoot());
+        const QString game_root = instance->gameRoot();
+        if (game_root.isEmpty())
+        {
+            fail(context, ExitCode::GeneralFailure,
+                 u"Instance '%1' does not have a valid game directory."_s.arg(
+                     instance->id()));
+            return false;
+        }
+        path = ServersFile::pathForGameRoot(game_root);
         auto loaded = ServersFile::load(path);
         if (!loaded)
         {
@@ -248,7 +264,7 @@ public:
         if (context.m_output->isJson())
         {
             QJsonArray items;
-            for (int i = 0; i < servers.size(); ++i)
+            for (qsizetype i = 0; i < servers.size(); ++i)
             {
                 items.append(ServerDetail::serverToJson(i, servers.at(i)));
             }
@@ -264,7 +280,7 @@ public:
         }
         else
         {
-            for (int i = 0; i < servers.size(); ++i)
+            for (qsizetype i = 0; i < servers.size(); ++i)
             {
                 const auto& entry = servers.at(i);
                 context.m_output->writeLine(
@@ -333,16 +349,19 @@ public:
 
     void start(const Context& context) override
     {
-        const QString name = context.m_args.m_positional.value(1).trimmed();
-        const QString address = context.m_args.m_positional.value(2).trimmed();
-        if (name.isEmpty() || ServerDetail::hasControlChars(name))
+        const QString raw_name = context.m_args.m_positional.value(1);
+        const QString raw_address = context.m_args.m_positional.value(2);
+        const QString name = raw_name.trimmed();
+        const QString address = raw_address.trimmed();
+        if (name.isEmpty() || ServerDetail::hasControlChars(raw_name))
         {
             return fail(
                 context, ExitCode::UsageError,
                 u"Server name must be non-empty and must not contain control "
                 "characters."_s);
         }
-        if (!ServerDetail::isValidServerAddress(address))
+        if (ServerDetail::hasControlChars(raw_address) ||
+            !ServerDetail::isValidServerAddress(address))
         {
             return fail(
                 context, ExitCode::UsageError,
@@ -376,7 +395,7 @@ public:
 
         ServerEntry entry(name, address);
         entry.m_accepts_textures = policy;
-        const int added_index = static_cast<int>(file.m_servers.size());
+        const qsizetype added_index = file.m_servers.size();
         file.m_servers.append(std::move(entry));
 
         if (const auto saved = ServersFile::save(path, file); !saved)
@@ -510,7 +529,7 @@ public:
             return;
         }
 
-        int remove_index = -1;
+        qsizetype remove_index = -1;
         if (has_index)
         {
             if (requested_index >= file.m_servers.size())
@@ -525,7 +544,7 @@ public:
         }
         else
         {
-            const QList<int> matches =
+            const QList<qsizetype> matches =
                 ServerDetail::findMatchingServers(file.m_servers, target);
             if (matches.isEmpty())
             {
@@ -536,7 +555,7 @@ public:
             {
                 QJsonArray match_array;
                 QStringList labels;
-                for (const int idx : matches)
+                for (const qsizetype idx : matches)
                 {
                     const auto& entry = file.m_servers.at(idx);
                     match_array.append(ServerDetail::serverToJson(idx, entry));

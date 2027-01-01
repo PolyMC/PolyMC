@@ -68,6 +68,8 @@ public:
     [[nodiscard]] static QString formatVersion();
 };
 
+[[nodiscard]] bool wantsOffscreenPlatform(const QStringList& args,
+                                          const Registry& registry);
 [[nodiscard]] bool wantsOffscreenPlatform(int argc, char* argv[],
                                           const Registry& registry);
 

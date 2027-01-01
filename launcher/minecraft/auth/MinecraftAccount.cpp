@@ -164,6 +164,43 @@ MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
     return account;
 }
 
+Result<> MinecraftAccount::validateOfflineUsername(QStringView username,
+                                                   bool ignore_rules)
+{
+    if (username.isEmpty())
+    {
+        return Unexpected(tr("Username cannot be empty."));
+    }
+
+    if (ignore_rules)
+    {
+        return {};
+    }
+
+    if (username.size() < 2 || username.size() > 16)
+    {
+        return Unexpected(
+            tr("Username must be 2 to 16 characters long and contain only "
+               "letters, numbers, and underscores."));
+    }
+
+    for (const QChar ch : username)
+    {
+        const char16_t code = ch.unicode();
+        const bool allowed = (code >= u'a' && code <= u'z') ||
+                             (code >= u'A' && code <= u'Z') ||
+                             (code >= u'0' && code <= u'9') || code == u'_';
+        if (!allowed)
+        {
+            return Unexpected(
+                tr("Username must be 2 to 16 characters long and contain only "
+                   "letters, numbers, and underscores."));
+        }
+    }
+
+    return {};
+}
+
 QJsonObject MinecraftAccount::saveToJson() const
 {
     return data->saveState();

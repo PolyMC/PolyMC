@@ -25,6 +25,7 @@
 #include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QMimeData>
+#include "Result.h"
 #include "minecraft/World.h"
 
 class QFileSystemWatcher;
@@ -52,10 +53,16 @@ public:
         IconFileRole
     };
 
-    [[nodiscard]] static QList<World> scanDirectory(const QString& path);
+    [[nodiscard]] static Result<QList<World>> scanDirectory(
+        const QString& path);
 
     WorldList(const QString& dir, bool read_only = false);
     ~WorldList() override;
+
+    [[nodiscard]] bool isReadOnly() const noexcept
+    {
+        return m_read_only;
+    }
 
     QVariant data(const QModelIndex& index,
                   int role = Qt::DisplayRole) const override;

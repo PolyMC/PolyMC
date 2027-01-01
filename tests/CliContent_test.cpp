@@ -29,6 +29,10 @@
 #include <QTest>
 #include <QTimer>
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
+
 #include "FileSystem.h"
 #include "GZip.h"
 #include "InstanceList.h"
@@ -481,6 +485,16 @@ private Q_SLOTS:
                         &list)
                      .m_code,
                  Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Good\n"_s,
+                         u"mc.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+        QCOMPARE(runCli({u"server"_s, u"add"_s, u"srv"_s, u"Good"_s,
+                         u"mc.example.net\t"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::UsageError);
 
         // Refuse while instance is running
         inst->setRunning(true);
@@ -618,6 +632,87 @@ private Q_SLOTS:
         const QMap<QString, QByteArray> after =
             snapshotDirectoryTree(inst_root);
         QCOMPARE(after, before);
+    }
+
+    void invalidInstanceAndBrokenSavesFailSafely()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString inst_dir = FS::pathCombine(dir.path(), u"instances"_s);
+        QVERIFY(createTestInstance(inst_dir, u"valid"_s, u"Valid"_s,
+                                   u"1.21.1"_s));
+
+        // Seed an invalid instance (unknown InstanceType -> !isValid()).
+        const QString invalid_root = FS::pathCombine(inst_dir, u"broken"_s);
+        QVERIFY(QDir().mkpath(invalid_root));
+        QVERIFY(bool(FS::write(
+            FS::pathCombine(invalid_root, u"instance.cfg"_s),
+            QByteArray("InstanceType=UnknownLegacy\nname=Broken\n"))));
+
+        auto global =
+            createTestGlobalSettings(FS::pathCombine(dir.path(), u"poly.cfg"_s));
+        InstanceList list(global, inst_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        const InstancePtr invalid = list.getInstanceById(u"broken"_s);
+        QVERIFY(invalid != nullptr);
+        QVERIFY(!invalid->isValid());
+
+        // C1: world/server commands must reject !isValid() and must not write
+        // a stray servers.dat into the instance root.
+        QCOMPARE(runCli({u"--json"_s, u"world"_s, u"list"_s, u"broken"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"list"_s, u"broken"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"add"_s, u"broken"_s,
+                         u"Test"_s, u"play.example.net"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QCOMPARE(runCli({u"--json"_s, u"server"_s, u"remove"_s, u"broken"_s,
+                         u"--index"_s, u"0"_s, u"--yes"_s},
+                        &list)
+                     .m_code,
+                 Cli::ExitCode::GeneralFailure);
+        QVERIFY(!QFileInfo::exists(
+            FS::pathCombine(invalid_root, u"servers.dat"_s)));
+
+        // Non-directory saves path must fail world list, not return [].
+        const InstancePtr valid = list.getInstanceById(u"valid"_s);
+        QVERIFY(valid != nullptr);
+        const QString saves_path = valid->worldDir();
+        QVERIFY(bool(FS::write(saves_path, QByteArray("not-a-directory"))));
+        const auto non_dir =
+            runCli({u"--json"_s, u"world"_s, u"list"_s, u"valid"_s}, &list);
+        QCOMPARE(non_dir.m_code, Cli::ExitCode::GeneralFailure);
+        QVERIFY(FS::deletePath(saves_path));
+
+#ifndef Q_OS_WIN
+        // Broken symlink at saves path must fail world list.
+        QVERIFY(QFile::link(FS::pathCombine(dir.path(), u"missing_saves"_s),
+                            saves_path));
+        const auto broken_link =
+            runCli({u"--json"_s, u"world"_s, u"list"_s, u"valid"_s}, &list);
+        QCOMPARE(broken_link.m_code, Cli::ExitCode::GeneralFailure);
+        QVERIFY(QFile::remove(saves_path));
+
+        // Unreadable saves directory must fail world list when non-root.
+        if (::geteuid() != 0)
+        {
+            QVERIFY(QDir().mkpath(saves_path));
+            const QFileDevice::Permissions orig_perms =
+                QFile::permissions(saves_path);
+            QVERIFY(
+                QFile::setPermissions(saves_path, QFileDevice::Permissions()));
+            const auto unreadable =
+                runCli({u"--json"_s, u"world"_s, u"list"_s, u"valid"_s}, &list);
+            QVERIFY(QFile::setPermissions(saves_path, orig_perms));
+            QCOMPARE(unreadable.m_code, Cli::ExitCode::GeneralFailure);
+        }
+#endif
     }
 };
 

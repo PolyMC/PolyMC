@@ -236,6 +236,22 @@ bool metadataEqual(const Metadata::ModStruct* first,
            first->do_updates == second->do_updates;
 }
 
+QString pickTempFilePath(const QDir& dir, const QString& prefix)
+{
+    for (int attempt = 0; attempt < 16; ++attempt)
+    {
+        const QString candidate =
+            dir.filePath(prefix + QUuid::createUuid().toString(QUuid::Id128));
+        const QFileInfo candidate_info(candidate);
+        if (!candidate_info.exists() && !candidate_info.isSymLink() &&
+            !candidate_info.isJunction())
+        {
+            return candidate;
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 ResourceFolderModel::ResourceFolderModel(QDir dir, Kind kind, bool indexed,
@@ -344,7 +360,7 @@ bool ResourceFolderModel::stopWatching()
 
 bool ResourceFolderModel::startWatching(const QStringList& paths)
 {
-    if (m_is_watching)
+    if (m_read_only || m_is_watching)
     {
         return false;
     }
@@ -471,8 +487,16 @@ Result<> ResourceFolderModel::installResource(QString path)
         case ResourceType::LITEMOD:
         {
             const QString twin_path = Resource::toggleDisabledSuffix(new_path);
-            if (!m_can_interact &&
-                (QFile::exists(new_path) || QFile::exists(twin_path)))
+            const QFileInfo target_info(new_path);
+            const QFileInfo twin_info(twin_path);
+            const bool target_existed = target_info.exists() ||
+                                        target_info.isSymLink() ||
+                                        target_info.isJunction();
+            const bool has_twin =
+                twin_path != new_path &&
+                (twin_info.exists() || twin_info.isSymLink() ||
+                 twin_info.isJunction());
+            if (!canInteract() && (target_existed || has_twin))
             {
                 qCWarning(lcMinecraft)
                     << "Refusing to overwrite existing resource while "
@@ -483,6 +507,14 @@ Result<> ResourceFolderModel::installResource(QString path)
                        "instance is running."));
             }
 
+            if (target_info.isDir() || target_info.isJunction())
+            {
+                qCWarning(lcMinecraft)
+                    << "Refusing to overwrite existing directory:" << new_path;
+                return Unexpected(
+                    tr("Cannot overwrite a directory with a file."));
+            }
+
             if (!FS::ensureFolderPathExists(m_dir.absolutePath()))
             {
                 qCCritical(lcMinecraft)
@@ -491,19 +523,8 @@ Result<> ResourceFolderModel::installResource(QString path)
                 return Unexpected(tr("Failed to create resource directory."));
             }
 
-            QString temp_path;
-            for (int attempt = 0; attempt < 16; ++attempt)
-            {
-                const QString candidate = m_dir.filePath(
-                    u".tmp-install-"_s +
-                    QUuid::createUuid().toString(QUuid::Id128));
-                const QFileInfo candidate_info(candidate);
-                if (!candidate_info.exists() && !candidate_info.isSymLink())
-                {
-                    temp_path = candidate;
-                    break;
-                }
-            }
+            const QString temp_path =
+                pickTempFilePath(m_dir, u".polymc-install-"_s);
             if (temp_path.isEmpty())
             {
                 qCCritical(lcMinecraft)
@@ -525,19 +546,66 @@ Result<> ResourceFolderModel::installResource(QString path)
                 }
             }
 
+            QString backup_path;
+            if (has_twin && target_existed)
+            {
+                backup_path = pickTempFilePath(m_dir, u".polymc-bak-"_s);
+                if (backup_path.isEmpty())
+                {
+                    FS::deletePath(temp_path);
+                    qCCritical(lcMinecraft)
+                        << "Failed to pick backup file name in"
+                        << m_dir.absolutePath();
+                    return Unexpected(tr("Failed to create temporary file."));
+                }
+                if (!FS::replaceFile(new_path, backup_path))
+                {
+                    FS::deletePath(temp_path);
+                    qCCritical(lcMinecraft) << "Failed to back up existing file"
+                                            << new_path << "to" << backup_path;
+                    return Unexpected(
+                        tr("Failed to back up existing file before replace."));
+                }
+            }
+
             if (!FS::replaceFile(temp_path, new_path))
             {
                 FS::deletePath(temp_path);
+                if (!backup_path.isEmpty() &&
+                    !FS::replaceFile(backup_path, new_path))
+                {
+                    qCCritical(lcMinecraft)
+                        << "Failed to restore backup" << backup_path << "to"
+                        << new_path;
+                }
                 qCCritical(lcMinecraft) << "Failed to replace" << new_path
                                         << "with" << temp_path;
                 return Unexpected(tr("Failed to replace existing file."));
             }
 
-            if (twin_path != new_path && QFile::exists(twin_path))
+            if (has_twin)
             {
                 QFile twin_file(twin_path);
                 if (!twin_file.remove())
                 {
+                    if (!backup_path.isEmpty())
+                    {
+                        if (!FS::replaceFile(backup_path, new_path))
+                        {
+                            qCCritical(lcMinecraft)
+                                << "Failed to restore backup" << backup_path
+                                << "to" << new_path;
+                        }
+                    }
+                    else if (!FS::deletePath(new_path))
+                    {
+                        qCCritical(lcMinecraft)
+                            << "Failed to roll back installed file" << new_path;
+                    }
+                    if (!m_is_watching)
+                    {
+                        update();
+                    }
                     qCCritical(lcMinecraft)
                         << "Cleaning up alternate location (" << twin_path
                         << ") was unsuccessful!" << twin_file.errorString();
@@ -545,6 +613,11 @@ Result<> ResourceFolderModel::installResource(QString path)
                                           .arg(twin_file.errorString()));
                 }
                 qCDebug(lcMinecraft) << twin_path << "has been deleted.";
+            }
+
+            if (!backup_path.isEmpty())
+            {
+                FS::deletePath(backup_path);
             }
 
             FS::updateTimestamp(new_path);
@@ -1115,6 +1188,10 @@ void ResourceFolderModel::directoryChanged(const QString& /*path*/)
 
 Qt::DropActions ResourceFolderModel::supportedDropActions() const
 {
+    if (!canAdd())
+    {
+        return Qt::IgnoreAction;
+    }
     return Qt::CopyAction | Qt::MoveAction;
 }
 
@@ -1129,7 +1206,7 @@ Qt::ItemFlags ResourceFolderModel::flags(const QModelIndex& index) const
     {
         flags &= ~Qt::ItemIsDropEnabled;
     }
-    if (m_can_interact && index.isValid())
+    if (canInteract() && index.isValid())
     {
         flags |= Qt::ItemIsUserCheckable;
     }
@@ -1145,6 +1222,11 @@ bool ResourceFolderModel::dropMimeData(const QMimeData* data,
                                        Qt::DropAction action, int, int,
                                        const QModelIndex&)
 {
+    if (!canAdd())
+    {
+        return false;
+    }
+
     if (action == Qt::IgnoreAction)
     {
         return true;

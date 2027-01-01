@@ -81,9 +81,6 @@ bool getNumber(QJsonValue value, int64_t& out)
 Result<Token> parseXTokenResponse(const QByteArray& data, const QString& name)
 {
     qCDebug(lcAuth) << "Parsing" << name << ":";
-#ifndef NDEBUG
-    qCDebug(lcAuth) << data;
-#endif
     QJsonParseError json_error;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
     if (json_error.error)
@@ -518,9 +515,6 @@ Result<Token> parseMojangResponse(const QByteArray& data)
 {
     QJsonParseError json_error;
     qCDebug(lcAuth) << "Parsing Mojang response...";
-#ifndef NDEBUG
-    qCDebug(lcAuth) << data;
-#endif
     const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
     if (json_error.error)
     {

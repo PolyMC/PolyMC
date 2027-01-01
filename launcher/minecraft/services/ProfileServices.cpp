@@ -35,11 +35,18 @@
 
 #include "ProfileServices.h"
 
+#include <QBuffer>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHttpMultiPart>
 #include <QHttpPart>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include <utility>
@@ -50,6 +57,164 @@ ProfileServiceAction::ProfileServiceAction(Operation operation, QString token,
                                            QObject* parent)
     : NetAction(parent), m_operation(operation), m_token(std::move(token))
 {
+}
+
+Result<ProfileServiceAction::SkinModel> ProfileServiceAction::parseSkinModel(
+    QStringView value)
+{
+    const QStringView trimmed = value.trimmed();
+    if (trimmed.compare("classic"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("steve"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return SkinModel::Steve;
+    }
+    if (trimmed.compare("slim"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("alex"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return SkinModel::Alex;
+    }
+    return Unexpected(
+        tr("Invalid skin model '%1'. Expected 'classic' (or 'steve') or "
+           "'slim' (or 'alex').")
+            .arg(trimmed.toString()));
+}
+
+QString ProfileServiceAction::skinModelName(SkinModel model)
+{
+    return model == SkinModel::Alex ? u"slim"_s : u"classic"_s;
+}
+
+Result<QByteArray, ProfileServiceAction::SkinLoadFailure>
+ProfileServiceAction::loadSkinFile(const QString& path_or_url,
+                                   const QString& base_dir)
+{
+    if (path_or_url.trimmed().isEmpty())
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file path cannot be empty."),
+        });
+    }
+
+    static const QRegularExpression url_prefix_matcher(
+        QRegularExpression::anchoredPattern(
+            u"([a-zA-Z][a-zA-Z0-9+.-]+)://.*"_s));
+    QString file_name;
+    if (url_prefix_matcher.matchView(path_or_url).hasMatch())
+    {
+        const QUrl file_url(path_or_url);
+        if (!file_url.isValid())
+        {
+            return Unexpected(SkinLoadFailure{
+                SkinLoadError::InvalidInput,
+                tr("You cannot use an invalid URL for uploading skins."),
+            });
+        }
+        if (!file_url.isLocalFile())
+        {
+            return Unexpected(SkinLoadFailure{
+                SkinLoadError::InvalidInput,
+                tr("Using remote URLs for setting skins is not implemented "
+                   "yet."),
+            });
+        }
+        file_name = file_url.toLocalFile();
+        if (file_name.isEmpty())
+        {
+            return Unexpected(SkinLoadFailure{
+                SkinLoadError::InvalidInput,
+                tr("You cannot use an invalid URL for uploading skins."),
+            });
+        }
+    }
+    else if (!base_dir.isEmpty() && QFileInfo(path_or_url).isRelative())
+    {
+        file_name = QDir(base_dir).filePath(path_or_url);
+    }
+    else
+    {
+        file_name = path_or_url;
+    }
+
+    const QFileInfo file_info(file_name);
+    if (!file_info.exists())
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::NotFound,
+            tr("Skin file does not exist!"),
+        });
+    }
+    if (!file_info.isFile())
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin path is not a regular file!"),
+        });
+    }
+    constexpr qint64 k_max_skin_file_bytes = 256 * 1024;
+    if (file_info.size() > k_max_skin_file_bytes)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file is too large (maximum 256 KiB)."),
+        });
+    }
+
+    QFile file(file_name);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::ReadError,
+            tr("Skin file could not be read!"),
+        });
+    }
+
+    const QByteArray bytes = file.read(k_max_skin_file_bytes + 1);
+    if (file.error() != QFileDevice::NoError)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::ReadError,
+            tr("Skin file could not be read!"),
+        });
+    }
+    if (bytes.size() > k_max_skin_file_bytes)
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file is too large (maximum 256 KiB)."),
+        });
+    }
+
+    QBuffer buffer;
+    buffer.setData(bytes);
+    if (!buffer.open(QIODevice::ReadOnly))
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::ReadError,
+            tr("Skin file could not be read!"),
+        });
+    }
+
+    QImageReader reader(&buffer, "PNG");
+    constexpr int k_max_skin_dimension = 1024;
+    const QSize dims = reader.size();
+    if (dims.isValid() && (dims.width() > k_max_skin_dimension ||
+                           dims.height() > k_max_skin_dimension))
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin image dimensions are too large (maximum 1024x1024)."),
+        });
+    }
+    if (!reader.canRead() || reader.read().isNull())
+    {
+        return Unexpected(SkinLoadFailure{
+            SkinLoadError::InvalidInput,
+            tr("Skin file is not a valid PNG image!"),
+        });
+    }
+
+    return bytes;
 }
 
 unique_qobject_ptr<ProfileServiceAction> ProfileServiceAction::uploadSkin(

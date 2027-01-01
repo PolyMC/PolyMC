@@ -21,7 +21,6 @@
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QVBoxLayout>
 
 #include <climits>
@@ -203,10 +202,9 @@ void LoginDialog::updateAcceptButton()
     bool valid = !user.isEmpty();
     if (m_account_type == AccountType::Offline)
     {
-        static const QRegularExpression username_regex(
-            u"^[a-zA-Z0-9_]{2,16}$"_s);
-        valid = valid && (m_ignore_rules_check->isChecked() ||
-                          username_regex.matchView(user).hasMatch());
+        valid = MinecraftAccount::validateOfflineUsername(
+                    user, m_ignore_rules_check->isChecked())
+                    .hasValue();
     }
     else
     {
