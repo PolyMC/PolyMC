@@ -49,6 +49,7 @@
 #include <utility>
 
 #include "Application.h"
+#include "BuildConfig.h"
 #include "MMCStrings.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
@@ -153,7 +154,15 @@ QByteArray NetAction::takeResponse() noexcept
 
 QNetworkAccessManager* NetAction::network() const
 {
-    return m_network != nullptr ? m_network : APPLICATION->network();
+    if (m_network != nullptr)
+    {
+        return m_network;
+    }
+    if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+    {
+        return app->network();
+    }
+    return nullptr;
 }
 
 void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
@@ -161,6 +170,8 @@ void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
     auto* app = qobject_cast<Application*>(QCoreApplication::instance());
     if (app == nullptr)
     {
+        request.setHeader(QNetworkRequest::UserAgentHeader,
+                          BuildConfig.USER_AGENT.toUtf8());
         return;
     }
 
@@ -203,8 +214,10 @@ QString NetAction::initialStatus() const
 
 void NetAction::prepareRequest(QNetworkRequest& request)
 {
-    request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgent().toUtf8());
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    const QString user_agent =
+        app != nullptr ? app->getUserAgent() : BuildConfig.USER_AGENT;
+    request.setHeader(QNetworkRequest::UserAgentHeader, user_agent.toUtf8());
     request.setTransferTimeout(k_transfer_timeout_ms);
 }
 

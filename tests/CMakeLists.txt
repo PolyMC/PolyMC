@@ -12,6 +12,7 @@ set(TEST_SOURCES
     Library_test.cpp
     ResourceFolderModel_test.cpp
     InstanceContentClassifier_test.cpp
+    InstanceGroups_test.cpp
     ResourcePackParse_test.cpp
     TexturePackParse_test.cpp
     DataPackParse_test.cpp
@@ -22,6 +23,7 @@ set(TEST_SOURCES
     INIFile_test.cpp
     JavaVersion_test.cpp
     Packwiz_test.cpp
+    ModDownloadTask_test.cpp
     Index_test.cpp
     Version_test.cpp
     Commandline_test.cpp
@@ -30,6 +32,7 @@ set(TEST_SOURCES
     Theme_test.cpp
     AssetColorSampler_test.cpp
     Accessibility_test.cpp
+    LocalPeer_test.cpp
 )
 
 set(TEST_NAMES "")
@@ -58,3 +61,15 @@ foreach(test_name IN LISTS TEST_NAMES)
     string(REPLACE "_test" "" display_name "${test_name}")
     add_test(NAME "${display_name}" COMMAND LauncherTests "${test_name}")
 endforeach()
+
+# Skipped on Windows: the WIN32 AttachConsole/freopen_s path redirects stdout
+# away from pipes, so --help output cannot be captured in CI there.
+if(NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    add_test(
+        NAME CliDocsSync
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPOLYMC_EXECUTABLE=$<TARGET_FILE:${Launcher_Name}>"
+            "-DMAN_PAGE=${Launcher_SOURCE_DIR}/program_info/polymc.6.scd"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckCliDocsSync.cmake"
+    )
+endif()
