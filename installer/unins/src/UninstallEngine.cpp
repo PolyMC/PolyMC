@@ -69,7 +69,8 @@ namespace
 
     if (isProcessElevated())
     {
-        auto shell_token = openDesktopShellToken(TOKEN_QUERY);
+        auto shell_token = openDesktopShellToken(
+            TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
         if (shell_token)
         {
             auto shell_roaming = getKnownFolderPath(
@@ -86,10 +87,7 @@ namespace
         }
     }
 
-    const std::wstring expected_suffix =
-        L"\\AppData\\Roaming\\" + std::wstring(InstallerConfig::k_app_name);
-    return norm.size() > expected_suffix.size() &&
-           endsWithIgnoreCase(norm, expected_suffix);
+    return false;
 }
 
 void moveFileNameLast(std::vector<std::wstring>& files,
@@ -109,20 +107,36 @@ void moveFileNameLast(std::vector<std::wstring>& files,
     }
 }
 
+[[nodiscard]] bool shortcutTargetsInstalledExe(std::wstring_view linkpath,
+                                               std::wstring_view gui_exe,
+                                               std::wstring_view cli_exe)
+{
+    if (shortcutPointsToExe(linkpath, gui_exe))
+    {
+        return true;
+    }
+    return !equalsIgnoreCase(cli_exe, gui_exe) &&
+           shortcutPointsToExe(linkpath, cli_exe);
+}
+
 [[nodiscard]] uint32_t removeTrackedShortcuts(
     std::vector<std::wstring>& shortcuts, InstallScope scope,
     std::wstring_view destdir)
 {
     const std::wstring exe_path =
         joinPath(destdir, InstallerConfig::k_binary_name);
+    const std::wstring cli_path =
+        joinPath(destdir, InstallerConfig::k_cli_binary_name);
 
     if (auto sm_default = getStartMenuShortcutPath(scope);
-        sm_default && shortcutPointsToExe(sm_default.value(), exe_path))
+        sm_default &&
+        shortcutTargetsInstalledExe(sm_default.value(), exe_path, cli_path))
     {
         addUniquePath(shortcuts, sm_default.value());
     }
     if (auto desk_default = getDesktopShortcutPath(scope);
-        desk_default && shortcutPointsToExe(desk_default.value(), exe_path))
+        desk_default &&
+        shortcutTargetsInstalledExe(desk_default.value(), exe_path, cli_path))
     {
         addUniquePath(shortcuts, desk_default.value());
     }
@@ -130,8 +144,9 @@ void moveFileNameLast(std::vector<std::wstring>& files,
     uint32_t removed = 0;
     for (const std::wstring& link : shortcuts)
     {
-        if (isManagedShortcutPath(link) && !pmc::fs::isReparsePointPath(link) &&
-            shortcutPointsToExe(link, exe_path) && deleteFileWithRetry(link))
+        if (isManagedShortcutPath(link) &&
+            shortcutTargetsInstalledExe(link, exe_path, cli_path) &&
+            deleteFileWithRetry(link))
         {
             ++removed;
             const std::wstring link_parent = pmc::fs::parentDirectory(link);
@@ -248,7 +263,7 @@ void finalizeDeferredUninstallCleanup(std::wstring_view installdir,
         }
     }
 
-    waitForPidExit(parentpid, 5000);
+    waitForPidExit(parentpid, 15000);
     if (moved_out)
     {
         if (!moved_bin.empty())
@@ -258,7 +273,11 @@ void finalizeDeferredUninstallCleanup(std::wstring_view installdir,
     }
     else if (!hasReparsePointInChain(uninst_bin, norm_dir))
     {
-        (void)deleteFileWithRetry(uninst_bin);
+        if (!deleteFileWithRetry(uninst_bin) && isProcessElevated())
+        {
+            (void)MoveFileExW(pmc::fs::toExtendedPath(uninst_bin).c_str(),
+                              nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
     }
     RemoveDirectoryW(ext_dir.c_str());
 }
@@ -291,8 +310,23 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         return Unexpected(loadString(IDS_ERR_UNINSTALL_CANCELLED));
     }
 
-    const std::vector<RunningProcess> remaining = closeProcessesInDirectory(
+    std::vector<RunningProcess> remaining = closeProcessesInDirectory(
         dest_dir, plan.m_force_close_running, 4000, plan.m_exclude_pid);
+    if (plan.m_defer_uninstaller_binary && !remaining.empty())
+    {
+        // Ignore staging instances of uninstall.exe itself (e.g. unelevated
+        // Stage 1 waiting on elevated Stage 3/4 during UAC handoff).
+        std::vector<RunningProcess> filtered;
+        for (RunningProcess& proc : remaining)
+        {
+            if (!equalsIgnoreCase(fileNamePart(proc.m_image_path),
+                                  InstallerConfig::k_uninstaller_name))
+            {
+                filtered.push_back(std::move(proc));
+            }
+        }
+        remaining = std::move(filtered);
+    }
     if (!remaining.empty())
     {
         return Unexpected(formatString(
@@ -318,7 +352,8 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
     }
     else
     {
-        if (!fileExists(joinPath(dest_dir, InstallerConfig::k_binary_name)))
+        if (!fileExists(joinPath(dest_dir, InstallerConfig::k_binary_name)) &&
+            !fileExists(joinPath(dest_dir, InstallerConfig::k_cli_binary_name)))
         {
             return Unexpected(
                 L"No " + std::wstring(InstallerConfig::k_app_name) +
@@ -328,8 +363,9 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         files_to_delete = collectLegacyFiles(dest_dir);
     }
 
-    // Delete the main launcher binary and uninstaller last so a transient
+    // Delete the main launcher binaries and uninstaller last so a transient
     // deletion failure on an earlier DLL/JAR never bricks uninstall retries.
+    moveFileNameLast(files_to_delete, InstallerConfig::k_cli_binary_name);
     moveFileNameLast(files_to_delete, InstallerConfig::k_binary_name);
     moveFileNameLast(files_to_delete, InstallerConfig::k_uninstaller_name);
 
@@ -371,6 +407,32 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         removeEmptyDirectoriesUpTo(pmc::fs::parentDirectory(full), dest_dir);
     }
 
+    (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_SHORTCUTS), 85);
+    report.m_shortcuts_removed =
+        removeTrackedShortcuts(shortcuts_to_delete, scope, dest_dir);
+    if (plan.m_scope != scope)
+    {
+        std::vector<std::wstring> extra_shortcuts;
+        report.m_shortcuts_removed +=
+            removeTrackedShortcuts(extra_shortcuts, plan.m_scope, dest_dir);
+    }
+
+    (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_REGISTRY), 90);
+    PTRY(unregisterInstallation(scope, dest_dir));
+    if (plan.m_scope != scope)
+    {
+        PTRY(unregisterInstallation(plan.m_scope, dest_dir));
+    }
+
+    if (plan.m_remove_user_data)
+    {
+        (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_USER_DATA), 94);
+        PTRY_ASSIGN(report.m_user_data_removed,
+                    removeUserDataDirectory(plan.m_user_data_dir));
+    }
+
+    // Remove install-manifest.txt and uninstall.exe only after registry and
+    // user-data removal succeed so any failure above remains cleanly retryable.
     const std::wstring manifest_path =
         joinPath(dest_dir, InstallerConfig::k_manifest_name);
     if (!hasReparsePointInChain(manifest_path, dest_dir) &&
@@ -388,20 +450,6 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         {
             PTRY(deleteFileWithRetry(uninst_path));
         }
-    }
-
-    (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_SHORTCUTS), 85);
-    report.m_shortcuts_removed =
-        removeTrackedShortcuts(shortcuts_to_delete, scope, dest_dir);
-
-    (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_REGISTRY), 90);
-    PTRY(unregisterInstallation(scope, dest_dir));
-
-    if (plan.m_remove_user_data)
-    {
-        (void)reportProgress(sink, loadString(IDS_PROG_REMOVE_USER_DATA), 94);
-        PTRY_ASSIGN(report.m_user_data_removed,
-                    removeUserDataDirectory(plan.m_user_data_dir));
     }
 
     if (!plan.m_defer_uninstaller_binary)

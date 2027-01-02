@@ -108,15 +108,27 @@ constexpr uint32_t k_manifest_format_version = 1;
 
 [[nodiscard]] Result<std::vector<uint8_t>> readFileBytes(std::wstring_view path)
 {
-    const std::wstring wide(path);
+    const std::wstring wide = normalizePath(path);
+    if (wide.empty() || hasReparsePointInChain(wide))
+    {
+        return Unexpected(L"Refusing to read through reparse point: '" + wide +
+                          L"'.");
+    }
     const std::wstring ext = pmc::fs::toExtendedPath(wide);
-    UniqueHandle file(CreateFileW(ext.c_str(), GENERIC_READ, FILE_SHARE_READ,
-                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                                  nullptr));
+    UniqueHandle file(CreateFileW(
+        ext.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     if (!file)
     {
         return Unexpected(L"Failed to open '" + wide + L"': " +
                           formatWin32Error(GetLastError()));
+    }
+
+    BY_HANDLE_FILE_INFORMATION fi{};
+    if (!GetFileInformationByHandle(file.get(), &fi) ||
+        (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    {
+        return Unexpected(L"Refusing to read symbolic link: '" + wide + L"'.");
     }
 
     PTRY_VAR(const uint64_t size, getFileSize(file.get()));
@@ -137,9 +149,9 @@ constexpr uint32_t k_manifest_format_version = 1;
                                            std::span<const uint8_t> data)
 {
     const std::wstring norm_path = normalizePath(path);
-    if (pmc::fs::isReparsePointPath(norm_path))
+    if (hasReparsePointInChain(norm_path))
     {
-        return Unexpected(L"Refusing to overwrite symbolic link: '" +
+        return Unexpected(L"Refusing to overwrite through reparse point: '" +
                           norm_path + L"'.");
     }
 
@@ -147,7 +159,7 @@ constexpr uint32_t k_manifest_format_version = 1;
     if (!parent.empty())
     {
         PTRY(ensureDirectoryRecursive(parent));
-        if (pmc::fs::isReparsePointPath(parent))
+        if (hasReparsePointInChain(parent))
         {
             return Unexpected(L"Refusing to write inside reparse point: '" +
                               parent + L"'.");
@@ -205,8 +217,19 @@ constexpr uint32_t k_manifest_format_version = 1;
 
 }  // namespace
 
+[[nodiscard]] bool hasManifestLineBreak(std::wstring_view val) noexcept
+{
+    return val.find_first_of(std::wstring_view(L"\r\n\0", 3)) !=
+           std::wstring_view::npos;
+}
+
 Result<std::string> serializeManifest(const InstallManifest& manifest)
 {
+    if (hasManifestLineBreak(manifest.m_version))
+    {
+        return Unexpected(
+            std::wstring(L"Cannot serialize invalid manifest version."));
+    }
     std::string out;
     out.reserve(4096);
     PTRY_VAR(const std::string app_utf8, wideToUtf8(InstallerConfig::k_app_name));
@@ -227,6 +250,11 @@ Result<std::string> serializeManifest(const InstallManifest& manifest)
         if (shortcut.empty())
         {
             continue;
+        }
+        if (hasManifestLineBreak(shortcut))
+        {
+            return Unexpected(
+                std::wstring(L"Cannot serialize invalid manifest shortcut."));
         }
         PTRY_VAR(const std::string link_utf8, wideToUtf8(shortcut));
         out += "shortcut=";
@@ -267,6 +295,7 @@ Result<InstallManifest> parseManifest(std::string_view data)
 {
     InstallManifest manifest;
     bool has_format = false;
+    bool has_app = false;
     bool has_scope = false;
 
     size_t pos = 0;
@@ -316,6 +345,7 @@ Result<InstallManifest> parseManifest(std::string_view data)
                                   L"application: '" +
                                   app_name + L"'.");
             }
+            has_app = true;
         }
         else if (key == "version")
         {
@@ -357,6 +387,10 @@ Result<InstallManifest> parseManifest(std::string_view data)
     if (!has_format)
     {
         return Unexpected(std::wstring(L"Manifest is missing format header."));
+    }
+    if (!has_app)
+    {
+        return Unexpected(std::wstring(L"Manifest is missing app header."));
     }
     if (!has_scope)
     {

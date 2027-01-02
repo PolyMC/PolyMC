@@ -58,10 +58,10 @@ namespace
     return L"Software\\" + std::wstring(InstallerConfig::k_app_name);
 }
 
-[[nodiscard]] constexpr std::wstring appPathsSubKey()
+[[nodiscard]] std::wstring appPathsSubKey(std::wstring_view binary_name)
 {
     return L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" +
-           std::wstring(InstallerConfig::k_binary_name);
+           std::wstring(binary_name);
 }
 
 [[nodiscard]] Result<void> regWriteString(HKEY key, const wchar_t* name,
@@ -212,6 +212,43 @@ namespace
                       formatWin32Error(static_cast<DWORD>(del_st)));
 }
 
+void writeAppPathEntry(HKEY root, std::wstring_view binary_name,
+                       const std::wstring& exe_path,
+                       const std::wstring& norm_dir)
+{
+    const std::wstring sub = appPathsSubKey(binary_name);
+    UniqueHKey key;
+    const LSTATUS st =
+        RegCreateKeyExW(root, sub.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr,
+                        key.put(), nullptr);
+    if (st == ERROR_SUCCESS)
+    {
+        (void)regWriteString(key.get(), nullptr, exe_path);
+        (void)regWriteString(key.get(), L"Path", norm_dir);
+    }
+}
+
+[[nodiscard]] Result<void> deleteAppPathIfMatches(HKEY root,
+                                                  std::wstring_view binary_name,
+                                                  std::wstring_view normdir,
+                                                  REGSAM viewflag)
+{
+    const std::wstring sub = appPathsSubKey(binary_name);
+    const auto app_path = regReadString(root, sub, L"Path", viewflag);
+    if (app_path && equalsIgnoreCase(normalizePath(*app_path), normdir))
+    {
+        return regDeleteKeyView(root, sub, viewflag);
+    }
+    const auto def_exe = regReadString(root, sub, nullptr, viewflag);
+    if (def_exe &&
+        equalsIgnoreCase(pmc::fs::parentDirectory(normalizePath(*def_exe)),
+                         normdir))
+    {
+        return regDeleteKeyView(root, sub, viewflag);
+    }
+    return {};
+}
+
 [[nodiscard]] std::optional<std::wstring> resolveUninstallEntryDir(
     HKEY root, std::wstring_view subkey, REGSAM viewflag)
 {
@@ -258,12 +295,14 @@ namespace
 
     if (viewflag == 0)
     {
-        const std::wstring app_paths_sub = appPathsSubKey();
-        const auto app_path =
-            regReadString(root, app_paths_sub, L"Path", viewflag);
-        if (app_path && equalsIgnoreCase(normalizePath(*app_path), normdir))
+        PTRY(deleteAppPathIfMatches(root, InstallerConfig::k_binary_name,
+                                    normdir, viewflag));
+        if (!equalsIgnoreCase(InstallerConfig::k_cli_binary_name,
+                              InstallerConfig::k_binary_name))
         {
-            PTRY(regDeleteKeyView(root, app_paths_sub, viewflag));
+            PTRY(deleteAppPathIfMatches(root,
+                                        InstallerConfig::k_cli_binary_name,
+                                        normdir, viewflag));
         }
     }
     return {};
@@ -291,7 +330,8 @@ namespace
     }
 
     if (readManifestFile(norm_dir) ||
-        fileExists(joinPath(norm_dir, InstallerConfig::k_binary_name)))
+        fileExists(joinPath(norm_dir, InstallerConfig::k_binary_name)) ||
+        fileExists(joinPath(norm_dir, InstallerConfig::k_cli_binary_name)))
     {
         return norm_dir;
     }
@@ -343,7 +383,8 @@ Result<UniqueHandle> openDesktopShellToken(DWORD access)
     }
 
     UniqueHandle shell_token;
-    if (!OpenProcessToken(shell_proc.get(), TOKEN_DUPLICATE | TOKEN_QUERY,
+    if (!OpenProcessToken(shell_proc.get(),
+                          TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_IMPERSONATE,
                           shell_token.put()))
     {
         return Unexpected(L"Failed to open desktop shell token: " +
@@ -391,19 +432,61 @@ Result<std::wstring> getUserDataDir()
 
 Result<std::wstring> getStartMenuShortcutPath(InstallScope scope)
 {
-    const GUID folder = scope == InstallScope::Machine
-                            ? FOLDERID_CommonPrograms
-                            : FOLDERID_Programs;
-    PTRY_VAR(const std::wstring base, getKnownFolderPath(folder, true));
+    if (scope == InstallScope::Machine)
+    {
+        PTRY_VAR(const std::wstring base,
+                 getKnownFolderPath(FOLDERID_CommonPrograms, true));
+        return joinPath(base,
+                        std::wstring(InstallerConfig::k_app_name) + L".lnk");
+    }
+    if (isProcessElevated())
+    {
+        auto shell_token = openDesktopShellToken(
+            TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
+        if (shell_token)
+        {
+            auto shell_base = getKnownFolderPath(FOLDERID_Programs, true,
+                                                 shell_token.value().get());
+            if (shell_base)
+            {
+                return joinPath(
+                    shell_base.value(),
+                    std::wstring(InstallerConfig::k_app_name) + L".lnk");
+            }
+        }
+    }
+    PTRY_VAR(const std::wstring base,
+             getKnownFolderPath(FOLDERID_Programs, true));
     return joinPath(base, std::wstring(InstallerConfig::k_app_name) + L".lnk");
 }
 
 Result<std::wstring> getDesktopShortcutPath(InstallScope scope)
 {
-    const GUID folder = scope == InstallScope::Machine
-                            ? FOLDERID_PublicDesktop
-                            : FOLDERID_Desktop;
-    PTRY_VAR(const std::wstring base, getKnownFolderPath(folder, false));
+    if (scope == InstallScope::Machine)
+    {
+        PTRY_VAR(const std::wstring base,
+                 getKnownFolderPath(FOLDERID_PublicDesktop, false));
+        return joinPath(base,
+                        std::wstring(InstallerConfig::k_app_name) + L".lnk");
+    }
+    if (isProcessElevated())
+    {
+        auto shell_token = openDesktopShellToken(
+            TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
+        if (shell_token)
+        {
+            auto shell_base = getKnownFolderPath(FOLDERID_Desktop, false,
+                                                 shell_token.value().get());
+            if (shell_base)
+            {
+                return joinPath(
+                    shell_base.value(),
+                    std::wstring(InstallerConfig::k_app_name) + L".lnk");
+            }
+        }
+    }
+    PTRY_VAR(const std::wstring base,
+             getKnownFolderPath(FOLDERID_Desktop, false));
     return joinPath(base, std::wstring(InstallerConfig::k_app_name) + L".lnk");
 }
 
@@ -445,17 +528,22 @@ Result<void> registerInstallation(const RegistrationInfo& info)
         PTRY(regWriteString(key.get(), L"InstallDir", norm_dir));
     }
 
-    // 2. App Paths\<BinaryName>
+    // 2. App Paths\<BinaryName> (+ CLI binary if present)
+    writeAppPathEntry(root, InstallerConfig::k_binary_name, exe_path, norm_dir);
+    if (!equalsIgnoreCase(InstallerConfig::k_cli_binary_name,
+                          InstallerConfig::k_binary_name))
     {
-        const std::wstring sub = appPathsSubKey();
-        UniqueHKey key;
-        const LSTATUS st =
-            RegCreateKeyExW(root, sub.c_str(), 0, nullptr, 0, KEY_WRITE,
-                            nullptr, key.put(), nullptr);
-        if (st == ERROR_SUCCESS)
+        const std::wstring cli_path =
+            joinPath(norm_dir, InstallerConfig::k_cli_binary_name);
+        if (fileExists(cli_path))
         {
-            (void)regWriteString(key.get(), nullptr, exe_path);
-            (void)regWriteString(key.get(), L"Path", norm_dir);
+            writeAppPathEntry(root, InstallerConfig::k_cli_binary_name,
+                              cli_path, norm_dir);
+        }
+        else
+        {
+            (void)deleteAppPathIfMatches(
+                root, InstallerConfig::k_cli_binary_name, norm_dir, 0);
         }
     }
 
@@ -518,6 +606,17 @@ Result<void> registerInstallation(const RegistrationInfo& info)
         PTRY(regWriteString(uninst_key.get(), L"URLUpdateInfo",
                             InstallerConfig::k_url_update));
     }
+    else
+    {
+        // Upgrading with --no-uninstaller removes uninstall.exe, so clear any
+        // matching ARP entry instead of leaving a broken UninstallString.
+        const std::wstring uninst_sub = uninstallSubKey();
+        const auto reg_loc = resolveUninstallEntryDir(root, uninst_sub, 0);
+        if (reg_loc && equalsIgnoreCase(*reg_loc, norm_dir))
+        {
+            (void)regDeleteKeyView(root, uninst_sub, 0);
+        }
+    }
 
     // Best-effort cleanup of duplicate legacy 32-bit NSIS entries or
     // opposite-scope entries pointing to the exact same install directory.
@@ -558,17 +657,18 @@ Result<void> createShortcut(std::wstring_view linkpath,
     const std::wstring work_str = normalizePath(workdir);
     const std::wstring desc_str(desc);
 
-    if (pmc::fs::isReparsePointPath(link_str))
+    if (hasReparsePointInChain(link_str))
     {
-        return Unexpected(L"Refusing to overwrite symbolic link shortcut: '" +
-                          link_str + L"'.");
+        return Unexpected(
+            L"Refusing to overwrite shortcut through reparse point: '" +
+            link_str + L"'.");
     }
 
     const std::wstring parent = pmc::fs::parentDirectory(link_str);
     if (!parent.empty())
     {
         PTRY(ensureDirectoryRecursive(parent));
-        if (pmc::fs::isReparsePointPath(parent))
+        if (hasReparsePointInChain(parent))
         {
             return Unexpected(
                 L"Refusing to create shortcut in reparse point folder: '" +
@@ -674,7 +774,7 @@ Result<std::wstring> readShortcutTarget(std::wstring_view linkpath)
 bool isManagedShortcutPath(std::wstring_view linkpath)
 {
     const std::wstring norm = normalizePath(linkpath);
-    if (!endsWithIgnoreCase(norm, L".lnk"))
+    if (!endsWithIgnoreCase(norm, L".lnk") || hasReparsePointInChain(norm))
     {
         return false;
     }
@@ -696,7 +796,8 @@ bool isManagedShortcutPath(std::wstring_view linkpath)
 
     if (isProcessElevated())
     {
-        auto shell_token = openDesktopShellToken(TOKEN_QUERY);
+        auto shell_token = openDesktopShellToken(
+            TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
         if (shell_token)
         {
             const std::array<GUID, 2> shell_roots = {

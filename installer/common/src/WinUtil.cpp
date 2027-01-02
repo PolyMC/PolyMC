@@ -300,11 +300,7 @@ std::wstring normalizePath(std::wstring_view path)
 
     std::wstring trimmed(trimmed_view);
     std::replace(trimmed.begin(), trimmed.end(), L'/', L'\\');
-
-    if (isAbsoluteDrivePath(trimmed) || isUncPath(trimmed))
-    {
-        trimmed = pmc::fs::getFullPathName(trimmed);
-    }
+    trimmed = pmc::fs::getFullPathName(trimmed);
 
     const size_t min_len =
         isAbsoluteDrivePath(trimmed) ? 3u : (isUncPath(trimmed) ? 2u : 1u);
@@ -463,6 +459,12 @@ Result<void> ensureDirectoryRecursive(std::wstring_view dir)
     {
         return Unexpected(std::wstring(L"Directory path is empty."));
     }
+    if (hasReparsePointInChain(norm))
+    {
+        return Unexpected(L"Refusing to access directory through reparse "
+                          L"point: '" +
+                          norm + L"'.");
+    }
     if (directoryExists(norm))
     {
         return {};
@@ -481,7 +483,7 @@ Result<void> ensureDirectoryRecursive(std::wstring_view dir)
         current = next;
     }
 
-    if (!current.empty() && pmc::fs::isReparsePointPath(current))
+    if (!current.empty() && hasReparsePointInChain(current))
     {
         return Unexpected(L"Refusing to create directory through reparse "
                           L"point: '" +

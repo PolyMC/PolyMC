@@ -155,12 +155,24 @@ struct ShortcutTargetSpec
     UniqueVariant var_dir;
     if (!workdir.empty())
     {
+        BSTR bstr_dir = SysAllocString(workdir.c_str());
+        if (bstr_dir == nullptr)
+        {
+            SysFreeString(bstr_exe);
+            return false;
+        }
         var_dir.m_var.vt = VT_BSTR;
-        var_dir.m_var.bstrVal = SysAllocString(workdir.c_str());
+        var_dir.m_var.bstrVal = bstr_dir;
     }
     UniqueVariant var_op;
+    BSTR bstr_op = SysAllocString(L"open");
+    if (bstr_op == nullptr)
+    {
+        SysFreeString(bstr_exe);
+        return false;
+    }
     var_op.m_var.vt = VT_BSTR;
-    var_op.m_var.bstrVal = SysAllocString(L"open");
+    var_op.m_var.bstrVal = bstr_op;
     UniqueVariant var_show;
     var_show.m_var.vt = VT_I4;
     var_show.m_var.lVal = SW_SHOWNORMAL;
@@ -260,20 +272,40 @@ bool onExtractProgress(void* ctx, const ExtractProgress& prog)
     return reportProgress(*sink, status, pct);
 }
 
-[[nodiscard]] uint32_t cleanStaleInstallFiles(const DirectoryInspection& before,
-                                              const InstallManifest& next,
-                                              std::wstring_view destdir,
-                                              const ProgressSink& sink)
+[[nodiscard]] bool shortcutMatchesApp(std::wstring_view linkpath,
+                                      std::wstring_view gui_exe,
+                                      std::wstring_view cli_exe,
+                                      bool& is_legacy_cli)
 {
+    is_legacy_cli = false;
+    if (shortcutPointsToExe(linkpath, gui_exe))
+    {
+        return true;
+    }
+    if (!equalsIgnoreCase(cli_exe, gui_exe) &&
+        shortcutPointsToExe(linkpath, cli_exe))
+    {
+        is_legacy_cli = true;
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] uint32_t cleanStaleInstallFiles(
+    const DirectoryInspection& before, InstallManifest& next,
+    std::wstring_view destdir, const ProgressSink& sink,
+    bool& retained_undeleted)
+{
+    retained_undeleted = false;
     std::vector<std::wstring> to_remove;
     if (before.m_has_manifest && before.m_manifest.has_value())
     {
-        (void)reportProgress(sink, loadString(IDS_PROG_CLEAN_OBSOLETE), 88);
+        (void)reportProgress(sink, loadString(IDS_PROG_CLEAN_OBSOLETE), 99);
         to_remove = computeStaleFiles(*before.m_manifest, next);
     }
     else if (before.m_is_legacy_install)
     {
-        (void)reportProgress(sink, loadString(IDS_PROG_CLEAN_LEGACY), 88);
+        (void)reportProgress(sink, loadString(IDS_PROG_CLEAN_LEGACY), 99);
         std::set<std::wstring, PathLessIgnoreCase> next_paths;
         for (const ManifestFile& entry : next.m_files)
         {
@@ -296,6 +328,7 @@ bool onExtractProgress(void* ctx, const ExtractProgress& prog)
     }
 
     uint32_t removed = 0;
+    const bool elevated = isProcessElevated();
     for (const std::wstring& rel : to_remove)
     {
         const std::wstring full = joinPath(destdir, rel);
@@ -304,23 +337,42 @@ bool onExtractProgress(void* ctx, const ExtractProgress& prog)
         {
             continue;
         }
-        if (fileExists(full) && deleteFileWithRetry(full))
+        if (!fileExists(full))
+        {
+            continue;
+        }
+        if (deleteFileWithRetry(full))
         {
             ++removed;
             removeEmptyDirectoriesUpTo(pmc::fs::parentDirectory(full), destdir);
+        }
+        else
+        {
+            if (elevated)
+            {
+                (void)MoveFileExW(pmc::fs::toExtendedPath(full).c_str(),
+                                  nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+            }
+            // Keep locked stale files tracked in the manifest so future
+            // updates or uninstalls can still remove them.
+            ManifestFile mf;
+            mf.m_rel_path = toForwardSlashes(rel);
+            next.m_files.push_back(std::move(mf));
+            retained_undeleted = true;
         }
     }
     return removed;
 }
 
-void rollbackFreshInstall(const std::vector<ArchiveEntry>& written,
-                          const std::vector<std::wstring>& createdshortcuts,
-                          bool manifestwritten, std::wstring_view root,
-                          bool existedbefore)
+void rollbackFailedInstall(const std::vector<ExtractBackupEntry>& committed,
+                           const std::vector<std::wstring>& createdshortcuts,
+                           const DirectoryInspection& before,
+                           bool manifestwritten, bool is_fresh,
+                           InstallScope scope, std::wstring_view root)
 {
     for (const std::wstring& link : createdshortcuts)
     {
-        if (isManagedShortcutPath(link) && !pmc::fs::isReparsePointPath(link) &&
+        if (isManagedShortcutPath(link) && !hasReparsePointInChain(link) &&
             fileExists(link))
         {
             (void)deleteFileWithRetry(link);
@@ -329,25 +381,29 @@ void rollbackFreshInstall(const std::vector<ArchiveEntry>& written,
 
     if (manifestwritten)
     {
-        const std::wstring manifest_path =
-            joinPath(root, InstallerConfig::k_manifest_name);
-        if (!hasReparsePointInChain(manifest_path, root) &&
-            fileExists(manifest_path))
+        if (before.m_has_manifest && before.m_manifest.has_value())
         {
-            (void)deleteFileWithRetry(manifest_path);
+            (void)writeManifestFile(root, *before.m_manifest);
+        }
+        else
+        {
+            const std::wstring manifest_path =
+                joinPath(root, InstallerConfig::k_manifest_name);
+            if (!hasReparsePointInChain(manifest_path, root) &&
+                fileExists(manifest_path))
+            {
+                (void)deleteFileWithRetry(manifest_path);
+            }
         }
     }
 
-    for (const ArchiveEntry& entry : written)
+    if (is_fresh)
     {
-        const std::wstring full = joinPath(root, entry.m_rel_path);
-        if (isPathInside(full, root) && !hasReparsePointInChain(full, root))
-        {
-            (void)deleteFileWithRetry(full);
-            removeEmptyDirectoriesUpTo(pmc::fs::parentDirectory(full), root);
-        }
+        (void)unregisterInstallation(scope, root);
     }
-    if (!existedbefore)
+
+    rollbackExtractFiles(committed, root);
+    if (is_fresh && !before.m_exists)
     {
         RemoveDirectoryW(pmc::fs::toExtendedPath(root).c_str());
     }
@@ -434,6 +490,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
     ext_req.m_archive_path = plan.m_archive_path;
     ext_req.m_dest_dir = dest_dir;
     ext_req.m_skip_uninstaller = !plan.m_create_uninstaller;
+    ext_req.m_defer_backup_cleanup = true;
     ext_req.m_on_progress = onExtractProgress;
     ext_req.m_progress_ctx = &sink_copy;
 
@@ -460,33 +517,50 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
         next_manifest.m_files.push_back(std::move(mf));
     }
 
-    const uint32_t stale_removed =
-        cleanStaleInstallFiles(before, next_manifest, dest_dir, sink);
-
     const std::wstring exe_path =
         joinPath(dest_dir, InstallerConfig::k_binary_name);
-
-    // Carry forward existing managed shortcuts from previous manifest if they
-    // still exist on disk.
-    if (before.m_has_manifest && before.m_manifest.has_value())
-    {
-        for (const std::wstring& link : before.m_manifest->m_shortcuts)
-        {
-            if (isManagedShortcutPath(link) &&
-                shortcutPointsToExe(link, exe_path))
-            {
-                addUniquePath(next_manifest.m_shortcuts, link);
-            }
-        }
-    }
+    const std::wstring cli_path =
+        joinPath(dest_dir, InstallerConfig::k_cli_binary_name);
+    const bool scope_changed = before.m_has_manifest &&
+                               before.m_manifest.has_value() &&
+                               before.m_manifest->m_scope != plan.m_scope;
 
     std::vector<std::wstring> created_shortcuts;
+    std::vector<std::wstring> obsolete_scope_shortcuts;
     bool manifest_written = false;
     std::wstring final_err;
 
     do
     {
-        (void)reportProgress(sink, loadString(IDS_PROG_CREATE_SHORTCUTS), 92);
+        // Carry forward existing managed shortcuts from previous manifest; if
+        // they still point to the pre-split CLI binary, retarget them to the
+        // GUI binary so upgrades never leave broken shortcuts.
+        if (before.m_has_manifest && before.m_manifest.has_value())
+        {
+            for (const std::wstring& link : before.m_manifest->m_shortcuts)
+            {
+                bool is_legacy_cli = false;
+                if (!isManagedShortcutPath(link) ||
+                    !shortcutMatchesApp(link, exe_path, cli_path,
+                                        is_legacy_cli))
+                {
+                    continue;
+                }
+                if (scope_changed)
+                {
+                    obsolete_scope_shortcuts.push_back(link);
+                    continue;
+                }
+                if (is_legacy_cli)
+                {
+                    (void)createShortcut(link, exe_path, dest_dir,
+                                         InstallerConfig::k_shortcut_description);
+                }
+                addUniquePath(next_manifest.m_shortcuts, link);
+            }
+        }
+
+        (void)reportProgress(sink, loadString(IDS_PROG_CREATE_SHORTCUTS), 90);
         const std::array<ShortcutTargetSpec, 2> shortcut_specs = {{
             {plan.m_create_start_menu, getStartMenuShortcutPath},
             {plan.m_create_desktop, getDesktopShortcutPath},
@@ -520,8 +594,17 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
             else
             {
                 auto path_res = spec.m_path_fn(plan.m_scope);
-                if (path_res && shortcutPointsToExe(path_res.value(), exe_path))
+                bool is_legacy_cli = false;
+                if (path_res &&
+                    shortcutMatchesApp(path_res.value(), exe_path, cli_path,
+                                       is_legacy_cli))
                 {
+                    if (is_legacy_cli)
+                    {
+                        (void)createShortcut(
+                            path_res.value(), exe_path, dest_dir,
+                            InstallerConfig::k_shortcut_description);
+                    }
                     addUniquePath(next_manifest.m_shortcuts, path_res.value());
                 }
             }
@@ -531,7 +614,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
             break;
         }
 
-        (void)reportProgress(sink, loadString(IDS_PROG_WRITE_MANIFEST), 95);
+        (void)reportProgress(sink, loadString(IDS_PROG_WRITE_MANIFEST), 94);
         auto manifest_res = writeManifestFile(dest_dir, next_manifest);
         if (!manifest_res)
         {
@@ -540,7 +623,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
         }
         manifest_written = true;
 
-        (void)reportProgress(sink, loadString(IDS_PROG_REGISTER), 98);
+        (void)reportProgress(sink, loadString(IDS_PROG_REGISTER), 97);
         RegistrationInfo reg;
         reg.m_scope = plan.m_scope;
         reg.m_install_dir = dest_dir;
@@ -556,13 +639,30 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
 
     if (!final_err.empty())
     {
-        if (is_fresh)
-        {
-            rollbackFreshInstall(ext_res.value().m_written_entries,
-                                 created_shortcuts, manifest_written, dest_dir,
-                                 before.m_exists);
-        }
+        rollbackFailedInstall(ext_res.value().m_committed_files,
+                              created_shortcuts, before, manifest_written,
+                              is_fresh, plan.m_scope, dest_dir);
         return Unexpected(std::move(final_err));
+    }
+
+    // Installation succeeded: clean up deferred .bak backups, obsolete scope
+    // shortcuts, and stale files from previous versions.
+    cleanupExtractBackups(ext_res.value().m_committed_files);
+
+    for (const std::wstring& old_link : obsolete_scope_shortcuts)
+    {
+        if (isManagedShortcutPath(old_link) && fileExists(old_link))
+        {
+            (void)deleteFileWithRetry(old_link);
+        }
+    }
+
+    bool retained_undeleted = false;
+    const uint32_t stale_removed = cleanStaleInstallFiles(
+        before, next_manifest, dest_dir, sink, retained_undeleted);
+    if (retained_undeleted)
+    {
+        (void)writeManifestFile(dest_dir, next_manifest);
     }
 
     (void)reportProgress(sink, loadString(IDS_PROG_INSTALL_DONE), 100);

@@ -47,6 +47,7 @@ using FnRtlGetVersion = LONG(WINAPI*)(PRTL_OSVERSIONINFOW info);
 using FnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND hwnd, DWORD attr,
                                                  LPCVOID val, DWORD size);
 using FnAllowDarkModeForWindow = BOOL(WINAPI*)(HWND hwnd, BOOL allow);
+using FnAllowDarkModeForApp = BOOL(WINAPI*)(BOOL allow);
 using FnSetPreferredAppMode = PreferredAppMode(WINAPI*)(PreferredAppMode mode);
 using FnFlushMenuThemes = void(WINAPI*)();
 using FnSetWindowCompositionAttribute =
@@ -182,12 +183,24 @@ void applyWindowDarkMode(HWND hwnd, bool enabled) noexcept
     const HMODULE uxtheme = loadSystemLibrary(L"uxtheme.dll", true);
     if (uxtheme != nullptr)
     {
-        const auto set_mode = loadProc<FnSetPreferredAppMode>(
-            uxtheme, bitCast<LPCSTR>(static_cast<uintptr_t>(135)));
-        if (set_mode != nullptr)
+        if (build >= 18362)
         {
-            set_mode(enabled ? PreferredAppMode::AllowDark
-                             : PreferredAppMode::Default);
+            const auto set_mode = loadProc<FnSetPreferredAppMode>(
+                uxtheme, bitCast<LPCSTR>(static_cast<uintptr_t>(135)));
+            if (set_mode != nullptr)
+            {
+                set_mode(enabled ? PreferredAppMode::AllowDark
+                                 : PreferredAppMode::Default);
+            }
+        }
+        else
+        {
+            const auto allow_app = loadProc<FnAllowDarkModeForApp>(
+                uxtheme, bitCast<LPCSTR>(static_cast<uintptr_t>(135)));
+            if (allow_app != nullptr)
+            {
+                allow_app(dark);
+            }
         }
         const auto allow_wnd = loadProc<FnAllowDarkModeForWindow>(
             uxtheme, bitCast<LPCSTR>(static_cast<uintptr_t>(133)));
@@ -216,7 +229,17 @@ void applyControlTheme(HWND ctrl, bool dark) noexcept
     if (set_theme != nullptr)
     {
         const bool use_dark = dark && windows10Build() >= 17763;
-        set_theme(ctrl, use_dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        const wchar_t* theme_name = use_dark ? L"DarkMode_Explorer" : L"Explorer";
+        if (use_dark)
+        {
+            wchar_t cls[32]{};
+            if (GetClassNameW(ctrl, cls, 32) > 0 &&
+                _wcsicmp(cls, L"Edit") == 0)
+            {
+                theme_name = L"DarkMode_CFD";
+            }
+        }
+        set_theme(ctrl, theme_name, nullptr);
     }
 }
 

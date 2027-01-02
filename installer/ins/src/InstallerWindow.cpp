@@ -32,6 +32,7 @@
 #include "Config.h"
 #include "DirectoryInspect.h"
 #include "InstallEngine.h"
+#include "ProcessUtil.h"
 #include "Registry.h"
 #include "ResourceIds.h"
 #include "UICommon.h"
@@ -44,10 +45,10 @@ namespace
 {
 
 constexpr int k_sidebar_width = 210;
-constexpr int k_client_width = 720;
-constexpr int k_client_height = 410;
+constexpr int k_client_width = 736;
+constexpr int k_client_height = 428;
 constexpr int k_header_height = 72;
-constexpr int k_footer_top = 354;
+constexpr int k_footer_top = 372;
 
 constexpr UINT k_wm_progress = WM_APP + 1;
 constexpr UINT k_wm_done = WM_APP + 2;
@@ -108,7 +109,10 @@ struct InstallerApp
     InstallerSession* m_session = nullptr;
     bool m_updating_edit = false;
     bool m_relaunched_elevated = false;
+    int m_elevated_exit_code = 0;
     bool m_start_after_inspect = false;
+    bool m_cancel_locked = false;
+    HWND m_saved_focus = nullptr;
 
     CRITICAL_SECTION m_inspect_lock{};
     CONDITION_VARIABLE m_inspect_cv{};
@@ -177,7 +181,7 @@ struct InstallerApp
     InstallerApp(const InstallerApp&) = delete;
     InstallerApp& operator=(const InstallerApp&) = delete;
 
-    void stopInspectWorker() noexcept
+    void stopInspectWorker(DWORD wait_ms = INFINITE) noexcept
     {
         if (m_inspect_thread)
         {
@@ -185,14 +189,17 @@ struct InstallerApp
             m_inspect_stop = true;
             LeaveCriticalSection(&m_inspect_lock);
             WakeConditionVariable(&m_inspect_cv);
-            WaitForSingleObject(m_inspect_thread.get(), INFINITE);
-            m_inspect_thread.reset();
+            if (WaitForSingleObject(m_inspect_thread.get(), wait_ms) ==
+                WAIT_OBJECT_0)
+            {
+                m_inspect_thread.reset();
+            }
         }
     }
 
     ~InstallerApp() noexcept
     {
-        stopInspectWorker();
+        stopInspectWorker(INFINITE);
         if (m_inspect_sync_init)
         {
             DeleteCriticalSection(&m_inspect_lock);
@@ -462,7 +469,8 @@ void applyDirectoryInspection(InstallerApp& app, DirectoryInspection inspected,
 
     if (app.m_page == ViewPage::Config)
     {
-        EnableWindow(app.m_btn_primary, app.m_inspection.m_valid ? TRUE : FALSE);
+        safeEnableControl(app.m_btn_primary, app.m_inspection.m_valid,
+                          app.m_btn_secondary);
         const bool is_update = app.m_inspection.m_has_manifest ||
                                app.m_inspection.m_is_legacy_install;
         const std::wstring btn_text =
@@ -495,7 +503,7 @@ void enqueueDirectoryInspection(InstallerApp& app)
         WakeConditionVariable(&app.m_inspect_cv);
         if (app.m_applied_inspect_seq == 0 && app.m_page == ViewPage::Config)
         {
-            EnableWindow(app.m_btn_primary, FALSE);
+            safeEnableControl(app.m_btn_primary, false, app.m_btn_secondary);
         }
         return;
     }
@@ -539,6 +547,7 @@ void updatePageVisibility(InstallerApp& app)
     };
 
     showControls(cfg_ctrls, is_cfg);
+    showControl(app.m_lbl_size, is_cfg);
     showControls(prog_ctrls, is_prog);
     showControls(fin_ctrls, is_fin);
     showControls(launch_ctrls, is_fin && app.m_finished_ok);
@@ -549,18 +558,22 @@ void updatePageVisibility(InstallerApp& app)
         showControl(app.m_btn_secondary, true);
         EnableWindow(app.m_btn_secondary, TRUE);
         SetWindowTextW(app.m_btn_secondary, loadString(IDS_BTN_CANCEL).c_str());
+        safeEnableControl(app.m_btn_primary, false, app.m_btn_secondary);
+        setButtonShield(app.m_btn_primary, false);
+        SetWindowTextW(app.m_btn_primary, loadString(IDS_BTN_INSTALL).c_str());
         enqueueDirectoryInspection(app);
     }
     else if (is_prog)
     {
         showControl(app.m_btn_primary, true);
-        EnableWindow(app.m_btn_primary, FALSE);
-        setButtonShield(app.m_btn_primary, false);
-        SetWindowTextW(app.m_btn_primary,
-                       loadString(IDS_BTN_INSTALLING).c_str());
         showControl(app.m_btn_secondary, true);
         EnableWindow(app.m_btn_secondary, TRUE);
         SetWindowTextW(app.m_btn_secondary, loadString(IDS_BTN_CANCEL).c_str());
+        safeEnableControl(app.m_btn_primary, false, app.m_btn_secondary);
+        setButtonShield(app.m_btn_primary, false);
+        SetWindowTextW(app.m_btn_primary,
+                       loadString(IDS_BTN_INSTALLING).c_str());
+        SetFocus(app.m_btn_secondary);
     }
     else if (is_fin)
     {
@@ -581,7 +594,24 @@ void updatePageVisibility(InstallerApp& app)
             EnableWindow(app.m_btn_secondary, TRUE);
             SetWindowTextW(app.m_btn_secondary,
                            loadString(IDS_BTN_CLOSE).c_str());
+            SetFocus(app.m_btn_primary);
         }
+    }
+
+    const UINT dpi = app.m_chrome.m_dpi;
+    constexpr int k_x = k_sidebar_width + 20;
+    constexpr int k_w = k_client_width - k_sidebar_width - 40;
+    if (is_fin && app.m_finished_ok)
+    {
+        moveControl(app.m_btn_primary, k_x + k_w - 122, k_footer_top + 14, 122,
+                    28, dpi);
+    }
+    else
+    {
+        moveControl(app.m_btn_primary, k_x + k_w - 230, k_footer_top + 14, 122,
+                    28, dpi);
+        moveControl(app.m_btn_secondary, k_x + k_w - 100, k_footer_top + 14,
+                    100, 28, dpi);
     }
 
     InvalidateRect(app.m_chrome.m_hwnd, nullptr, TRUE);
@@ -605,23 +635,23 @@ void applyLayout(InstallerApp& app) noexcept
     moveControl(app.m_lbl_subtitle, k_x + 54, 41, k_w - 54, 20, dpi);
 
     // Config
-    moveControl(app.m_lbl_scope_hdr, k_x, 86, k_w, 18, dpi);
-    moveControl(app.m_rad_user, k_x + 2, 108, 14, 18, dpi);
-    moveControl(app.m_rad_user_lbl, k_x + 24, 108, k_w - 24, 18, dpi);
-    moveControl(app.m_rad_machine, k_x + 2, 131, 14, 18, dpi);
-    moveControl(app.m_rad_machine_lbl, k_x + 24, 131, k_w - 24, 18, dpi);
-    moveControl(app.m_lbl_other_scope, k_x, 153, k_w, 16, dpi);
+    moveControl(app.m_lbl_scope_hdr, k_x, 84, k_w, 18, dpi);
+    moveControl(app.m_rad_user, k_x, 106, 18, 18, dpi);
+    moveControl(app.m_rad_user_lbl, k_x + 24, 106, k_w - 24, 18, dpi);
+    moveControl(app.m_rad_machine, k_x, 128, 18, 18, dpi);
+    moveControl(app.m_rad_machine_lbl, k_x + 24, 128, k_w - 24, 28, dpi);
+    moveControl(app.m_lbl_other_scope, k_x, 158, k_w, 18, dpi);
 
-    moveControl(app.m_lbl_dir_hdr, k_x, 176, k_w, 18, dpi);
-    moveControl(app.m_edit_dir, k_x, 198, k_w - 90, 24, dpi);
-    moveControl(app.m_btn_browse, k_x + k_w - 82, 197, 82, 26, dpi);
-    moveControl(app.m_lbl_dir_status, k_x, 228, k_w, 48, dpi);
+    moveControl(app.m_lbl_dir_hdr, k_x, 180, k_w, 18, dpi);
+    moveControl(app.m_edit_dir, k_x, 201, k_w - 102, 24, dpi);
+    moveControl(app.m_btn_browse, k_x + k_w - 94, 200, 94, 26, dpi);
+    moveControl(app.m_lbl_dir_status, k_x, 230, k_w, 56, dpi);
 
-    moveControl(app.m_lbl_shortcuts_hdr, k_x, 282, k_w, 18, dpi);
-    moveControl(app.m_chk_start_menu, k_x + 2, 304, 14, 18, dpi);
-    moveControl(app.m_chk_start_menu_lbl, k_x + 24, 304, k_w - 24, 18, dpi);
-    moveControl(app.m_chk_desktop, k_x + 2, 326, 14, 18, dpi);
-    moveControl(app.m_chk_desktop_lbl, k_x + 24, 326, k_w - 24, 18, dpi);
+    moveControl(app.m_lbl_shortcuts_hdr, k_x, 292, k_w, 18, dpi);
+    moveControl(app.m_chk_start_menu, k_x, 314, 18, 18, dpi);
+    moveControl(app.m_chk_start_menu_lbl, k_x + 24, 314, k_w - 24, 18, dpi);
+    moveControl(app.m_chk_desktop, k_x, 336, 18, 18, dpi);
+    moveControl(app.m_chk_desktop_lbl, k_x + 24, 336, k_w - 24, 18, dpi);
 
     // Progress
     moveControl(app.m_lbl_prog_status, k_x, 114, k_w, 22, dpi);
@@ -631,13 +661,23 @@ void applyLayout(InstallerApp& app) noexcept
     // Finish
     moveControl(app.m_lbl_fin_title, k_x, 98, k_w, 24, dpi);
     moveControl(app.m_lbl_fin_detail, k_x, 128, k_w, 116, dpi);
-    moveControl(app.m_chk_launch, k_x + 2, 254, 14, 18, dpi);
+    moveControl(app.m_chk_launch, k_x, 254, 18, 18, dpi);
     moveControl(app.m_chk_launch_lbl, k_x + 24, 254, k_w - 24, 18, dpi);
 
     // Footer
-    moveControl(app.m_lbl_size, k_x, 373, k_w - 214, 20, dpi);
-    moveControl(app.m_btn_primary, k_x + k_w - 202, 368, 100, 28, dpi);
-    moveControl(app.m_btn_secondary, k_x + k_w - 94, 368, 94, 28, dpi);
+    moveControl(app.m_lbl_size, k_x, k_footer_top + 19, k_w - 238, 20, dpi);
+    if (app.m_page == ViewPage::Finish && app.m_finished_ok)
+    {
+        moveControl(app.m_btn_primary, k_x + k_w - 122, k_footer_top + 14, 122,
+                    28, dpi);
+    }
+    else
+    {
+        moveControl(app.m_btn_primary, k_x + k_w - 230, k_footer_top + 14, 122,
+                    28, dpi);
+        moveControl(app.m_btn_secondary, k_x + k_w - 100, k_footer_top + 14,
+                    100, 28, dpi);
+    }
 }
 
 void applyFontsAndTheme(InstallerApp& app) noexcept
@@ -754,7 +794,7 @@ void startInstallation(InstallerApp& app)
     if (inspect_in_flight)
     {
         app.m_start_after_inspect = true;
-        EnableWindow(app.m_btn_primary, FALSE);
+        safeEnableControl(app.m_btn_primary, false, app.m_btn_secondary);
         return;
     }
     if (!app.m_inspection.m_valid)
@@ -777,22 +817,26 @@ void startInstallation(InstallerApp& app)
         opts.m_launch_after = sess.m_launch_after;
 
         const std::wstring args = buildInstallerRelaunchArgs(opts);
-        auto elev = relaunchElevated(sess.m_self_exe, args, app.m_chrome.m_hwnd);
+        auto elev =
+            relaunchElevatedAndWait(sess.m_self_exe, args, app.m_chrome.m_hwnd);
         if (!elev)
         {
             showErrorBox(app.m_chrome.m_hwnd, elev.error());
             return;
         }
-        if (elev.value())
+        if (elev.value().has_value())
         {
             app.m_relaunched_elevated = true;
+            app.m_elevated_exit_code = *elev.value();
             DestroyWindow(app.m_chrome.m_hwnd);
         }
         return;
     }
 
     bool force_close = false;
-    if (!app.m_inspection.m_running_processes.empty())
+    const auto live_running =
+        findProcessesInDirectory(app.m_inspection.m_normalized_dir);
+    if (!live_running.empty())
     {
         const std::wstring prompt = formatString(
             IDS_INST_CLOSE_RUNNING_PROMPT, {InstallerConfig::k_app_name});
@@ -816,6 +860,7 @@ void startInstallation(InstallerApp& app)
     app.m_active_plan.m_force_close_running = force_close;
 
     app.m_cancel_requested.store(false, std::memory_order_relaxed);
+    app.m_cancel_locked = false;
     app.m_page = ViewPage::Progress;
     SetWindowTextW(app.m_lbl_prog_status,
                    loadString(IDS_INST_PREPARING).c_str());
@@ -875,6 +920,17 @@ void onScopeSelected(InstallerApp& app, InstallScope scope)
             app.m_updating_edit = true;
             SetWindowTextW(app.m_edit_dir, sess.m_install_dir.c_str());
             app.m_updating_edit = false;
+
+            if (!sess.m_cli.m_start_menu.has_value())
+            {
+                const bool target_exists =
+                    fileExists(joinPath(next_dir, InstallerConfig::k_binary_name)) ||
+                    fileExists(
+                        joinPath(next_dir, InstallerConfig::k_cli_binary_name)) ||
+                    fileExists(
+                        joinPath(next_dir, InstallerConfig::k_manifest_name));
+                setChecked(app.m_chk_start_menu, !target_exists);
+            }
         }
     }
 
@@ -904,10 +960,10 @@ void initControls(InstallerApp& app)
         BS_AUTORADIOBUTTON, k_id_radio_machine);
     app.m_rad_user_lbl = createChildControl(
         h, inst, L"STATIC", loadString(IDS_INST_SCOPE_USER_LABEL).c_str(),
-        WS_GROUP | SS_LEFT | SS_NOTIFY | SS_NOPREFIX, k_id_radio_user_lbl);
+        WS_GROUP | SS_LEFT | SS_NOTIFY, k_id_radio_user_lbl);
     app.m_rad_machine_lbl = createChildControl(
         h, inst, L"STATIC", loadString(IDS_INST_SCOPE_MACHINE_LABEL).c_str(),
-        SS_LEFT | SS_NOTIFY | SS_NOPREFIX, k_id_radio_machine_lbl);
+        SS_LEFT | SS_NOTIFY, k_id_radio_machine_lbl);
     app.m_lbl_other_scope = createChildControl(
         h, inst, L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS | SS_NOPREFIX);
 
@@ -934,14 +990,14 @@ void initControls(InstallerApp& app)
         h, inst, L"BUTTON", sm_str.c_str(), WS_TABSTOP | BS_AUTOCHECKBOX,
         k_id_chk_start_menu);
     app.m_chk_start_menu_lbl = createChildControl(
-        h, inst, L"STATIC", sm_str.c_str(), SS_LEFT | SS_NOTIFY | SS_NOPREFIX,
+        h, inst, L"STATIC", sm_str.c_str(), SS_LEFT | SS_NOTIFY,
         k_id_chk_start_menu_lbl);
     const std::wstring desk_str = loadString(IDS_INST_SHORTCUT_DESKTOP);
     app.m_chk_desktop = createChildControl(
         h, inst, L"BUTTON", desk_str.c_str(), WS_TABSTOP | BS_AUTOCHECKBOX,
         k_id_chk_desktop);
     app.m_chk_desktop_lbl = createChildControl(
-        h, inst, L"STATIC", desk_str.c_str(), SS_LEFT | SS_NOTIFY | SS_NOPREFIX,
+        h, inst, L"STATIC", desk_str.c_str(), SS_LEFT | SS_NOTIFY,
         k_id_chk_desktop_lbl);
 
     app.m_lbl_prog_status = createChildControl(
@@ -961,8 +1017,8 @@ void initControls(InstallerApp& app)
         h, inst, L"BUTTON", launch_text.c_str(), WS_TABSTOP | BS_AUTOCHECKBOX,
         k_id_chk_launch);
     app.m_chk_launch_lbl = createChildControl(
-        h, inst, L"STATIC", launch_text.c_str(),
-        SS_LEFT | SS_NOTIFY | SS_NOPREFIX, k_id_chk_launch_lbl);
+        h, inst, L"STATIC", launch_text.c_str(), SS_LEFT | SS_NOTIFY,
+        k_id_chk_launch_lbl);
 
     const std::wstring req_size =
         formatByteSize(sess.m_archive.m_total_uncompressed);
@@ -985,16 +1041,29 @@ void initControls(InstallerApp& app)
     setChecked(app.m_chk_desktop, sess.m_desktop);
     setChecked(app.m_chk_launch, sess.m_launch_after);
 
+    bindFocusLabel(app.m_rad_user, app.m_rad_user_lbl);
+    bindFocusLabel(app.m_rad_machine, app.m_rad_machine_lbl);
+    bindFocusLabel(app.m_chk_start_menu, app.m_chk_start_menu_lbl);
+    bindFocusLabel(app.m_chk_desktop, app.m_chk_desktop_lbl);
+    bindFocusLabel(app.m_chk_launch, app.m_chk_launch_lbl);
+
     applyFontsAndTheme(app);
     applyLayout(app);
     updatePageVisibility(app);
+    SetFocus(sess.m_scope == InstallScope::Machine ? app.m_rad_machine
+                                                   : app.m_rad_user);
 }
 
 void handleBrowseFolder(InstallerApp& app)
 {
     InstallerSession& sess = *app.m_session;
     auto picked = pickFolderDialog(app.m_chrome.m_hwnd, sess.m_install_dir);
-    if (!picked || !picked.value().has_value())
+    if (!picked)
+    {
+        showErrorBox(app.m_chrome.m_hwnd, picked.error());
+        return;
+    }
+    if (!picked.value().has_value())
     {
         return;
     }
@@ -1002,11 +1071,13 @@ void handleBrowseFolder(InstallerApp& app)
     std::wstring chosen = *picked.value();
     const std::wstring app_suffix =
         L"\\" + std::wstring(InstallerConfig::k_app_name);
-    const DirectoryInspection check = inspectInstallDirectory(chosen);
+    const bool has_existing =
+        fileExists(joinPath(chosen, InstallerConfig::k_manifest_name)) ||
+        fileExists(joinPath(chosen, InstallerConfig::k_binary_name)) ||
+        fileExists(joinPath(chosen, InstallerConfig::k_cli_binary_name));
     if (!endsWithIgnoreCase(chosen, app_suffix) &&
-        (check.m_forbidden ||
-         (!check.m_has_manifest && !check.m_is_legacy_install &&
-          check.m_untracked_count > 0)))
+        (isForbiddenInstallDir(chosen) ||
+         (!has_existing && countTopLevelEntries(chosen) > 0)))
     {
         chosen = joinPath(chosen, InstallerConfig::k_app_name);
     }
@@ -1071,12 +1142,14 @@ bool handleCommand(InstallerApp& app, HWND hwnd, int id, int code)
     if ((id == k_id_radio_user && code == BN_CLICKED) ||
         (id == k_id_radio_user_lbl && label_click))
     {
+        SetFocus(app.m_rad_user);
         onScopeSelected(app, InstallScope::User);
         return true;
     }
     if ((id == k_id_radio_machine && code == BN_CLICKED) ||
         (id == k_id_radio_machine_lbl && label_click))
     {
+        SetFocus(app.m_rad_machine);
         onScopeSelected(app, InstallScope::Machine);
         return true;
     }
@@ -1092,6 +1165,7 @@ bool handleCommand(InstallerApp& app, HWND hwnd, int id, int code)
         {
             if (id == binding.m_label_id)
             {
+                SetFocus(binding.m_checkbox);
                 setChecked(binding.m_checkbox, !isChecked(binding.m_checkbox));
                 return true;
             }
@@ -1131,8 +1205,12 @@ bool handleCommand(InstallerApp& app, HWND hwnd, int id, int code)
                     const std::wstring exe = joinPath(
                         app.m_active_plan.m_install_dir,
                         InstallerConfig::k_binary_name);
-                    (void)launchApplicationDeElevated(
-                        exe, app.m_active_plan.m_install_dir);
+                    if (auto launch_res = launchApplicationDeElevated(
+                            exe, app.m_active_plan.m_install_dir);
+                        !launch_res)
+                    {
+                        showErrorBox(hwnd, launch_res.error());
+                    }
                 }
                 DestroyWindow(hwnd);
             }
@@ -1148,10 +1226,13 @@ bool handleCommand(InstallerApp& app, HWND hwnd, int id, int code)
     {
         if (app.m_page == ViewPage::Progress)
         {
-            app.m_cancel_requested.store(true, std::memory_order_relaxed);
-            EnableWindow(app.m_btn_secondary, FALSE);
-            SetWindowTextW(app.m_lbl_prog_status,
-                           loadString(IDS_BTN_CANCELLING).c_str());
+            if (!app.m_cancel_locked)
+            {
+                app.m_cancel_requested.store(true, std::memory_order_relaxed);
+                safeEnableControl(app.m_btn_secondary, false);
+                SetWindowTextW(app.m_lbl_prog_status,
+                               loadString(IDS_BTN_CANCELLING).c_str());
+            }
         }
         else
         {
@@ -1251,15 +1332,59 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             return 0;
         }
 
+        case DM_GETDEFID:
+        {
+            if (app != nullptr && app->m_btn_primary != nullptr &&
+                IsWindowVisible(app->m_btn_primary) &&
+                IsWindowEnabled(app->m_btn_primary))
+            {
+                return MAKELRESULT(k_id_btn_primary, DC_HASDEFID);
+            }
+            return 0;
+        }
+
+        case WM_ACTIVATE:
+        {
+            if (app != nullptr)
+            {
+                if (LOWORD(wparam) == WA_INACTIVE)
+                {
+                    HWND focused = GetFocus();
+                    if (focused != nullptr && IsChild(hwnd, focused))
+                    {
+                        app->m_saved_focus = focused;
+                    }
+                }
+                else if (app->m_saved_focus != nullptr &&
+                         IsWindow(app->m_saved_focus) &&
+                         IsWindowVisible(app->m_saved_focus) &&
+                         IsWindowEnabled(app->m_saved_focus))
+                {
+                    SetFocus(app->m_saved_focus);
+                }
+            }
+            return 0;
+        }
+
+        case WM_ERASEBKGND:
+            return 1;
+
         case WM_DPICHANGED:
         {
             if (app != nullptr)
             {
                 app->m_chrome.m_dpi = HIWORD(wparam);
                 const auto* suggested = pmc::bitCast<const RECT*>(lparam);
+                RECT adj = {0, 0, scaleDpi(k_client_width, app->m_chrome.m_dpi),
+                            scaleDpi(k_client_height, app->m_chrome.m_dpi)};
+                const DWORD style =
+                    static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+                const DWORD exstyle =
+                    static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+                adjustWindowRectForDpi(adj, style, exstyle,
+                                       app->m_chrome.m_dpi);
                 SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
-                             suggested->right - suggested->left,
-                             suggested->bottom - suggested->top,
+                             adj.right - adj.left, adj.bottom - adj.top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
                 applyFontsAndTheme(*app);
                 applyLayout(*app);
@@ -1268,12 +1393,27 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             return 0;
         }
 
-        case WM_SETTINGCHANGE:
+        case WM_SYSCOLORCHANGE:
+        case WM_THEMECHANGED:
         {
             if (app != nullptr)
             {
                 applyFontsAndTheme(*app);
-                InvalidateRect(hwnd, nullptr, TRUE);
+                RedrawWindow(hwnd, nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_ERASE | RDW_FRAME |
+                                 RDW_ALLCHILDREN);
+            }
+            return 0;
+        }
+
+        case WM_SETTINGCHANGE:
+        {
+            if (app != nullptr && isThemeSettingChange(lparam))
+            {
+                applyFontsAndTheme(*app);
+                RedrawWindow(hwnd, nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_ERASE | RDW_FRAME |
+                                 RDW_ALLCHILDREN);
             }
             return 0;
         }
@@ -1361,13 +1501,17 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             if (app != nullptr && payload != nullptr &&
                 app->m_page == ViewPage::Progress)
             {
-                SetWindowTextW(app->m_lbl_prog_status,
-                               payload->m_status.c_str());
+                if (!app->m_cancel_requested.load(std::memory_order_relaxed))
+                {
+                    SetWindowTextW(app->m_lbl_prog_status,
+                                   payload->m_status.c_str());
+                }
                 SendMessageW(app->m_progress_bar, PBM_SETPOS,
                              static_cast<WPARAM>(payload->m_percent), 0);
                 if (payload->m_percent >= 85)
                 {
-                    EnableWindow(app->m_btn_secondary, FALSE);
+                    app->m_cancel_locked = true;
+                    safeEnableControl(app->m_btn_secondary, false);
                 }
             }
             return 0;
@@ -1389,10 +1533,14 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             if (app != nullptr && app->m_page == ViewPage::Progress &&
                 app->m_worker_thread)
             {
-                app->m_cancel_requested.store(true, std::memory_order_relaxed);
-                EnableWindow(app->m_btn_secondary, FALSE);
-                SetWindowTextW(app->m_lbl_prog_status,
-                               loadString(IDS_BTN_CANCELLING).c_str());
+                if (!app->m_cancel_locked)
+                {
+                    app->m_cancel_requested.store(true,
+                                                  std::memory_order_relaxed);
+                    safeEnableControl(app->m_btn_secondary, false);
+                    SetWindowTextW(app->m_lbl_prog_status,
+                                   loadString(IDS_BTN_CANCELLING).c_str());
+                }
                 return 0;
             }
             DestroyWindow(hwnd);
@@ -1412,7 +1560,14 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
         {
             if (app != nullptr)
             {
-                app->stopInspectWorker();
+                app->stopInspectWorker(1500);
+                if (app->m_worker_thread)
+                {
+                    app->m_cancel_requested.store(true,
+                                                  std::memory_order_relaxed);
+                    WaitForSingleObject(app->m_worker_thread.get(), INFINITE);
+                    app->m_worker_thread.reset();
+                }
                 MSG queued{};
                 while (PeekMessageW(&queued, hwnd, k_wm_inspect_done,
                                     k_wm_inspect_done, PM_REMOVE))
@@ -1420,12 +1575,31 @@ LRESULT CALLBACK installerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
                     std::unique_ptr<AsyncInspectResult> drop(
                         pmc::bitCast<AsyncInspectResult*>(queued.lParam));
                 }
+                while (PeekMessageW(&queued, hwnd, k_wm_progress, k_wm_progress,
+                                    PM_REMOVE))
+                {
+                    std::unique_ptr<ProgressMessage> drop(
+                        pmc::bitCast<ProgressMessage*>(queued.lParam));
+                }
+                while (PeekMessageW(&queued, hwnd, k_wm_done, k_wm_done,
+                                    PM_REMOVE))
+                {
+                    std::unique_ptr<DonePayload> drop(
+                        pmc::bitCast<DonePayload*>(queued.lParam));
+                }
             }
-            const int exit_code =
-                (app != nullptr &&
-                 (app->m_finished_ok || app->m_relaunched_elevated))
-                    ? 0
-                    : 1;
+            int exit_code = 1;
+            if (app != nullptr)
+            {
+                if (app->m_relaunched_elevated)
+                {
+                    exit_code = app->m_elevated_exit_code;
+                }
+                else if (app->m_finished_ok)
+                {
+                    exit_code = 0;
+                }
+            }
             PostQuitMessage(exit_code);
             return 0;
         }

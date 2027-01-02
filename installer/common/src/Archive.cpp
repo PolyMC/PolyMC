@@ -62,13 +62,6 @@ struct StagedExtractFile
     std::wstring m_temp_path;
 };
 
-struct CommittedExtractFile
-{
-    std::wstring m_dest_path;
-    std::wstring m_backup_path;
-    bool m_had_existing = false;
-};
-
 struct InflateStreamState
 {
     HANDLE m_in = nullptr;
@@ -821,7 +814,11 @@ struct InflateStreamState
     PTRY(seekFile(out, header_offset));
     PTRY(writeExact(out, hdr));
     PTRY(writeExact(out, toc_bytes));
-    FlushFileBuffers(out);
+    if (!FlushFileBuffers(out))
+    {
+        return Unexpected(L"Failed to flush output archive: " +
+                          formatWin32Error(GetLastError()));
+    }
 
     PackStats stats;
     stats.m_file_count = static_cast<uint32_t>(files.size());
@@ -839,31 +836,38 @@ void cleanupStagedFiles(const std::vector<StagedExtractFile>& staged,
         const StagedExtractFile& sf = staged[i - 1];
         if (!sf.m_temp_path.empty())
         {
-            DeleteFileW(pmc::fs::toExtendedPath(sf.m_temp_path).c_str());
+            (void)deleteFileWithRetry(sf.m_temp_path);
             removeEmptyDirectoriesUpTo(pmc::fs::parentDirectory(sf.m_temp_path),
                                        destdir);
         }
     }
 }
 
-void rollbackCommittedFiles(const std::vector<CommittedExtractFile>& committed,
+void rollbackCommittedFiles(const std::vector<ExtractBackupEntry>& committed,
                             std::wstring_view destdir)
 {
     for (auto it = committed.rbegin(); it != committed.rend(); ++it)
     {
+        if (hasReparsePointInChain(it->m_dest_path, destdir))
+        {
+            continue;
+        }
         if (it->m_had_existing && !it->m_backup_path.empty())
         {
+            if (hasReparsePointInChain(it->m_backup_path, destdir))
+            {
+                continue;
+            }
             const std::wstring ext_bak =
                 pmc::fs::toExtendedPath(it->m_backup_path);
             const std::wstring ext_dest =
                 pmc::fs::toExtendedPath(it->m_dest_path);
-            if (!pmc::fs::movePath(
-                    ext_bak, ext_dest,
-                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-                    k_io_retry_count, k_io_retry_delay_ms))
-            {
-                DeleteFileW(ext_bak.c_str());
-            }
+            // Leave backup intact if restore fails transiently so the user's
+            // original file is never destroyed.
+            (void)pmc::fs::movePath(
+                ext_bak, ext_dest,
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                k_io_retry_count, k_io_retry_delay_ms);
         }
         else if (isPathInside(it->m_dest_path, destdir))
         {
@@ -1136,20 +1140,29 @@ void rollbackCommittedFiles(const std::vector<CommittedExtractFile>& committed,
 }
 
 [[nodiscard]] Result<ExtractResult> commitStagedFiles(
-    const std::vector<StagedExtractFile>& staged, std::wstring_view destdir)
+    const std::vector<StagedExtractFile>& staged, std::wstring_view destdir,
+    bool defer_backup_cleanup)
 {
     ExtractResult result;
     result.m_written_entries.reserve(staged.size());
-    std::vector<CommittedExtractFile> committed;
+    std::vector<ExtractBackupEntry> committed;
     committed.reserve(staged.size());
 
     std::wstring commit_err;
     size_t failed_idx = staged.size();
 
+    if (hasReparsePointInChain(destdir))
+    {
+        cleanupStagedFiles(staged, 0, destdir);
+        return Unexpected(L"Refusing to commit through reparse point: '" +
+                          std::wstring(destdir) + L"'.");
+    }
+
     for (size_t i = 0; i < staged.size(); ++i)
     {
         const StagedExtractFile& sf = staged[i];
-        if (hasReparsePointInChain(sf.m_dest_path, destdir))
+        if (hasReparsePointInChain(sf.m_dest_path, destdir) ||
+            hasReparsePointInChain(sf.m_temp_path, destdir))
         {
             failed_idx = i;
             commit_err =
@@ -1158,7 +1171,7 @@ void rollbackCommittedFiles(const std::vector<CommittedExtractFile>& committed,
             break;
         }
 
-        CommittedExtractFile cf;
+        ExtractBackupEntry cf;
         cf.m_dest_path = sf.m_dest_path;
         if (fileExists(sf.m_dest_path))
         {
@@ -1216,12 +1229,13 @@ void rollbackCommittedFiles(const std::vector<CommittedExtractFile>& committed,
         return Unexpected(std::move(commit_err));
     }
 
-    for (const CommittedExtractFile& cf : committed)
+    if (defer_backup_cleanup)
     {
-        if (cf.m_had_existing && !cf.m_backup_path.empty())
-        {
-            DeleteFileW(pmc::fs::toExtendedPath(cf.m_backup_path).c_str());
-        }
+        result.m_committed_files = std::move(committed);
+    }
+    else
+    {
+        cleanupExtractBackups(committed);
     }
     return result;
 }
@@ -1338,7 +1352,24 @@ Result<ExtractResult> extractArchive(const ExtractRequest& req)
         (void)req.m_on_progress(req.m_progress_ctx, fin_prog);
     }
 
-    return commitStagedFiles(staged, dest_dir);
+    return commitStagedFiles(staged, dest_dir, req.m_defer_backup_cleanup);
+}
+
+void cleanupExtractBackups(const std::vector<ExtractBackupEntry>& committed)
+{
+    for (const ExtractBackupEntry& cf : committed)
+    {
+        if (cf.m_had_existing && !cf.m_backup_path.empty())
+        {
+            (void)deleteFileWithRetry(cf.m_backup_path);
+        }
+    }
+}
+
+void rollbackExtractFiles(const std::vector<ExtractBackupEntry>& committed,
+                          std::wstring_view destdir)
+{
+    rollbackCommittedFiles(committed, destdir);
 }
 
 }  // namespace Installer

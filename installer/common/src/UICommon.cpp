@@ -57,14 +57,133 @@ using FnLoadIconWithScaleDown = HRESULT(WINAPI*)(HINSTANCE inst, LPCWSTR name,
                                      int weight) noexcept
 {
     LOGFONTW lf{};
+    NONCLIENTMETRICSW ncm{};
+    ncm.cbSize = sizeof(ncm);
+    if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0) &&
+        ncm.lfMessageFont.lfFaceName[0] != L'\0')
+    {
+        lf = ncm.lfMessageFont;
+    }
+    else
+    {
+        const wchar_t* face = L"Segoe UI";
+        std::memcpy(lf.lfFaceName, face,
+                    (std::wcslen(face) + 1) * sizeof(wchar_t));
+    }
     lf.lfHeight = -MulDiv(pointsize, static_cast<int>(dpi), 72);
     lf.lfWeight = weight;
+    lf.lfItalic = FALSE;
+    lf.lfUnderline = FALSE;
+    lf.lfStrikeOut = FALSE;
     lf.lfCharSet = DEFAULT_CHARSET;
     lf.lfQuality = CLEARTYPE_QUALITY;
-    const wchar_t* face = L"Segoe UI";
-    std::memcpy(lf.lfFaceName, face,
-                (std::wcslen(face) + 1) * sizeof(wchar_t));
     return CreateFontIndirectW(&lf);
+}
+
+constexpr UINT_PTR k_focus_btn_subclass_id = 1;
+constexpr UINT_PTR k_focus_lbl_subclass_id = 2;
+
+LRESULT CALLBACK focusButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
+                                         LPARAM lparam, UINT_PTR subid,
+                                         DWORD_PTR refdata)
+{
+    HWND label = pmc::bitCast<HWND>(refdata);
+    if (msg == WM_NCDESTROY)
+    {
+        RemoveWindowSubclass(hwnd, focusButtonSubclassProc, subid);
+    }
+    else if ((msg == WM_SETFOCUS || msg == WM_KILLFOCUS ||
+              msg == WM_UPDATEUISTATE) &&
+             label != nullptr && IsWindow(label))
+    {
+        InvalidateRect(label, nullptr, TRUE);
+    }
+    return DefSubclassProc(hwnd, msg, wparam, lparam);
+}
+
+LRESULT CALLBACK focusLabelSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
+                                        LPARAM lparam, UINT_PTR subid,
+                                        DWORD_PTR refdata)
+{
+    HWND button = pmc::bitCast<HWND>(refdata);
+    if (msg == WM_NCDESTROY)
+    {
+        RemoveWindowSubclass(hwnd, focusLabelSubclassProc, subid);
+        return DefSubclassProc(hwnd, msg, wparam, lparam);
+    }
+    if (msg == WM_PAINT)
+    {
+        const LRESULT lr = DefSubclassProc(hwnd, msg, wparam, lparam);
+        if (button != nullptr && GetFocus() == button)
+        {
+            HWND parent = GetParent(hwnd);
+            const LRESULT ui_state =
+                parent != nullptr
+                    ? SendMessageW(parent, WM_QUERYUISTATE, 0, 0)
+                    : 0;
+            if ((ui_state & UISF_HIDEFOCUS) == 0)
+            {
+                HDC dc = GetDC(hwnd);
+                if (dc != nullptr)
+                {
+                    RECT rc{};
+                    GetClientRect(hwnd, &rc);
+                    DrawFocusRect(dc, &rc);
+                    ReleaseDC(hwnd, dc);
+                }
+            }
+        }
+        return lr;
+    }
+    return DefSubclassProc(hwnd, msg, wparam, lparam);
+}
+
+[[nodiscard]] bool loadStringFromLanguage(HMODULE mod, UINT id, LANGID lang,
+                                          std::wstring& out)
+{
+    const UINT block = (id / 16u) + 1u;
+    const UINT index = id % 16u;
+    HRSRC res = FindResourceExW(mod, RT_STRING, MAKEINTRESOURCEW(block), lang);
+    if (res == nullptr)
+    {
+        return false;
+    }
+    HGLOBAL loaded = LoadResource(mod, res);
+    if (loaded == nullptr)
+    {
+        return false;
+    }
+    const DWORD byte_size = SizeofResource(mod, res);
+    const auto* ptr = static_cast<const wchar_t*>(LockResource(loaded));
+    if (ptr == nullptr || byte_size < sizeof(wchar_t))
+    {
+        return false;
+    }
+    const size_t total_chars = byte_size / sizeof(wchar_t);
+    size_t pos = 0;
+    for (UINT i = 0; i <= index; ++i)
+    {
+        if (pos >= total_chars)
+        {
+            return false;
+        }
+        const size_t len = static_cast<size_t>(ptr[pos++]);
+        if (pos + len > total_chars)
+        {
+            return false;
+        }
+        if (i == index)
+        {
+            if (len == 0)
+            {
+                return false;
+            }
+            out.assign(ptr + pos, len);
+            return true;
+        }
+        pos += len;
+    }
+    return false;
 }
 
 }  // namespace
@@ -601,16 +720,89 @@ void applyControlsTheme(std::span<const HWND> ctrls, bool dark) noexcept
     }
 }
 
+void safeEnableControl(HWND ctrl, bool enable, HWND fallback_focus) noexcept
+{
+    if (ctrl == nullptr)
+    {
+        return;
+    }
+    if (!enable && GetFocus() == ctrl)
+    {
+        HWND next = fallback_focus;
+        if (next == nullptr || next == ctrl || !IsWindowVisible(next) ||
+            !IsWindowEnabled(next))
+        {
+            HWND parent = GetParent(ctrl);
+            if (parent != nullptr)
+            {
+                next = GetNextDlgTabItem(parent, ctrl, FALSE);
+            }
+        }
+        if (next != nullptr && next != ctrl && IsWindowVisible(next) &&
+            IsWindowEnabled(next))
+        {
+            SetFocus(next);
+        }
+    }
+    EnableWindow(ctrl, enable ? TRUE : FALSE);
+}
+
+void bindFocusLabel(HWND button, HWND label) noexcept
+{
+    if (button == nullptr || label == nullptr)
+    {
+        return;
+    }
+    (void)SetWindowSubclass(button, focusButtonSubclassProc,
+                            k_focus_btn_subclass_id,
+                            pmc::bitCast<DWORD_PTR>(label));
+    (void)SetWindowSubclass(label, focusLabelSubclassProc,
+                            k_focus_lbl_subclass_id,
+                            pmc::bitCast<DWORD_PTR>(button));
+}
+
+bool isThemeSettingChange(LPARAM lparam) noexcept
+{
+    if (lparam == 0)
+    {
+        return true;
+    }
+    const auto* section = pmc::bitCast<const wchar_t*>(lparam);
+    return equalsIgnoreCase(section, L"ImmersiveColorSet") ||
+           equalsIgnoreCase(section, L"WindowMetrics");
+}
+
 void paintWizardBackground(HWND hwnd, const WizardChrome& chrome,
                            int headerheight, int footertop,
                            int sidebarwidth) noexcept
 {
     PAINTSTRUCT ps{};
-    HDC dc = BeginPaint(hwnd, &ps);
-    if (dc != nullptr)
+    HDC screen_dc = BeginPaint(hwnd, &ps);
+    if (screen_dc != nullptr)
     {
         RECT client{};
         GetClientRect(hwnd, &client);
+        const int cw = client.right - client.left;
+        const int ch = client.bottom - client.top;
+
+        HDC dc = screen_dc;
+        HDC back_dc = nullptr;
+        HBITMAP back_bmp = nullptr;
+        HGDIOBJ prev_back_bmp = nullptr;
+        if (cw > 0 && ch > 0)
+        {
+            back_dc = CreateCompatibleDC(screen_dc);
+            if (back_dc != nullptr)
+            {
+                back_bmp = CreateCompatibleBitmap(screen_dc, cw, ch);
+                if (back_bmp != nullptr)
+                {
+                    prev_back_bmp = SelectObject(back_dc, back_bmp);
+                    dc = back_dc;
+                }
+            }
+        }
+
         const int hdr_h = scaleDpi(headerheight, chrome.m_dpi);
         const int ftr_y = scaleDpi(footertop, chrome.m_dpi);
         const int side_w =
@@ -620,14 +812,26 @@ void paintWizardBackground(HWND hwnd, const WizardChrome& chrome,
         if (side_w > 0)
         {
             bool painted_banner = false;
-            if (chrome.m_banner_bitmap != nullptr)
+            if (chrome.m_banner_bitmap != nullptr &&
+                chrome.m_banner_width > 0 && chrome.m_banner_height > 0)
             {
                 HDC mem_dc = CreateCompatibleDC(dc);
                 if (mem_dc != nullptr)
                 {
                     HGDIOBJ prev = SelectObject(mem_dc, chrome.m_banner_bitmap);
-                    BitBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0, 0,
-                           SRCCOPY);
+                    if (chrome.m_banner_width == side_w &&
+                        chrome.m_banner_height == client.bottom)
+                    {
+                        BitBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0, 0,
+                               SRCCOPY);
+                    }
+                    else
+                    {
+                        SetStretchBltMode(dc, HALFTONE);
+                        StretchBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0,
+                                   0, chrome.m_banner_width,
+                                   chrome.m_banner_height, SRCCOPY);
+                    }
                     SelectObject(mem_dc, prev);
                     DeleteDC(mem_dc);
                     painted_banner = true;
@@ -665,6 +869,23 @@ void paintWizardBackground(HWND hwnd, const WizardChrome& chrome,
             DrawIconEx(dc, scaleDpi(sidebarwidth + 20, chrome.m_dpi),
                        scaleDpi(16, chrome.m_dpi), chrome.m_header_icon,
                        icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
+        }
+
+        if (back_dc != nullptr && back_bmp != nullptr)
+        {
+            BitBlt(screen_dc, ps.rcPaint.left, ps.rcPaint.top,
+                   ps.rcPaint.right - ps.rcPaint.left,
+                   ps.rcPaint.bottom - ps.rcPaint.top, back_dc,
+                   ps.rcPaint.left, ps.rcPaint.top, SRCCOPY);
+            SelectObject(back_dc, prev_back_bmp);
+        }
+        if (back_bmp != nullptr)
+        {
+            DeleteObject(back_bmp);
+        }
+        if (back_dc != nullptr)
+        {
+            DeleteDC(back_dc);
         }
     }
     EndPaint(hwnd, &ps);
@@ -714,8 +935,8 @@ int runWizardWindow(const WizardWindowSpec& spec)
     }
 
     const UINT init_dpi = getWindowDpi(nullptr);
-    const DWORD style =
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
+                        WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     RECT rc = {0, 0, scaleDpi(spec.m_client_width, init_dpi),
                scaleDpi(spec.m_client_height, init_dpi)};
     adjustWindowRectForDpi(rc, style, 0, init_dpi);
@@ -726,6 +947,7 @@ int runWizardWindow(const WizardWindowSpec& spec)
         nullptr, nullptr, spec.m_instance, spec.m_create_param);
     if (hwnd == nullptr)
     {
+        UnregisterClassW(spec.m_class_name.c_str(), spec.m_instance);
         return 1;
     }
 
@@ -759,6 +981,7 @@ int runWizardWindow(const WizardWindowSpec& spec)
             DispatchMessageW(&msg);
         }
     }
+    UnregisterClassW(spec.m_class_name.c_str(), spec.m_instance);
     return static_cast<int>(msg.wParam);
 }
 
@@ -811,19 +1034,49 @@ void centerWindowOnWorkArea(HWND hwnd) noexcept
 
     const int width = rc.right - rc.left;
     const int height = rc.bottom - rc.top;
-    const int x =
-        mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - width) / 2;
-    const int y =
-        mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - height) / 2;
+    int x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - width) / 2;
+    int y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - height) / 2;
+    if (x + width > mi.rcWork.right)
+    {
+        x = mi.rcWork.right - width;
+    }
+    if (y + height > mi.rcWork.bottom)
+    {
+        y = mi.rcWork.bottom - height;
+    }
+    if (x < mi.rcWork.left)
+    {
+        x = mi.rcWork.left;
+    }
+    if (y < mi.rcWork.top)
+    {
+        y = mi.rcWork.top;
+    }
     SetWindowPos(hwnd, nullptr, x, y, 0, 0,
                  SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 std::wstring loadString(UINT id)
 {
+    HMODULE mod = GetModuleHandleW(nullptr);
+    std::wstring out;
+    const LANGID ui_lang = GetUserDefaultUILanguage();
+    if (loadStringFromLanguage(mod, id, ui_lang, out))
+    {
+        return out;
+    }
+    const LANGID primary = MAKELANGID(PRIMARYLANGID(ui_lang), SUBLANG_DEFAULT);
+    if (primary != ui_lang && loadStringFromLanguage(mod, id, primary, out))
+    {
+        return out;
+    }
+    const LANGID en_us = MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+    if (loadStringFromLanguage(mod, id, en_us, out))
+    {
+        return out;
+    }
     const wchar_t* raw = nullptr;
-    const int len = LoadStringW(GetModuleHandleW(nullptr), id,
-                                pmc::bitCast<LPWSTR>(&raw), 0);
+    const int len = LoadStringW(mod, id, pmc::bitCast<LPWSTR>(&raw), 0);
     if (len <= 0 || raw == nullptr)
     {
         return {};
@@ -873,8 +1126,8 @@ Result<std::optional<std::wstring>> pickFolderDialog(
                          IID_IFileOpenDialog, &dlg);
     if (FAILED(hr) || !dlg)
     {
-        return Unexpected(L"Failed to open folder picker: " +
-                          formatWin32Error(static_cast<DWORD>(hr)));
+        return Unexpected(formatString(
+            IDS_ERR_BROWSE_FAILED, {formatWin32Error(static_cast<DWORD>(hr))}));
     }
 
     DWORD opts = 0;
@@ -934,8 +1187,9 @@ Result<std::optional<std::wstring>> pickFolderDialog(
     return std::optional<std::wstring>(std::move(chosen));
 }
 
-Result<bool> relaunchElevated(std::wstring_view exe, std::wstring_view args,
-                              HWND owner)
+Result<std::optional<int>> relaunchElevatedAndWait(std::wstring_view exe,
+                                                   std::wstring_view args,
+                                                   HWND owner)
 {
     const std::wstring exe_str(exe);
     const std::wstring args_str(args);
@@ -943,6 +1197,7 @@ Result<bool> relaunchElevated(std::wstring_view exe, std::wstring_view args,
 
     SHELLEXECUTEINFOW sei{};
     sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.hwnd = owner;
     sei.lpVerb = L"runas";
     sei.lpFile = exe_str.c_str();
@@ -955,12 +1210,50 @@ Result<bool> relaunchElevated(std::wstring_view exe, std::wstring_view args,
         const DWORD err = GetLastError();
         if (err == ERROR_CANCELLED)
         {
-            return false;
+            return std::optional<int>{};
         }
-        return Unexpected(L"Failed to request administrator elevation: " +
-                          formatWin32Error(err));
+        return Unexpected(
+            formatString(IDS_ERR_ELEVATE_FAILED, {formatWin32Error(err)}));
     }
-    return true;
+
+    UniqueHandle child(sei.hProcess);
+    if (owner != nullptr && IsWindow(owner))
+    {
+        ShowWindow(owner, SW_HIDE);
+    }
+
+    DWORD exit_code = 0;
+    if (child)
+    {
+        HANDLE wait_handle = child.get();
+        for (;;)
+        {
+            const DWORD res = MsgWaitForMultipleObjects(
+                1, &wait_handle, FALSE, INFINITE, QS_ALLINPUT);
+            if (res == WAIT_OBJECT_0)
+            {
+                break;
+            }
+            if (res == WAIT_OBJECT_0 + 1)
+            {
+                MSG msg{};
+                while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+                {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+            else
+            {
+                break;
+            }
+        }
+        if (!GetExitCodeProcess(child.get(), &exit_code))
+        {
+            exit_code = 1;
+        }
+    }
+    return std::optional<int>(static_cast<int>(exit_code));
 }
 
 }  // namespace Installer

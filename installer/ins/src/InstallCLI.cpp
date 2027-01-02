@@ -35,7 +35,15 @@ Result<InstallerCLIOptions> parseInstallerCommandLine(std::wstring_view cmdline,
     for (size_t i = 1; i < args.size(); ++i)
     {
         const std::wstring_view arg = args[i];
-        if (equalsIgnoreCase(arg, L"--silent"))
+        if (equalsIgnoreCase(arg, L"--help") || equalsIgnoreCase(arg, L"-h"))
+        {
+            opts.m_show_help = true;
+            if (silentout != nullptr)
+            {
+                *silentout = true;
+            }
+        }
+        else if (equalsIgnoreCase(arg, L"--silent"))
         {
             opts.m_silent = true;
             if (silentout != nullptr)
@@ -86,11 +94,15 @@ Result<InstallerCLIOptions> parseInstallerCommandLine(std::wstring_view cmdline,
         }
         else if (equalsIgnoreCase(arg, L"--dir"))
         {
-            if (i + 1 >= args.size())
+            if (i + 1 >= args.size() || args[i + 1].empty())
             {
                 if (first_err.empty())
                 {
                     first_err = L"Missing path argument after --dir.";
+                }
+                if (i + 1 < args.size())
+                {
+                    ++i;
                 }
             }
             else

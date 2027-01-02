@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include <sddl.h>
+#include <shlobj.h>
 
 #include <array>
 #include <string>
@@ -41,42 +42,62 @@
 namespace
 {
 
-[[nodiscard]] std::wstring queryCurrentUserSidString()
+void writeConsoleLine(DWORD std_handle, std::wstring_view text) noexcept
 {
-    Installer::UniqueHandle token;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token.put()))
+    static bool s_attached = false;
+    if (!s_attached)
+    {
+        s_attached = true;
+        (void)AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+    HANDLE h = GetStdHandle(std_handle);
+    if (h == nullptr || h == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+    std::wstring line(text);
+    line.append(L"\r\n");
+    DWORD mode = 0;
+    if (GetConsoleMode(h, &mode))
+    {
+        DWORD written = 0;
+        WriteConsoleW(h, line.c_str(), static_cast<DWORD>(line.size()),
+                      &written, nullptr);
+        return;
+    }
+    if (auto utf8 = Installer::wideToUtf8(line))
+    {
+        DWORD written = 0;
+        WriteFile(h, utf8.value().data(),
+                  static_cast<DWORD>(utf8.value().size()), &written, nullptr);
+    }
+}
+
+void printUninstallerUsage()
+{
+    writeConsoleLine(
+        STD_OUTPUT_HANDLE,
+        L"Usage: uninstall.exe [--silent] [--all-users | --current-user] "
+        L"[--remove-data] [--help]");
+}
+
+[[nodiscard]] std::wstring getSystemTempDirectory()
+{
+    std::array<wchar_t, MAX_PATH> win_dir{};
+    const UINT len =
+        GetWindowsDirectoryW(win_dir.data(), static_cast<UINT>(win_dir.size()));
+    if (len == 0 || len >= win_dir.size())
     {
         return {};
     }
-
-    DWORD needed = 0;
-    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &needed);
-    if (needed == 0)
+    const std::wstring candidate = Installer::normalizePath(
+        Installer::joinPath(std::wstring_view(win_dir.data(), len), L"Temp"));
+    if (!candidate.empty() && Installer::directoryExists(candidate) &&
+        !Installer::hasReparsePointInChain(candidate))
     {
-        return {};
+        return candidate;
     }
-
-    std::vector<uint64_t> buf(
-        (static_cast<size_t>(needed) + sizeof(uint64_t) - 1) / sizeof(uint64_t),
-        0);
-    if (!GetTokenInformation(token.get(), TokenUser, buf.data(), needed,
-                             &needed))
-    {
-        return {};
-    }
-
-    const auto* user =
-        static_cast<const TOKEN_USER*>(static_cast<const void*>(buf.data()));
-    LPWSTR sid_raw = nullptr;
-    if (user->User.Sid == nullptr ||
-        !ConvertSidToStringSidW(user->User.Sid, &sid_raw) || sid_raw == nullptr)
-    {
-        return {};
-    }
-
-    std::wstring sid(sid_raw);
-    LocalFree(sid_raw);
-    return sid;
+    return {};
 }
 
 [[nodiscard]] Installer::Result<std::wstring> getTempDirectory()
@@ -103,28 +124,44 @@ namespace
 [[nodiscard]] Installer::Result<std::wstring> createPrivateTempDirectory(
     std::wstring_view prefix)
 {
-    PTRY_VAR(const std::wstring temp_root, getTempDirectory());
+    const bool elevated = Installer::isProcessElevated();
+    std::wstring temp_root;
+    if (elevated)
+    {
+        temp_root = getSystemTempDirectory();
+    }
+    if (temp_root.empty())
+    {
+        PTRY_ASSIGN(temp_root, getTempDirectory());
+    }
+    if (Installer::hasReparsePointInChain(temp_root))
+    {
+        return Unexpected(L"Refusing to stage uninstaller inside reparse "
+                          L"point temporary directory: '" +
+                          temp_root + L"'.");
+    }
 
     PSECURITY_DESCRIPTOR sd = nullptr;
     SECURITY_ATTRIBUTES sa{};
     SECURITY_ATTRIBUTES* sa_ptr = nullptr;
-    if (Installer::isProcessElevated())
+    if (elevated)
     {
-        std::wstring sddl = L"D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)";
-        const std::wstring user_sid = queryCurrentUserSidString();
-        if (!user_sid.empty())
+        // Admin-only DACL + High Mandatory Integrity Label so unelevated
+        // same-user processes cannot tamper with the staged executable.
+        constexpr wchar_t k_admin_sddl[] =
+            L"D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)S:(ML;OICI;NW;;;HI)";
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                k_admin_sddl, SDDL_REVISION_1, &sd, nullptr) ||
+            sd == nullptr)
         {
-            sddl += L"(A;OICI;GA;;;" + user_sid + L")";
+            return Unexpected(
+                L"Failed to construct secure temporary folder ACL: " +
+                Installer::formatWin32Error(GetLastError()));
         }
-        if (ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.c_str(), SDDL_REVISION_1, &sd, nullptr) &&
-            sd != nullptr)
-        {
-            sa.nLength = sizeof(sa);
-            sa.lpSecurityDescriptor = sd;
-            sa.bInheritHandle = FALSE;
-            sa_ptr = &sa;
-        }
+        sa.nLength = sizeof(sa);
+        sa.lpSecurityDescriptor = sd;
+        sa.bInheritHandle = FALSE;
+        sa_ptr = &sa;
     }
 
     DWORD last_err = ERROR_ALREADY_EXISTS;
@@ -169,18 +206,38 @@ void scheduleTempSelfDelete(std::wstring_view path)
         return;
     }
 
+    const std::wstring_view fname = Installer::fileNamePart(norm);
+    const std::wstring expected_prefix =
+        std::wstring(InstallerConfig::k_app_name) + L"-Uninstall-";
+    if (fname.size() <= expected_prefix.size() ||
+        !Installer::equalsIgnoreCase(fname.substr(0, expected_prefix.size()),
+                                     expected_prefix) ||
+        !Installer::endsWithIgnoreCase(fname, L".exe"))
+    {
+        return;
+    }
+
     const std::wstring canon_norm =
         Installer::normalizePath(pmc::fs::resolveCanonicalExistingPrefix(norm));
     const std::wstring parent = pmc::fs::parentDirectory(norm);
     const std::wstring grandparent = pmc::fs::parentDirectory(parent);
 
-    // Refuse to self-delete binaries outside a temporary directory (guards
-    // against accidental deletion if invoked directly with --worker).
+    // Refuse to self-delete binaries outside a real OS temporary directory
+    // (guards against accidental deletion if invoked directly with --worker).
     bool in_temp = false;
     bool remove_parent_dir = false;
+    std::vector<std::wstring> allowed_temps;
     if (auto temp_res = getTempDirectory())
     {
-        const std::wstring& temp_root = temp_res.value();
+        allowed_temps.push_back(temp_res.value());
+    }
+    if (const std::wstring sys_temp = getSystemTempDirectory();
+        !sys_temp.empty())
+    {
+        allowed_temps.push_back(sys_temp);
+    }
+    for (const std::wstring& temp_root : allowed_temps)
+    {
         const std::wstring canon_temp = Installer::normalizePath(
             pmc::fs::resolveCanonicalExistingPrefix(temp_root));
         if (pmc::fs::isPathInsideOrdinal(norm, temp_root) ||
@@ -194,18 +251,7 @@ void scheduleTempSelfDelete(std::wstring_view path)
             {
                 remove_parent_dir = true;
             }
-        }
-    }
-    if (!in_temp)
-    {
-        if (Installer::endsWithIgnoreCase(parent, L"\\Temp"))
-        {
-            in_temp = true;
-        }
-        else if (Installer::endsWithIgnoreCase(grandparent, L"\\Temp"))
-        {
-            in_temp = true;
-            remove_parent_dir = true;
+            break;
         }
     }
     if (!in_temp)
@@ -217,7 +263,10 @@ void scheduleTempSelfDelete(std::wstring_view path)
     const std::wstring sys_dir = Installer::getSystemDirectoryPath();
     if (sys_dir.empty())
     {
-        MoveFileExW(ext.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        if (Installer::isProcessElevated())
+        {
+            MoveFileExW(ext.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
         return;
     }
 
@@ -245,7 +294,9 @@ void scheduleTempSelfDelete(std::wstring_view path)
     std::wstring cleanup_clause;
     if (remove_parent_dir)
     {
-        cleanup_clause = L"rd /q \"%UNINST_SELF_DELETE_DIR%\" 2>nul & ";
+        cleanup_clause =
+            L"del /f /q \"%UNINST_SELF_DELETE_DIR%\\orig-*.exe\" 2>nul & "
+            L"rd /q \"%UNINST_SELF_DELETE_DIR%\" 2>nul & ";
     }
     std::wstring cmdline =
         Installer::quoteCommandArg(cmd_exe) +
@@ -276,12 +327,20 @@ void scheduleTempSelfDelete(std::wstring_view path)
         return;
     }
 
-    MoveFileExW(ext.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+    if (Installer::isProcessElevated())
+    {
+        MoveFileExW(ext.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+    }
 }
 
 [[nodiscard]] Installer::InstallScope detectScopeForDir(
     std::wstring_view dir, const Installer::UninstallerCLIOptions& cli)
 {
+    if (cli.m_scope.has_value() &&
+        *cli.m_scope == Installer::InstallScope::Machine)
+    {
+        return Installer::InstallScope::Machine;
+    }
     auto manifest = Installer::readManifestFile(dir);
     if (manifest)
     {
@@ -311,7 +370,11 @@ void scheduleTempSelfDelete(std::wstring_view path)
         (scope == Installer::InstallScope::Machine ||
          !Installer::isDirectoryWritable(install_dir)))
     {
-        return 1;
+        writeConsoleLine(
+            STD_ERROR_HANDLE,
+            L"Administrator privileges are required to uninstall this "
+            L"installation.");
+        return 3;
     }
 
     std::wstring stage_ext;
@@ -402,6 +465,7 @@ void scheduleTempSelfDelete(std::wstring_view path)
         {
             RemoveDirectoryW(stage_ext.c_str());
         }
+        writeConsoleLine(STD_ERROR_HANDLE, err);
         if (!cli.m_silent)
         {
             Installer::showErrorBox(nullptr, err);
@@ -431,7 +495,11 @@ void scheduleTempSelfDelete(std::wstring_view path)
 {
     if (!session.m_is_elevated && session.needsElevation())
     {
-        return 1;
+        writeConsoleLine(
+            STD_ERROR_HANDLE,
+            L"Administrator privileges are required to uninstall this "
+            L"installation.");
+        return 3;
     }
 
     Installer::UninstallPlan plan;
@@ -447,6 +515,7 @@ void scheduleTempSelfDelete(std::wstring_view path)
     auto res = Installer::performUninstall(plan, sink);
     if (!res)
     {
+        writeConsoleLine(STD_ERROR_HANDLE, res.error());
         return 1;
     }
 
@@ -472,6 +541,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
 
     const std::wstring_view raw_cmdline(GetCommandLineW());
     bool silent = false;
+    int init_rc = 1;
     Installer::UninstallerCLIOptions cli;
     std::wstring self_exe;
     std::wstring init_err;
@@ -483,9 +553,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
         if (!cli_res)
         {
             init_err = cli_res.error();
+            init_rc = 2;
             break;
         }
         cli = std::move(cli_res).value();
+        if (cli.m_show_help)
+        {
+            printUninstallerUsage();
+            return 0;
+        }
         silent = cli.m_silent;
 
         auto self_res = Installer::getCurrentExecutablePath();
@@ -499,11 +575,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
 
     if (!init_err.empty())
     {
+        writeConsoleLine(STD_ERROR_HANDLE, init_err);
         if (!silent)
         {
             Installer::showErrorBox(nullptr, init_err);
         }
-        return 1;
+        return init_rc;
     }
 
     // Stage 1: invoked from <InstallDir>\uninstall.exe; copy into a private
@@ -537,10 +614,33 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
     }
     else
     {
-        auto data_res = Installer::getUserDataDir();
-        if (data_res)
+        std::wstring resolved_data;
+        if (session.m_is_elevated)
         {
-            session.m_user_data_dir = data_res.value();
+            auto shell_token = Installer::openDesktopShellToken(
+                TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
+            if (shell_token)
+            {
+                auto shell_roaming = Installer::getKnownFolderPath(
+                    FOLDERID_RoamingAppData, false, shell_token.value().get());
+                if (shell_roaming)
+                {
+                    resolved_data = Installer::joinPath(
+                        shell_roaming.value(), InstallerConfig::k_app_name);
+                }
+            }
+        }
+        if (resolved_data.empty())
+        {
+            auto data_res = Installer::getUserDataDir();
+            if (data_res)
+            {
+                resolved_data = data_res.value();
+            }
+        }
+        if (!resolved_data.empty())
+        {
+            session.m_user_data_dir = std::move(resolved_data);
             session.m_user_data_exists =
                 Installer::directoryExists(session.m_user_data_dir);
         }

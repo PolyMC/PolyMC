@@ -41,10 +41,10 @@ namespace Installer
 namespace
 {
 
-constexpr int k_client_width = 500;
-constexpr int k_client_height = 326;
+constexpr int k_client_width = 516;
+constexpr int k_client_height = 342;
 constexpr int k_header_height = 72;
-constexpr int k_footer_top = 270;
+constexpr int k_footer_top = 286;
 
 constexpr UINT k_wm_progress = WM_APP + 1;
 constexpr UINT k_wm_done = WM_APP + 2;
@@ -76,6 +76,8 @@ struct UninstallerApp
     UninstPage m_page = UninstPage::Confirm;
     bool m_finished_ok = false;
     bool m_handed_off = false;
+    int m_elevated_exit_code = 0;
+    HWND m_saved_focus = nullptr;
     std::atomic<bool> m_cancel_requested{false};
     UniqueHandle m_worker_thread;
     UninstallPlan m_active_plan;
@@ -118,25 +120,36 @@ struct UninstallerApp
 void applyLayout(UninstallerApp& app) noexcept
 {
     const UINT dpi = app.m_chrome.m_dpi;
+    constexpr int k_w = k_client_width - 40;
 
-    moveControl(app.m_lbl_title, 74, 15, 406, 24, dpi);
-    moveControl(app.m_lbl_subtitle, 74, 41, 406, 20, dpi);
+    moveControl(app.m_lbl_title, 74, 15, k_w - 54, 24, dpi);
+    moveControl(app.m_lbl_subtitle, 74, 41, k_w - 54, 20, dpi);
 
-    moveControl(app.m_lbl_path_hdr, 20, 86, 460, 18, dpi);
-    moveControl(app.m_lbl_path_val, 20, 106, 460, 20, dpi);
-    moveControl(app.m_lbl_summary, 20, 134, 460, 56, dpi);
-    moveControl(app.m_chk_data, 22, 198, 14, 18, dpi);
-    moveControl(app.m_chk_data_lbl, 44, 198, 436, 18, dpi);
-    moveControl(app.m_lbl_data_path, 44, 218, 436, 18, dpi);
+    moveControl(app.m_lbl_path_hdr, 20, 84, k_w, 18, dpi);
+    moveControl(app.m_lbl_path_val, 20, 104, k_w, 20, dpi);
+    moveControl(app.m_lbl_summary, 20, 130, k_w, 56, dpi);
+    moveControl(app.m_chk_data, 20, 194, 18, 18, dpi);
+    moveControl(app.m_chk_data_lbl, 44, 194, k_w - 24, 32, dpi);
+    moveControl(app.m_lbl_data_path, 44, 230, k_w - 24, 18, dpi);
 
-    moveControl(app.m_lbl_prog_status, 20, 120, 460, 22, dpi);
-    moveControl(app.m_progress_bar, 20, 148, 460, 22, dpi);
+    moveControl(app.m_lbl_prog_status, 20, 120, k_w, 22, dpi);
+    moveControl(app.m_progress_bar, 20, 148, k_w, 22, dpi);
 
-    moveControl(app.m_lbl_fin_title, 20, 96, 460, 24, dpi);
-    moveControl(app.m_lbl_fin_detail, 20, 128, 460, 120, dpi);
+    moveControl(app.m_lbl_fin_title, 20, 96, k_w, 24, dpi);
+    moveControl(app.m_lbl_fin_detail, 20, 128, k_w, 126, dpi);
 
-    moveControl(app.m_btn_primary, 278, 284, 100, 28, dpi);
-    moveControl(app.m_btn_secondary, 386, 284, 94, 28, dpi);
+    if (app.m_page == UninstPage::Confirm)
+    {
+        moveControl(app.m_btn_primary, 20 + k_w - 230, k_footer_top + 14, 122,
+                    28, dpi);
+        moveControl(app.m_btn_secondary, 20 + k_w - 100, k_footer_top + 14, 100,
+                    28, dpi);
+    }
+    else
+    {
+        moveControl(app.m_btn_primary, 20 + k_w - 122, k_footer_top + 14, 122,
+                    28, dpi);
+    }
 }
 
 void applyFontsAndTheme(UninstallerApp& app) noexcept
@@ -206,8 +219,10 @@ void updatePage(UninstallerApp& app)
         app.m_lbl_fin_detail,
     };
 
+    const bool show_data_opt = is_cfm && sess.m_user_data_exists &&
+                               !sess.m_inspection.m_has_portable_marker;
     showControls(cfm_ctrls, is_cfm);
-    showControls(data_ctrls, is_cfm && sess.m_user_data_exists);
+    showControls(data_ctrls, show_data_opt);
     showControls(prog_ctrls, is_prog);
     showControls(fin_ctrls, is_fin);
 
@@ -225,7 +240,7 @@ void updatePage(UninstallerApp& app)
     else if (is_prog)
     {
         showControl(app.m_btn_primary, true);
-        EnableWindow(app.m_btn_primary, FALSE);
+        safeEnableControl(app.m_btn_primary, false);
         setButtonShield(app.m_btn_primary, false);
         SetWindowTextW(app.m_btn_primary, loadString(IDS_BTN_REMOVING).c_str());
         showControl(app.m_btn_secondary, false);
@@ -238,6 +253,21 @@ void updatePage(UninstallerApp& app)
         SetWindowTextW(app.m_btn_primary, loadString(IDS_BTN_CLOSE).c_str());
         showControl(app.m_btn_secondary, false);
         SetFocus(app.m_btn_primary);
+    }
+
+    const UINT dpi = app.m_chrome.m_dpi;
+    constexpr int k_w = k_client_width - 40;
+    if (is_cfm)
+    {
+        moveControl(app.m_btn_primary, 20 + k_w - 230, k_footer_top + 14, 122,
+                    28, dpi);
+        moveControl(app.m_btn_secondary, 20 + k_w - 100, k_footer_top + 14, 100,
+                    28, dpi);
+    }
+    else
+    {
+        moveControl(app.m_btn_primary, 20 + k_w - 122, k_footer_top + 14, 122,
+                    28, dpi);
     }
 
     InvalidateRect(app.m_chrome.m_hwnd, nullptr, TRUE);
@@ -304,7 +334,9 @@ DWORD WINAPI uninstallWorkerThread(LPVOID param)
 void startUninstall(UninstallerApp& app)
 {
     UninstallerSession& sess = *app.m_session;
-    const bool remove_data = sess.m_user_data_exists && isChecked(app.m_chk_data);
+    const bool remove_data = sess.m_user_data_exists &&
+                             !sess.m_inspection.m_has_portable_marker &&
+                             isChecked(app.m_chk_data);
 
     if (sess.needsElevation())
     {
@@ -317,8 +349,7 @@ void startUninstall(UninstallerApp& app)
         {
             showErrorBox(
                 app.m_chrome.m_hwnd,
-                L"Cannot elevate: original uninstaller was not found at '" +
-                    orig_exe + L"'.");
+                formatString(IDS_ERR_ELEVATE_MISSING_UNINST, {orig_exe}));
             return;
         }
 
@@ -333,15 +364,17 @@ void startUninstall(UninstallerApp& app)
         opts.m_elevated = true;
 
         const std::wstring args = buildUninstallerWorkerArgs(opts);
-        auto elev = relaunchElevated(orig_exe, args, app.m_chrome.m_hwnd);
+        auto elev =
+            relaunchElevatedAndWait(orig_exe, args, app.m_chrome.m_hwnd);
         if (!elev)
         {
             showErrorBox(app.m_chrome.m_hwnd, elev.error());
             return;
         }
-        if (elev.value())
+        if (elev.value().has_value())
         {
             app.m_handed_off = true;
+            app.m_elevated_exit_code = *elev.value();
             DestroyWindow(app.m_chrome.m_hwnd);
         }
         return;
@@ -361,9 +394,19 @@ void startUninstall(UninstallerApp& app)
     }
 
     bool force_close = false;
-    const auto running =
+    const auto all_running =
         findProcessesInDirectory(sess.m_install_dir, sess.m_cli.m_parent_pid);
-    if (!running.empty())
+    bool has_app_running = false;
+    for (const RunningProcess& proc : all_running)
+    {
+        if (!equalsIgnoreCase(fileNamePart(proc.m_image_path),
+                              InstallerConfig::k_uninstaller_name))
+        {
+            has_app_running = true;
+            break;
+        }
+    }
+    if (has_app_running)
     {
         const std::wstring prompt = formatString(
             IDS_UNINST_CLOSE_RUNNING_PROMPT, {InstallerConfig::k_app_name});
@@ -471,8 +514,8 @@ void initControls(UninstallerApp& app)
         h, inst, L"BUTTON", remove_data_str.c_str(),
         WS_TABSTOP | BS_AUTOCHECKBOX, k_id_chk_data);
     app.m_chk_data_lbl = createChildControl(
-        h, inst, L"STATIC", remove_data_str.c_str(),
-        SS_LEFT | SS_NOTIFY | SS_NOPREFIX, k_id_chk_data_lbl);
+        h, inst, L"STATIC", remove_data_str.c_str(), SS_LEFT | SS_NOTIFY,
+        k_id_chk_data_lbl);
     app.m_lbl_data_path = createChildControl(
         h, inst, L"STATIC", sess.m_user_data_dir.c_str(),
         SS_LEFT | SS_PATHELLIPSIS | SS_NOPREFIX);
@@ -495,11 +538,15 @@ void initControls(UninstallerApp& app)
         WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, k_id_btn_secondary);
 
     // Explicitly unchecked by default unless requested via CLI / elevated rerun.
-    setChecked(app.m_chk_data, sess.m_cli.m_remove_data);
+    setChecked(app.m_chk_data,
+               sess.m_cli.m_remove_data &&
+                   !sess.m_inspection.m_has_portable_marker);
+    bindFocusLabel(app.m_chk_data, app.m_chk_data_lbl);
 
     applyFontsAndTheme(app);
     applyLayout(app);
     updatePage(app);
+    SetFocus(app.m_btn_primary);
 }
 
 LRESULT handleUninstCtlColorStatic(const UninstallerApp& app, WPARAM wparam,
@@ -531,6 +578,7 @@ bool handleUninstCommand(UninstallerApp& app, HWND hwnd, int id, int code)
 {
     if (id == k_id_chk_data_lbl && (code == STN_CLICKED || code == STN_DBLCLK))
     {
+        SetFocus(app.m_chk_data);
         setChecked(app.m_chk_data, !isChecked(app.m_chk_data));
         return true;
     }
@@ -646,15 +694,59 @@ LRESULT CALLBACK uninstallerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             return 0;
         }
 
+        case DM_GETDEFID:
+        {
+            if (app != nullptr && app->m_btn_primary != nullptr &&
+                IsWindowVisible(app->m_btn_primary) &&
+                IsWindowEnabled(app->m_btn_primary))
+            {
+                return MAKELRESULT(k_id_btn_primary, DC_HASDEFID);
+            }
+            return 0;
+        }
+
+        case WM_ACTIVATE:
+        {
+            if (app != nullptr)
+            {
+                if (LOWORD(wparam) == WA_INACTIVE)
+                {
+                    HWND focused = GetFocus();
+                    if (focused != nullptr && IsChild(hwnd, focused))
+                    {
+                        app->m_saved_focus = focused;
+                    }
+                }
+                else if (app->m_saved_focus != nullptr &&
+                         IsWindow(app->m_saved_focus) &&
+                         IsWindowVisible(app->m_saved_focus) &&
+                         IsWindowEnabled(app->m_saved_focus))
+                {
+                    SetFocus(app->m_saved_focus);
+                }
+            }
+            return 0;
+        }
+
+        case WM_ERASEBKGND:
+            return 1;
+
         case WM_DPICHANGED:
         {
             if (app != nullptr)
             {
                 app->m_chrome.m_dpi = HIWORD(wparam);
                 const auto* suggested = pmc::bitCast<const RECT*>(lparam);
+                RECT adj = {0, 0, scaleDpi(k_client_width, app->m_chrome.m_dpi),
+                            scaleDpi(k_client_height, app->m_chrome.m_dpi)};
+                const DWORD style =
+                    static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+                const DWORD exstyle =
+                    static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+                adjustWindowRectForDpi(adj, style, exstyle,
+                                       app->m_chrome.m_dpi);
                 SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
-                             suggested->right - suggested->left,
-                             suggested->bottom - suggested->top,
+                             adj.right - adj.left, adj.bottom - adj.top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
                 applyFontsAndTheme(*app);
                 applyLayout(*app);
@@ -663,12 +755,27 @@ LRESULT CALLBACK uninstallerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
             return 0;
         }
 
-        case WM_SETTINGCHANGE:
+        case WM_SYSCOLORCHANGE:
+        case WM_THEMECHANGED:
         {
             if (app != nullptr)
             {
                 applyFontsAndTheme(*app);
-                InvalidateRect(hwnd, nullptr, TRUE);
+                RedrawWindow(hwnd, nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_ERASE | RDW_FRAME |
+                                 RDW_ALLCHILDREN);
+            }
+            return 0;
+        }
+
+        case WM_SETTINGCHANGE:
+        {
+            if (app != nullptr && isThemeSettingChange(lparam))
+            {
+                applyFontsAndTheme(*app);
+                RedrawWindow(hwnd, nullptr, nullptr,
+                             RDW_INVALIDATE | RDW_ERASE | RDW_FRAME |
+                                 RDW_ALLCHILDREN);
             }
             return 0;
         }
@@ -757,10 +864,41 @@ LRESULT CALLBACK uninstallerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
 
         case WM_DESTROY:
         {
-            const int exit_code =
-                (app != nullptr && (app->m_finished_ok || app->m_handed_off))
-                    ? 0
-                    : 1;
+            if (app != nullptr)
+            {
+                if (app->m_worker_thread)
+                {
+                    app->m_cancel_requested.store(true,
+                                                  std::memory_order_relaxed);
+                    WaitForSingleObject(app->m_worker_thread.get(), INFINITE);
+                    app->m_worker_thread.reset();
+                }
+                MSG queued{};
+                while (PeekMessageW(&queued, hwnd, k_wm_progress, k_wm_progress,
+                                    PM_REMOVE))
+                {
+                    std::unique_ptr<ProgressMessage> drop(
+                        pmc::bitCast<ProgressMessage*>(queued.lParam));
+                }
+                while (PeekMessageW(&queued, hwnd, k_wm_done, k_wm_done,
+                                    PM_REMOVE))
+                {
+                    std::unique_ptr<UninstDonePayload> drop(
+                        pmc::bitCast<UninstDonePayload*>(queued.lParam));
+                }
+            }
+            int exit_code = 1;
+            if (app != nullptr)
+            {
+                if (app->m_handed_off)
+                {
+                    exit_code = app->m_elevated_exit_code;
+                }
+                else if (app->m_finished_ok)
+                {
+                    exit_code = 0;
+                }
+            }
             PostQuitMessage(exit_code);
             return 0;
         }

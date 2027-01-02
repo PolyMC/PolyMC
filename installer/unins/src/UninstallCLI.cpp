@@ -58,7 +58,15 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
     for (size_t i = 1; i < args.size(); ++i)
     {
         const std::wstring_view arg = args[i];
-        if (equalsIgnoreCase(arg, L"--silent"))
+        if (equalsIgnoreCase(arg, L"--help") || equalsIgnoreCase(arg, L"-h"))
+        {
+            opts.m_show_help = true;
+            if (silentout != nullptr)
+            {
+                *silentout = true;
+            }
+        }
+        else if (equalsIgnoreCase(arg, L"--silent"))
         {
             opts.m_silent = true;
             if (silentout != nullptr)
@@ -84,16 +92,36 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
         }
         else if (equalsIgnoreCase(arg, L"--worker"))
         {
-            if (i + 1 >= args.size())
+            if (i + 1 >= args.size() || args[i + 1].empty())
             {
                 if (first_err.empty())
                 {
                     first_err = L"Missing directory after --worker.";
                 }
+                if (i + 1 < args.size())
+                {
+                    ++i;
+                }
             }
             else
             {
                 opts.m_worker_dir = normalizePath(args[++i]);
+            }
+        }
+        else if (arg.size() >= 9 &&
+                 equalsIgnoreCase(arg.substr(0, 9), L"--worker="))
+        {
+            const std::wstring_view val = arg.substr(9);
+            if (val.empty())
+            {
+                if (first_err.empty())
+                {
+                    first_err = L"Missing directory after --worker=.";
+                }
+            }
+            else
+            {
+                opts.m_worker_dir = normalizePath(val);
             }
         }
         else if (equalsIgnoreCase(arg, L"--parent-pid"))
@@ -107,13 +135,26 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
                 }
             }
         }
+        else if (arg.size() >= 13 &&
+                 equalsIgnoreCase(arg.substr(0, 13), L"--parent-pid="))
+        {
+            const std::wstring val(arg.substr(13));
+            if (!parseDword(val, opts.m_parent_pid) && first_err.empty())
+            {
+                first_err = L"Invalid PID after --parent-pid=.";
+            }
+        }
         else if (equalsIgnoreCase(arg, L"--done-event"))
         {
-            if (i + 1 >= args.size())
+            if (i + 1 >= args.size() || args[i + 1].empty())
             {
                 if (first_err.empty())
                 {
                     first_err = L"Missing event name after --done-event.";
+                }
+                if (i + 1 < args.size())
+                {
+                    ++i;
                 }
             }
             else
@@ -121,18 +162,54 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
                 opts.m_done_event = args[++i];
             }
         }
+        else if (arg.size() >= 13 &&
+                 equalsIgnoreCase(arg.substr(0, 13), L"--done-event="))
+        {
+            const std::wstring_view val = arg.substr(13);
+            if (val.empty())
+            {
+                if (first_err.empty())
+                {
+                    first_err = L"Missing event name after --done-event=.";
+                }
+            }
+            else
+            {
+                opts.m_done_event = std::wstring(val);
+            }
+        }
         else if (equalsIgnoreCase(arg, L"--user-data-dir"))
         {
-            if (i + 1 >= args.size())
+            if (i + 1 >= args.size() || args[i + 1].empty())
             {
                 if (first_err.empty())
                 {
                     first_err = L"Missing directory after --user-data-dir.";
                 }
+                if (i + 1 < args.size())
+                {
+                    ++i;
+                }
             }
             else
             {
                 opts.m_user_data_dir = normalizePath(args[++i]);
+            }
+        }
+        else if (arg.size() >= 16 &&
+                 equalsIgnoreCase(arg.substr(0, 16), L"--user-data-dir="))
+        {
+            const std::wstring_view val = arg.substr(16);
+            if (val.empty())
+            {
+                if (first_err.empty())
+                {
+                    first_err = L"Missing directory after --user-data-dir=.";
+                }
+            }
+            else
+            {
+                opts.m_user_data_dir = normalizePath(val);
             }
         }
         else if (first_err.empty())

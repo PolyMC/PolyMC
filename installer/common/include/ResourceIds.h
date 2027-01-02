@@ -35,6 +35,9 @@
 #define IDS_BTN_CLOSE                   1011
 #define IDS_BROWSE_TITLE                1012
 #define IDS_ERR_UNKNOWN                 1013
+#define IDS_ERR_BROWSE_FAILED           1014
+#define IDS_ERR_ELEVATE_FAILED          1015
+#define IDS_ERR_ELEVATE_MISSING_UNINST  1016
 
 /* Installer window strings */
 #define IDS_INST_WINDOW_TITLE           1100

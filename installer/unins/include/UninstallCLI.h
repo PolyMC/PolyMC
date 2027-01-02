@@ -34,6 +34,7 @@ struct UninstallerCLIOptions
     bool m_silent = false;
     bool m_elevated = false;
     bool m_remove_data = false;
+    bool m_show_help = false;
     std::optional<InstallScope> m_scope;
     std::wstring m_worker_dir;
     std::wstring m_user_data_dir;

@@ -28,6 +28,10 @@ inline constexpr std::wstring_view k_app_name = k_app_name_z;
 inline constexpr std::wstring_view k_binary_stem = L"@Launcher_GUI_BINARY_NAME@";
 inline constexpr std::wstring_view k_binary_name =
     L"@Launcher_GUI_BINARY_NAME@.exe";
+inline constexpr std::wstring_view k_cli_binary_stem =
+    L"@Launcher_CLI_BINARY_NAME@";
+inline constexpr std::wstring_view k_cli_binary_name =
+    L"@Launcher_CLI_BINARY_NAME@.exe";
 inline constexpr std::wstring_view k_version_name = L"@Launcher_VERSION_NAME@";
 inline constexpr std::wstring_view k_version_name4 =
     L"@Launcher_VERSION_NAME4@";

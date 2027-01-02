@@ -74,11 +74,19 @@ struct ExtractProgress
 
 using ExtractProgressFn = bool (*)(void* ctx, const ExtractProgress& progress);
 
+struct ExtractBackupEntry
+{
+    std::wstring m_dest_path;
+    std::wstring m_backup_path;
+    bool m_had_existing = false;
+};
+
 struct ExtractRequest
 {
     std::wstring m_archive_path;
     std::wstring m_dest_dir;
     bool m_skip_uninstaller = false;
+    bool m_defer_backup_cleanup = false;
     ExtractProgressFn m_on_progress = nullptr;
     void* m_progress_ctx = nullptr;
 };
@@ -86,6 +94,7 @@ struct ExtractRequest
 struct ExtractResult
 {
     std::vector<ArchiveEntry> m_written_entries;
+    std::vector<ExtractBackupEntry> m_committed_files;
     uint64_t m_bytes_written = 0;
 };
 
@@ -93,5 +102,8 @@ struct ExtractResult
     std::wstring_view path);
 [[nodiscard]] Result<PackStats> packArchive(const PackRequest& req);
 [[nodiscard]] Result<ExtractResult> extractArchive(const ExtractRequest& req);
+void cleanupExtractBackups(const std::vector<ExtractBackupEntry>& committed);
+void rollbackExtractFiles(const std::vector<ExtractBackupEntry>& committed,
+                          std::wstring_view destdir);
 
 }  // namespace Installer

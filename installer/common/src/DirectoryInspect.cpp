@@ -69,6 +69,7 @@ constexpr std::array<std::wstring_view, 8> k_legacy_subdirs = {
     if (slash == std::wstring_view::npos)
     {
         return equalsIgnoreCase(rel, InstallerConfig::k_binary_name) ||
+               equalsIgnoreCase(rel, InstallerConfig::k_cli_binary_name) ||
                equalsIgnoreCase(rel, InstallerConfig::k_uninstaller_name) ||
                equalsIgnoreCase(rel, L"qt.conf") ||
                equalsIgnoreCase(rel, L"legacy-jar-security.properties") ||
@@ -369,6 +370,8 @@ bool isDirectoryWritable(std::wstring_view dir)
         if (!isFileWritableOrInUse(
                 joinPath(norm, InstallerConfig::k_binary_name)) ||
             !isFileWritableOrInUse(
+                joinPath(norm, InstallerConfig::k_cli_binary_name)) ||
+            !isFileWritableOrInUse(
                 joinPath(norm, InstallerConfig::k_manifest_name)))
         {
             return false;
@@ -566,8 +569,11 @@ DirectoryInspection inspectInstallDirectory(std::wstring_view dir,
     }
     else
     {
-        const bool has_exe = fileExists(
-            joinPath(info.m_normalized_dir, InstallerConfig::k_binary_name));
+        const bool has_exe =
+            fileExists(
+                joinPath(info.m_normalized_dir, InstallerConfig::k_binary_name)) ||
+            fileExists(joinPath(info.m_normalized_dir,
+                                InstallerConfig::k_cli_binary_name));
         const bool has_qt_conf =
             fileExists(joinPath(info.m_normalized_dir, L"qt.conf"));
         const bool has_uninst = fileExists(joinPath(

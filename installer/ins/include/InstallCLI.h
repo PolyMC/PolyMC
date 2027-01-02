@@ -33,6 +33,7 @@ struct InstallerCLIOptions
     bool m_elevated = false;
     bool m_no_uninstaller = false;
     bool m_launch_after = false;
+    bool m_show_help = false;
     std::optional<bool> m_start_menu;
     std::optional<bool> m_desktop;
     std::optional<InstallScope> m_scope;

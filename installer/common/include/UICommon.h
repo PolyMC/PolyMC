@@ -143,6 +143,9 @@ void adjustWindowRectForDpi(RECT& rc, DWORD style, DWORD exstyle,
                                       DWORD exstyle = 0) noexcept;
 void showControl(HWND ctrl, bool visible) noexcept;
 void showControls(std::span<const HWND> ctrls, bool visible) noexcept;
+void safeEnableControl(HWND ctrl, bool enable,
+                       HWND fallback_focus = nullptr) noexcept;
+void bindFocusLabel(HWND button, HWND label) noexcept;
 void setChecked(HWND btn, bool checked) noexcept;
 [[nodiscard]] bool isChecked(HWND btn) noexcept;
 void moveControl(HWND ctrl, int x, int y, int w, int h, UINT dpi) noexcept;
@@ -150,6 +153,7 @@ void setButtonShield(HWND button, bool show) noexcept;
 void setWindowFont(HWND ctrl, HFONT font) noexcept;
 void setControlsFont(std::span<const HWND> ctrls, HFONT font) noexcept;
 void applyControlsTheme(std::span<const HWND> ctrls, bool dark) noexcept;
+[[nodiscard]] bool isThemeSettingChange(LPARAM lparam) noexcept;
 void paintWizardBackground(HWND hwnd, const WizardChrome& chrome,
                            int headerheight, int footertop,
                            int sidebarwidth = 0) noexcept;
@@ -167,7 +171,7 @@ void centerWindowOnWorkArea(HWND hwnd) noexcept;
 [[nodiscard]] Result<std::optional<std::wstring>> pickFolderDialog(
     HWND owner, std::wstring_view initialdir);
 
-[[nodiscard]] Result<bool> relaunchElevated(std::wstring_view exe,
-                                            std::wstring_view args, HWND owner);
+[[nodiscard]] Result<std::optional<int>> relaunchElevatedAndWait(
+    std::wstring_view exe, std::wstring_view args, HWND owner);
 
 }  // namespace Installer

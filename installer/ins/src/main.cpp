@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <objbase.h>
 
+#include <cstdio>
 #include <string>
 #include <utility>
 
@@ -34,6 +35,47 @@
 namespace
 {
 
+void writeConsoleLine(DWORD std_handle, std::wstring_view text) noexcept
+{
+    static bool s_attached = false;
+    if (!s_attached)
+    {
+        s_attached = true;
+        (void)AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+    HANDLE h = GetStdHandle(std_handle);
+    if (h == nullptr || h == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+    std::wstring line(text);
+    line.append(L"\r\n");
+    DWORD mode = 0;
+    if (GetConsoleMode(h, &mode))
+    {
+        DWORD written = 0;
+        WriteConsoleW(h, line.c_str(), static_cast<DWORD>(line.size()),
+                      &written, nullptr);
+        return;
+    }
+    if (auto utf8 = Installer::wideToUtf8(line))
+    {
+        DWORD written = 0;
+        WriteFile(h, utf8.value().data(),
+                  static_cast<DWORD>(utf8.value().size()), &written, nullptr);
+    }
+}
+
+void printInstallerUsage()
+{
+    writeConsoleLine(
+        STD_OUTPUT_HANDLE,
+        L"Usage: setup.exe [--silent] [--all-users | --current-user] "
+        L"[--dir <path>] [--start-menu | --no-start-menu] "
+        L"[--desktop | --no-desktop] [--no-shortcuts] [--no-uninstaller] "
+        L"[--launch] [--help]");
+}
+
 [[nodiscard]] int runSilentInstall(const Installer::InstallerSession& session)
 {
     const Installer::DirectoryInspection check =
@@ -41,13 +83,17 @@ namespace
             session.m_install_dir, session.m_archive.m_total_uncompressed);
     if (!check.m_valid)
     {
+        writeConsoleLine(STD_ERROR_HANDLE, check.m_error_message);
         return 1;
     }
     if (!session.m_is_elevated &&
         (session.m_scope == Installer::InstallScope::Machine ||
          !check.m_writable))
     {
-        return 1;
+        writeConsoleLine(
+            STD_ERROR_HANDLE,
+            L"Administrator privileges are required for this installation.");
+        return 3;
     }
 
     Installer::InstallPlan plan;
@@ -63,6 +109,7 @@ namespace
     auto res = Installer::performInstall(plan, sink);
     if (!res)
     {
+        writeConsoleLine(STD_ERROR_HANDLE, res.error());
         return 1;
     }
 
@@ -70,7 +117,13 @@ namespace
     {
         const std::wstring exe = Installer::joinPath(
             plan.m_install_dir, InstallerConfig::k_binary_name);
-        (void)Installer::launchApplicationDeElevated(exe, plan.m_install_dir);
+        if (auto launch_res =
+                Installer::launchApplicationDeElevated(exe, plan.m_install_dir);
+            !launch_res)
+        {
+            writeConsoleLine(STD_ERROR_HANDLE, launch_res.error());
+            return 1;
+        }
     }
     return 0;
 }
@@ -91,6 +144,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
 
     const std::wstring_view raw_cmdline(GetCommandLineW());
     bool silent = false;
+    int init_rc = 1;
     std::wstring init_err;
 
     do
@@ -100,9 +154,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
         if (!cli_res)
         {
             init_err = cli_res.error();
+            init_rc = 2;
             break;
         }
         session.m_cli = std::move(cli_res).value();
+        if (session.m_cli.m_show_help)
+        {
+            printInstallerUsage();
+            return 0;
+        }
         silent = session.m_cli.m_silent;
 
         auto self_res = Installer::getCurrentExecutablePath();
@@ -169,16 +229,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
 
     if (!init_err.empty())
     {
+        writeConsoleLine(STD_ERROR_HANDLE, init_err);
         if (!silent)
         {
             Installer::showErrorBox(nullptr, init_err);
         }
-        return 1;
+        return init_rc;
     }
 
     const bool is_existing =
         Installer::fileExists(Installer::joinPath(
             session.m_install_dir, InstallerConfig::k_binary_name)) ||
+        Installer::fileExists(Installer::joinPath(
+            session.m_install_dir, InstallerConfig::k_cli_binary_name)) ||
         Installer::fileExists(Installer::joinPath(
             session.m_install_dir, InstallerConfig::k_manifest_name));
 
