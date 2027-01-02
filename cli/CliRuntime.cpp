@@ -55,7 +55,8 @@ class TaskWaiter final : public QObject
 {
     Q_OBJECT
 public:
-    explicit TaskWaiter(QEventLoop& loop) : m_loop(loop)
+    TaskWaiter(QEventLoop& loop, Runtime& rt, bool emit_status)
+        : m_loop(loop), m_rt(rt), m_emit_status(emit_status)
     {
     }
 
@@ -65,8 +66,21 @@ public Q_SLOTS:
         m_loop.quit();
     }
 
+    void onStatus(const QString& status)
+    {
+        if (!m_emit_status || status.isEmpty() || status == m_last_status)
+        {
+            return;
+        }
+        m_last_status = status;
+        m_rt.printError(status);
+    }
+
 private:
     QEventLoop& m_loop;
+    Runtime& m_rt;
+    bool m_emit_status = false;
+    QString m_last_status;
 };
 
 void registerCoreSettings(SettingsObject& s)
@@ -301,8 +315,9 @@ Result<> Runtime::acquireWriteLock()
 Result<> Runtime::runTask(Task& task)
 {
     QEventLoop loop;
-    TaskWaiter waiter(loop);
+    TaskWaiter waiter(loop, *this, !m_quiet && !m_json);
     QObject::connect(&task, &Task::finished, &waiter, &TaskWaiter::onFinished);
+    QObject::connect(&task, &Task::status, &waiter, &TaskWaiter::onStatus);
     task.start();
     if (task.isRunning())
     {
@@ -635,6 +650,25 @@ QString Runtime::getUserAgentUncached()
     return BuildConfig.USER_AGENT_UNCACHED;
 }
 
+void Runtime::ensureLibrariesDetected()
+{
+    if (!m_libraries_detected)
+    {
+        m_libraries_detected = true;
+        m_native_libs = LibraryUtils::detectNativeLibraries();
+    }
+}
+
+void Runtime::ensurePlatformCapsDetected() const
+{
+    if (!m_platform_caps_detected)
+    {
+        m_platform_caps_detected = true;
+        m_gamemode_available = LibraryUtils::isGameModeAvailable();
+        m_chosen_mango = LibraryUtils::detectMangoHud();
+    }
+}
+
 LauncherServices::Capabilities Runtime::capabilities() const
 {
     Capabilities caps = None;
@@ -649,27 +683,40 @@ LauncherServices::Capabilities Runtime::capabilities() const
     {
         caps |= SupportsFlame;
     }
+    ensurePlatformCapsDetected();
+    if (m_gamemode_available)
+    {
+        caps |= SupportsGameMode;
+    }
+    if (!m_chosen_mango.isEmpty())
+    {
+        caps |= SupportsMangoHud;
+    }
     return caps;
 }
 
 const QString& Runtime::chosenmango() const
 {
-    return m_empty;
+    ensurePlatformCapsDetected();
+    return m_chosen_mango;
 }
 
 const QString& Runtime::detectedGLFWPath()
 {
-    return m_empty;
+    ensureLibrariesDetected();
+    return m_native_libs.glfw;
 }
 
 const QString& Runtime::detectedOpenALPath()
 {
-    return m_empty;
+    ensureLibrariesDetected();
+    return m_native_libs.openal;
 }
 
 const QString& Runtime::detectedSDLPath()
 {
-    return m_empty;
+    ensureLibrariesDetected();
+    return m_native_libs.sdl;
 }
 
 }  // namespace Cli

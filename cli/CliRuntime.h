@@ -18,6 +18,7 @@
 #pragma once
 
 #include "LauncherServices.h"
+#include "LibraryUtils.h"
 
 #include <pmc/Result.h>
 
@@ -106,6 +107,8 @@ public:
 private:
     [[nodiscard]] QString lockFilePath();
     void ensureDataDirResolved() const;
+    void ensureLibrariesDetected();
+    void ensurePlatformCapsDetected() const;
     void applyProxySettings();
 
     LauncherServices* m_prev_services = nullptr;
@@ -130,7 +133,11 @@ private:
     mutable std::unique_ptr<AccountList> m_accounts;
     std::unique_ptr<JavaInstallList> m_javalist;
 
-    QString m_empty;
+    bool m_libraries_detected = false;
+    LibraryUtils::NativeLibraries m_native_libs;
+    mutable bool m_platform_caps_detected = false;
+    mutable bool m_gamemode_available = false;
+    mutable QString m_chosen_mango;
 };
 
 }  // namespace Cli

@@ -23,6 +23,7 @@
 #include "minecraft/auth/MinecraftAccount.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
 #include <QUrl>
@@ -47,6 +48,17 @@ public Q_SLOTS:
     void onVerificationUriAndCode(const QUrl& uri, const QString& code,
                                   int expires)
     {
+        if (m_rt.json())
+        {
+            QJsonObject obj;
+            obj[u"event"_s] = u"device-code"_s;
+            obj[u"verificationUri"_s] = uri.toString();
+            obj[u"userCode"_s] = code;
+            obj[u"expiresIn"_s] = expires;
+            m_rt.printError(QString::fromUtf8(
+                QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+            return;
+        }
         m_rt.printError(
             u"Open %1 and enter code %2 (expires in %3s)"_s.arg(
                 uri.toString(), code, QString::number(expires)));

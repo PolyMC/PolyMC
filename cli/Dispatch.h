@@ -39,6 +39,7 @@ int cmdAccount(Runtime& rt, const QStringList& args);
 int cmdFetch(Runtime& rt, const QStringList& args);
 int cmdImport(Runtime& rt, const QStringList& args);
 int cmdInstall(Runtime& rt, const QStringList& args);
+int cmdUpdate(Runtime& rt, const QStringList& args);
 int cmdLaunch(Runtime& rt, const QStringList& args);
 
 }  // namespace Cli

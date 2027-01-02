@@ -82,14 +82,20 @@ command-line interface; *polymc-qt* launches the graphical desktop interface.
 
 *fetch* SOURCE *-o, --output* FILE [*--fetch-cf-key*]
 	Download a modpack archive from an HTTP(S) URL, *modrinth:<slug>[@version]*,
-	or *curseforge:<id>[@version]* to FILE.
+	or *curseforge:<id|slug>[@version]* to FILE.
 
-*import* ARCHIVE [*-n, --name* NAME] [*-g, --group* NAME] [*--allow-blocked*] [*--fetch-cf-key*]
-	Import a local MultiMC, Modrinth (.mrpack), or CurseForge archive.
+*import* ARCHIVE [*-n, --name* NAME] [*-g, --group* NAME] [*--update* INSTANCE] [*--allow-blocked*] [*--fetch-cf-key*]
+	Import a local MultiMC, Modrinth (.mrpack), or CurseForge archive, or
+	update an existing INSTANCE in place (preserving *saves/*).
 
 *install* SOURCE [*-n, --name* NAME] [*-g, --group* NAME] [*--allow-blocked*] [*--fetch-cf-key*]
 	Install a modpack from a local archive, URL, Modrinth, or CurseForge
 	(executes *fetch* followed by *import* in-process).
+
+*update* INSTANCE SOURCE [*--allow-blocked*] [*--fetch-cf-key*]
+	Update an existing INSTANCE in place from a local archive, URL, Modrinth,
+	or CurseForge while preserving *saves/* (executes *fetch* followed by
+	*import --update* in-process).
 
 *launch* INSTANCE [*-a, --profile* ACCOUNT] [*-s, --server* ADDRESS] [*--offline*] [*--offline-name* NAME] [*--demo*]
 	Launch an instance headlessly.

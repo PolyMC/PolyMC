@@ -54,7 +54,7 @@ QString loaderUidForName(QStringView name)
     }
     if (name.compare("neoforge"_L1, Qt::CaseInsensitive) == 0)
     {
-        return u"net.neoforged"_s;
+        return u"net.neoforged.neoforge"_s;
     }
     if (name.compare("fabric"_L1, Qt::CaseInsensitive) == 0)
     {

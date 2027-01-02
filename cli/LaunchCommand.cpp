@@ -183,6 +183,14 @@ int cmdLaunch(Runtime& rt, const QStringList& args)
     }
     const MinecraftAccountPtr account = acc_res.value();
 
+#ifdef LAUNCHER_STRICT_DRM
+    if ((offline || account->isOffline()) && !rt.accounts()->anyAccountIsValid())
+    {
+        return rt.fail(
+            u"Offline launch requires a valid Microsoft account in this build."_s);
+    }
+#endif
+
     const bool online = !offline && !demo && !account->isOffline();
     if (online)
     {
@@ -193,6 +201,22 @@ int cmdLaunch(Runtime& rt, const QStringList& args)
                 return rt.fail(u"Account refresh failed: %1"_s.arg(res.error()));
             }
             rt.accounts()->saveList();
+        }
+    }
+
+    if (!account->isOffline() && !demo)
+    {
+        if (!account->ownsMinecraft())
+        {
+            return rt.fail(
+                u"Account '%1' does not own Minecraft (pass --demo to play demo mode)."_s
+                    .arg(account->accountDisplayString()));
+        }
+        if (online && !account->hasProfile())
+        {
+            return rt.fail(
+                u"Account '%1' does not have a Minecraft profile set up."_s.arg(
+                    account->accountDisplayString()));
         }
     }
 
