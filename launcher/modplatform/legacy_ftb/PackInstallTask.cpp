@@ -58,7 +58,7 @@
 #include "minecraft/GradleSpecifier.h"
 
 #include "BuildConfig.h"
-#include "Application.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
@@ -106,8 +106,8 @@ void PackInstallTask::downloadPack()
     const QString pack_offset =
         u"%1/%2/%3"_s
             .arg(m_pack.dir, m_version.replace(u"."_s, u"_"_s), m_pack.file);
-    auto entry =
-        APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, pack_offset);
+    auto entry = LAUNCHER_SERVICES->metacache()->resolveEntry(u"FTBPacks"_s,
+                                                              pack_offset);
     netJobContainer.reset(
         new NetJob(u"LegacyFTB::PackDownload"_s, m_network));
     netJobContainer->setStatusSubject(tr("Downloading modpack"));
@@ -116,12 +116,12 @@ void PackInstallTask::downloadPack()
     QString url;
     if (m_pack.type == PackType::Private)
     {
-        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"privatepacks/%1"_s)
+        url = QString(QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) + u"privatepacks/%1"_s)
                   .arg(pack_offset);
     }
     else
     {
-        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"modpacks/%1"_s)
+        url = QString(QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) + u"modpacks/%1"_s)
                   .arg(pack_offset);
     }
     auto download = Net::Request::makeCached(QUrl(url), entry);

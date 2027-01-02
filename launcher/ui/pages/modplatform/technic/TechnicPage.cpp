@@ -200,8 +200,8 @@ void TechnicPage::suggestCurrent()
                    APPLICATION->network());
     net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"%1modpack/%2?build=%3"_s
-                 .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
-                      BuildConfig.TECHNIC_API_BUILD))));
+                 .arg(QString::fromUtf8(BuildConfig.TECHNIC_API_BASE_URL), current.slug,
+                      QString::fromUtf8(BuildConfig.TECHNIC_API_BUILD)))));
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &TechnicPage::onPackMetaReceived);
 

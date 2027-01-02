@@ -3,21 +3,14 @@
 #include <QString>
 #include <QStringList>
 #include <QStringView>
+#include <memory>
 #include <utility>
 
+#include "InstancePromptHandler.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 
 class MinecraftInstance;
-
-/* Helpers */
-enum class InstanceNameChange
-{
-    ShouldChange,
-    ShouldKeep
-};
-[[nodiscard]] InstanceNameChange askForChangingInstanceName(
-    QWidget* parent, const QString& previous, const QString& updated);
 
 struct InstanceName
 {
@@ -93,6 +86,16 @@ public:
         return m_target_instance_id;
     }
 
+    void setPromptHandler(std::shared_ptr<InstancePromptHandler> handler)
+    {
+        m_prompt_handler = std::move(handler);
+    }
+
+    [[nodiscard]] std::shared_ptr<InstancePromptHandler> promptHandler() const
+    {
+        return m_prompt_handler;
+    }
+
     [[nodiscard]] static QString gameDirName(
         const MinecraftInstance* instance,
         QStringView default_name = u"minecraft");
@@ -106,22 +109,19 @@ public:
                                         QStringView relative_path,
                                         QStringList& out,
                                         const QString& game_root = QString());
+    [[nodiscard]] static QStringList collectBundledMods(
+        const QString& gameroot);
 
 protected:
-    enum class ExistingInstanceAction
-    {
-        CreateNew,
-        UpdateExisting,
-        Cancel
-    };
-
     void setOverride(bool override)
     {
         m_override_existing = override;
     }
 
     [[nodiscard]] ExistingInstanceAction promptExistingInstanceUpdate(
-        QWidget* parent, const QString& versionname) const;
+        const QString& versionname) const;
+    [[nodiscard]] InstanceNameChange promptChangeInstanceName(
+        const QString& previous, const QString& updated) const;
 
     bool removeScheduledFiles(const QStringList& files);
 
@@ -131,6 +131,7 @@ protected: /* data */
     QString m_instGroup;
     QString m_stagingPath;
     QString m_target_instance_id;
+    std::shared_ptr<InstancePromptHandler> m_prompt_handler;
 
     bool m_override_existing = false;
 };

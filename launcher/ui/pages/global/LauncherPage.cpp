@@ -59,6 +59,7 @@
 #include "Application.h"
 #include "MessageLevel.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "settings/SettingsObject.h"
 #include "ui/GuiUtil.h"
 #include "ui/themes/Theme.h"

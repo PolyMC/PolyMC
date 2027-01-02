@@ -55,9 +55,9 @@ NativeLibraries detectNativeLibraries()
 {
     NativeLibraries libs;
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    libs.glfw = find(BuildConfig.GLFW_LIBRARY_NAME);
-    libs.openal = find(BuildConfig.OPENAL_LIBRARY_NAME);
-    libs.sdl = find(BuildConfig.SDL_LIBRARY_NAME);
+    libs.glfw = find(QString::fromUtf8(BuildConfig.GLFW_LIBRARY_NAME));
+    libs.openal = find(QString::fromUtf8(BuildConfig.OPENAL_LIBRARY_NAME));
+    libs.sdl = find(QString::fromUtf8(BuildConfig.SDL_LIBRARY_NAME));
     qCDebug(lcLauncher) << "Detected native libraries:" << libs.glfw
                         << libs.openal << libs.sdl;
 #endif

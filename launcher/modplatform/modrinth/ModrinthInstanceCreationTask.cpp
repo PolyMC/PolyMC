@@ -1,10 +1,10 @@
 #include "ModrinthInstanceCreationTask.h"
 #include "Logging.h"
 
-#include "Application.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
+#include "LauncherServices.h"
 #include <pmc/Result.h>
 
 #include "minecraft/AssetsUtils.h"
@@ -20,11 +20,6 @@
 
 #include "settings/SettingsObject.h"
 
-#include "ui/dialogs/CustomMessageBox.h"
-#include "ui/dialogs/UntrustedModsDialog.h"
-
-#include <QAbstractButton>
-#include <QCheckBox>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
@@ -33,8 +28,6 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
-#include <QMessageBox>
-#include <QPushButton>
 #include <QUrl>
 
 #include <memory>
@@ -99,9 +92,9 @@ Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
 }
 
 Result<> appendManifestFileEntry(const QJsonValue& value,
-                                 const QStringList& hosts, QWidget* parent,
-                                 bool prompt, bool& hadoptional,
-                                 bool checkdownloads,
+                                 const QStringList& hosts,
+                                 InstancePromptHandler* prompts, bool prompt,
+                                 bool& hadoptional, bool checkdownloads,
                                  std::vector<Modrinth::File>& out)
 {
     PTRY_VAR(const auto mod_info,
@@ -138,14 +131,10 @@ Result<> appendManifestFileEntry(const QJsonValue& value,
             if (!hadoptional && prompt)
             {
                 hadoptional = true;
-                auto* info = CustomMessageBox::selectable(
-                    parent, ModrinthCreationTask::tr("Optional mod detected!"),
-                    ModrinthCreationTask::tr(
-                        "One or more mods from this modpack are "
-                        "optional. They will be downloaded, but "
-                        "disabled by default!"),
-                    QMessageBox::Information);
-                info->exec();
+                if (prompts)
+                {
+                    prompts->notifyOptionalModsDisabled();
+                }
             }
 
             if (file.path.endsWith(".jar"_L1))
@@ -330,7 +319,7 @@ bool ModrinthCreationTask::abort()
 
 void ModrinthCreationTask::startUpdate()
 {
-    auto* instance_list = APPLICATION->instances();
+    auto* instance_list = LAUNCHER_SERVICES->instances();
     m_explicit_target = !m_target_instance_id.isEmpty();
 
     const QString index_path =
@@ -371,7 +360,7 @@ void ModrinthCreationTask::startUpdate()
         }
 
         const auto action = promptExistingInstanceUpdate(
-            m_parent, instance->getManagedPackVersionName());
+            instance->getManagedPackVersionName());
         if (action == ExistingInstanceAction::CreateNew)
         {
             finishUpdate(UpdateOutcome::NeedsCreation);
@@ -479,7 +468,7 @@ void ModrinthCreationTask::startUpdate()
             }
         }
     }
-    else if (!promptMissingIndexFile(m_parent))
+    else if (!promptMissingIndexFile())
     {
         m_abort = true;
         emitAborted();
@@ -615,7 +604,7 @@ void ModrinthCreationTask::startCreation()
 
         if (!m_instance)
         {
-            if (m_instIcon != "default"_L1)
+            if (!m_instIcon.isEmpty() && m_instIcon != "default"_L1)
             {
                 instance.setIconKey(m_instIcon);
             }
@@ -623,7 +612,7 @@ void ModrinthCreationTask::startCreation()
             {
                 instance.setIconKey(u"modrinth"_s);
             }
-            instance.setName(name());
+            instance.setName(name().isEmpty() ? m_managed_name : name());
         }
 
         instance.setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
@@ -633,8 +622,8 @@ void ModrinthCreationTask::startCreation()
         instance.saveNow();
     }
 
-    m_files_job.reset(
-        new FallbackNetJob(u"Modrinth::ModDownload"_s, APPLICATION->network()));
+    m_files_job.reset(new FallbackNetJob(u"Modrinth::ModDownload"_s,
+                                         LAUNCHER_SERVICES->network()));
     m_files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     // Where the mods are looked up afterwards, decided before downloading
@@ -727,7 +716,9 @@ void ModrinthCreationTask::onFilesJobFinished()
 
     setAbortable(false);
 
-    if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
+    if (!LAUNCHER_SERVICES->settings()
+             ->get(u"ModMetadataDisabled"_s)
+             .toBool())
     {
         m_metadata_task = ModpackMetadata::createTask(
             QDir(FS::pathCombine(
@@ -790,8 +781,7 @@ void ModrinthCreationTask::finalizeCreation()
         if (!m_explicit_target && !old_version.isEmpty() &&
             m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
+            if (promptChangeInstanceName(m_instance->name(), name()) ==
                 InstanceNameChange::ShouldChange)
             {
                 m_instance->setName(name());
@@ -841,8 +831,8 @@ Result<> ModrinthCreationTask::parseManifest(
     for (const QJsonValue& file_value : json_files)
     {
         if (const auto file_res = appendManifestFileEntry(
-                file_value, source_hosts, m_parent, prompt, had_optional,
-                checkdownloads, files);
+                file_value, source_hosts, m_prompt_handler.get(), prompt,
+                had_optional, checkdownloads, files);
             !file_res)
         {
             if (managed)
@@ -877,7 +867,7 @@ Result<> ModrinthCreationTask::parseManifest(
 
 bool ModrinthCreationTask::confirmNonModrinthDownloads()
 {
-    auto settings = APPLICATION->settings();
+    auto settings = LAUNCHER_SERVICES->settings();
     if (settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool())
     {
         return true;
@@ -908,60 +898,12 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
         return true;
     }
 
-    auto title = tr("Mods from outside Modrinth");
-    auto text =
-        tr("%n mod(s) in this modpack will be downloaded from outside of "
-           "Modrinth.\n\n"
-           "Modrinth does not host or check these files, so they could be "
-           "unsafe. "
-           "Only continue if you trust the creator of this modpack.\n\n"
-           "Click \"Show Details...\" to see which mods and where they come "
-           "from.",
-           nullptr, entries.size());
-    if (!m_pack_source.isOfficial())
+    if (m_prompt_handler)
     {
-        const auto name = m_pack_source.displayName();
-        title = tr("Mods from outside %1").arg(name);
-        text =
-            tr("%n mod(s) in this modpack will be downloaded from outside "
-               "of %1 and Modrinth.\n\n"
-               "Neither %1 nor Modrinth hosts or checks these files, so they "
-               "could be unsafe. "
-               "Only continue if you trust the creator of this "
-               "modpack.\n\n"
-               "Click \"Show Details...\" to see which mods and where they "
-               "come from.",
-               nullptr, entries.size())
-                .arg(name);
+        return m_prompt_handler->confirmNonModrinthDownloads(
+            m_pack_source.displayName(), m_pack_source.isOfficial(), entries);
     }
-
-    const QPointer<QMessageBox> dialog = CustomMessageBox::selectable(
-        m_parent, title, text, QMessageBox::Warning,
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    dialog->setDetailedText(entries.join(u"\n\n"_s));
-    dialog->button(QMessageBox::Yes)->setText(tr("Continue"));
-    dialog->button(QMessageBox::No)->setText(tr("Cancel"));
-    dialog->setEscapeButton(dialog->button(QMessageBox::No));
-    // QMessageBox lays out its check box above the button row.
-    dialog->setCheckBox(new QCheckBox(tr("Don't warn me again"), dialog));
-
-    dialog->exec();
-    const bool accepted =
-        dialog && dialog->clickedButton() == dialog->button(QMessageBox::Yes);
-    const bool dont_warn_again =
-        dialog && dialog->checkBox() && dialog->checkBox()->isChecked();
-    if (dialog)
-    {
-        dialog->deleteLater();
-    }
-
-    // Only remember the choice when the user went ahead with the install.
-    if (accepted && dont_warn_again)
-    {
-        settings->set(u"IgnoreNonModrinthDownloadsWarning"_s, true);
-    }
-
-    return accepted;
+    return true;
 }
 
 bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
@@ -986,8 +928,7 @@ bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
         }
     }
 
-    const QStringList bundled_mods =
-        UntrustedModsDialog::collectBundledMods(root);
+    const QStringList bundled_mods = InstanceTask::collectBundledMods(root);
     for (const QString& path : bundled_mods)
     {
         if (!untrusted_mods.contains(path))
@@ -1001,8 +942,11 @@ bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
         return true;
     }
 
-    UntrustedModsDialog dialog(untrusted_mods, m_parent);
-    return dialog.exec() == QDialog::Accepted;
+    if (m_prompt_handler)
+    {
+        return m_prompt_handler->confirmUntrustedMods(untrusted_mods);
+    }
+    return true;
 }
 
 namespace

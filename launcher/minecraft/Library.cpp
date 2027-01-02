@@ -189,7 +189,7 @@ QString Library::downloadUrl(const QString& storage) const
 
     if (m_repositoryURL.isEmpty())
     {
-        return BuildConfig.LIBRARY_BASE + storage;
+        return QString::fromUtf8(BuildConfig.LIBRARY_BASE) + storage;
     }
 
     if (m_repositoryURL.endsWith(u'/'))

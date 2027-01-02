@@ -36,158 +36,121 @@
  */
 
 #pragma once
-#include <QString>
-#include <QStringList>
+
+#include <string_view>
 
 /**
- * \brief The Config class holds all the build-time information passed from the
- * build system.
+ * \brief Holds all build-time configuration constants passed from CMake.
  */
-class Config
+struct Config
 {
-public:
-    Config();
-    QString LAUNCHER_NAME;
-    QString LAUNCHER_DISPLAYNAME;
-    QString LAUNCHER_COPYRIGHT;
-    QString LAUNCHER_DOMAIN;
-    QString LAUNCHER_CONFIGFILE;
-    QString LAUNCHER_GIT;
-    QString LAUNCHER_DESKTOPFILENAME;
+    std::string_view LAUNCHER_NAME;
+    std::string_view LAUNCHER_DISPLAYNAME;
+    std::string_view LAUNCHER_COPYRIGHT;
+    std::string_view LAUNCHER_DOMAIN;
+    std::string_view LAUNCHER_CONFIGFILE;
+    std::string_view LAUNCHER_GIT;
+    std::string_view LAUNCHER_DESKTOPFILENAME;
 
     /// The major version number.
-    int VERSION_MAJOR;
+    int VERSION_MAJOR = 0;
     /// The minor version number.
-    int VERSION_MINOR;
+    int VERSION_MINOR = 0;
+
+    std::string_view VERSION_STRING;
+    std::string_view PRINTABLE_VERSION_STRING;
 
     /**
-     * The version channel
-     * This is used by the updater to determine what channel the current version
-     * came from.
+     * The version channel.
+     * Used by the updater to determine what channel the current version came
+     * from.
      */
-    QString VERSION_CHANNEL;
+    std::string_view VERSION_CHANNEL;
 
     bool UPDATER_ENABLED = false;
 
     /// The target system identifier.
-    QString BUILD_PLATFORM;
+    std::string_view BUILD_PLATFORM;
 
-    /// The target architecture, or architectures.
-    QStringList BUILD_ARCHITECTURE;
+    /// Comma-separated target architecture(s).
+    std::string_view BUILD_ARCHITECTURE;
 
-    /// Whether or not this is a "legacy" build, targeting older operating
-    /// systems.
-    bool LEGACY_BUILD;
+    /// Whether or not this is a "legacy" build targeting older OS versions.
+    bool LEGACY_BUILD = false;
 
-    /// A string containing the build timestamp
-    QString BUILD_DATE;
+    /// Build timestamp string.
+    std::string_view BUILD_DATE;
 
-    /// The public key used to sign releases for the Sparkle updater appcast
-    QString MAC_SPARKLE_PUB_KEY;
+    /// Public key used to sign releases for the Sparkle updater appcast.
+    std::string_view MAC_SPARKLE_PUB_KEY;
 
-    /// URL for the Sparkle updater's appcast
-    QString MAC_SPARKLE_APPCAST_URL;
+    /// URL for the Sparkle updater's appcast.
+    std::string_view MAC_SPARKLE_APPCAST_URL;
 
     /// User-Agent to use.
-    QString USER_AGENT;
+    std::string_view USER_AGENT;
 
     /// User-Agent to use for uncached requests.
-    QString USER_AGENT_UNCACHED;
+    std::string_view USER_AGENT_UNCACHED;
 
-    /// The git commit hash of this build
-    QString GIT_COMMIT;
+    /// The git commit hash of this build.
+    std::string_view GIT_COMMIT;
 
-    /// The git tag of this build
-    QString GIT_TAG;
+    /// The git tag of this build.
+    std::string_view GIT_TAG;
 
-    /// The git refspec of this build
-    QString GIT_REFSPEC;
+    /// The git refspec of this build.
+    std::string_view GIT_REFSPEC;
 
-    /**
-     * This is used to fetch the news RSS feed.
-     * It defaults in CMakeLists.txt to "https://multimc.org/rss.xml"
-     */
-    QString NEWS_RSS_URL;
+    std::string_view NEWS_RSS_URL;
+    std::string_view NEWS_OPEN_URL;
+    std::string_view HELP_URL;
+    std::string_view IMGUR_CLIENT_ID;
+    std::string_view MSA_CLIENT_ID;
+    std::string_view FLAME_API_KEY;
+    std::string_view FLAME_API_KEY_API_URL;
+    std::string_view META_URL;
 
-    /**
-     * URL that gets opened when the user clicks "More News"
-     */
-    QString NEWS_OPEN_URL;
+    std::string_view BUG_TRACKER_URL;
+    std::string_view TRANSLATIONS_URL;
+    std::string_view DISCORD_URL;
+    std::string_view SUBREDDIT_URL;
 
-    /**
-     * URL (with arg %1 to be substituted with page-id) that gets opened when
-     * the user requests help
-     */
-    QString HELP_URL;
+    std::string_view RESOURCE_BASE = "https://resources.download.minecraft.net/";
+    std::string_view LIBRARY_BASE = "https://libraries.minecraft.net/";
+    std::string_view IMGUR_BASE_URL = "https://api.imgur.com/3/";
+    std::string_view FMLLIBS_BASE_URL = "https://files.polymc.org/fmllibs/";
+    std::string_view TRANSLATIONS_BASE_URL = "https://i18n.polymc.org/";
 
-    /**
-     * Client ID you can get from Imgur when you register an application
-     */
-    QString IMGUR_CLIENT_ID;
+    std::string_view FTB_API_BASE_URL =
+        "https://api.feed-the-beast.com/v1/modpacks/public";
 
-    /**
-     * Client ID you can get from Microsoft Identity Platform when you register
-     * an application
-     */
-    QString MSA_CLIENT_ID;
+    std::string_view LEGACY_FTB_CDN_BASE_URL =
+        "https://dist.creeper.host/FTB2/";
 
-    /**
-     * Client API key for CurseForge
-     */
-    QString FLAME_API_KEY;
+    std::string_view ATL_DOWNLOAD_SERVER_URL =
+        "https://download.nodecdn.net/containers/atl/";
+    std::string_view ATL_API_BASE_URL = "https://api.atlauncher.com/v1/";
 
-    /**
-     * URL to fetch the Client API key for CurseForge from
-     */
-    QString FLAME_API_KEY_API_URL;
+    std::string_view TECHNIC_API_BASE_URL = "https://api.technicpack.net/";
+    std::string_view TECHNIC_API_BUILD = "multimc";
 
-    /**
-     * Metadata repository URL prefix
-     */
-    QString META_URL;
+    std::string_view MODRINTH_PROD_URL = "https://api.modrinth.com/v2";
 
-    QString BUG_TRACKER_URL;
-    QString TRANSLATIONS_URL;
-    QString DISCORD_URL;
-    QString SUBREDDIT_URL;
+    std::string_view GLFW_LIBRARY_NAME;
+    std::string_view OPENAL_LIBRARY_NAME;
+    std::string_view SDL_LIBRARY_NAME;
 
-    QString RESOURCE_BASE =
-        QStringLiteral("https://resources.download.minecraft.net/");
-    QString LIBRARY_BASE = QStringLiteral("https://libraries.minecraft.net/");
-    QString IMGUR_BASE_URL = QStringLiteral("https://api.imgur.com/3/");
-    QString FMLLIBS_BASE_URL =
-        QStringLiteral("https://files.polymc.org/fmllibs/");
-    QString TRANSLATIONS_BASE_URL = QStringLiteral("https://i18n.polymc.org/");
+    [[nodiscard]] constexpr std::string_view versionString() const noexcept
+    {
+        return VERSION_STRING;
+    }
 
-    QString FTB_API_BASE_URL =
-        QStringLiteral("https://api.feed-the-beast.com/v1/modpacks/public");
-
-    QString LEGACY_FTB_CDN_BASE_URL =
-        QStringLiteral("https://dist.creeper.host/FTB2/");
-
-    QString ATL_DOWNLOAD_SERVER_URL =
-        QStringLiteral("https://download.nodecdn.net/containers/atl/");
-    QString ATL_API_BASE_URL = QStringLiteral("https://api.atlauncher.com/v1/");
-
-    QString TECHNIC_API_BASE_URL =
-        QStringLiteral("https://api.technicpack.net/");
-    /**
-     * The build that is reported to the Technic API.
-     */
-    QString TECHNIC_API_BUILD = QStringLiteral("multimc");
-
-    QString MODRINTH_PROD_URL = QStringLiteral("https://api.modrinth.com/v2");
-
-    QString GLFW_LIBRARY_NAME;
-    QString OPENAL_LIBRARY_NAME;
-    QString SDL_LIBRARY_NAME;
-
-    QString versionString() const;
-    /**
-     * \brief Converts the Version to a string.
-     * \return The version number in string format (major.minor.revision.build).
-     */
-    QString printableVersionString() const;
+    [[nodiscard]] constexpr std::string_view printableVersionString()
+        const noexcept
+    {
+        return PRINTABLE_VERSION_STRING;
+    }
 };
 
 extern const Config BuildConfig;

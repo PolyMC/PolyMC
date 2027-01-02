@@ -24,6 +24,7 @@
 #include <QVariant>
 
 #include "Application.h"
+#include "ui/GuiUtil.h"
 
 ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
                                          QWidget* parent)
@@ -50,7 +51,7 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
                                : account->profileName();
         auto* item = new QTreeWidgetItem(view);
         item->setText(0, profile_label);
-        item->setIcon(0, account->getFace());
+        item->setIcon(0, GuiUtil::accountFacePixmap(*account));
         item->setData(0, AccountList::PointerRole,
                       QVariant::fromValue(account));
     }

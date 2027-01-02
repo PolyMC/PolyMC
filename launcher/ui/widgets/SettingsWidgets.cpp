@@ -86,17 +86,17 @@ QString detectedSDL()
 
 QString glfwLibraryName()
 {
-    return BuildConfig.GLFW_LIBRARY_NAME;
+    return QString::fromUtf8(BuildConfig.GLFW_LIBRARY_NAME);
 }
 
 QString openalLibraryName()
 {
-    return BuildConfig.OPENAL_LIBRARY_NAME;
+    return QString::fromUtf8(BuildConfig.OPENAL_LIBRARY_NAME);
 }
 
 QString sdlLibraryName()
 {
-    return BuildConfig.SDL_LIBRARY_NAME;
+    return QString::fromUtf8(BuildConfig.SDL_LIBRARY_NAME);
 }
 
 constexpr NativeLibrarySpec k_native_libs[3] = {

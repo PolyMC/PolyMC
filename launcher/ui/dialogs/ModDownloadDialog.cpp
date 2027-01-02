@@ -36,6 +36,7 @@
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/ResolveDependenciesTask.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "ui/pages/modplatform/ModPage.h"
 #include "ui/pages/modplatform/flame/FlameModPage.h"
 #include "ui/pages/modplatform/modrinth/ModrinthModPage.h"

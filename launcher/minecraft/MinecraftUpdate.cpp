@@ -352,7 +352,7 @@ void MinecraftUpdate::startFmlLibraries()
     {
         const auto entry = metacache->resolveEntry(u"fmllibs"_s, filename);
         job->addNetAction(Net::Request::makeCached(
-            QUrl(BuildConfig.FMLLIBS_BASE_URL + filename), entry, options));
+            QUrl(QString::fromUtf8(BuildConfig.FMLLIBS_BASE_URL) + filename), entry, options));
     }
 
     runOwnedJob(Phase::FmlLibraries, std::move(job));

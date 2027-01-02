@@ -7,6 +7,7 @@ set(LAUNCHER_CORE_SOURCES
     InstanceCopyTask.cpp
     InstanceCreationTask.cpp
     InstanceGroups.cpp
+    InstanceImportTask.cpp
     InstanceList.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
@@ -95,14 +96,17 @@ set(LAUNCHER_CORE_SOURCES
     modplatform/ModIndex.cpp
     modplatform/ResolveDependenciesTask.cpp
     modplatform/atlauncher/ATLPackIndex.cpp
+    modplatform/atlauncher/ATLPackInstallTask.cpp
     modplatform/atlauncher/ATLPackManifest.cpp
     modplatform/atlauncher/ATLShareCode.cpp
     modplatform/flame/FileResolvingTask.cpp
     modplatform/flame/FlameAPI.cpp
     modplatform/flame/FlameCheckUpdate.cpp
+    modplatform/flame/FlameInstanceCreationTask.cpp
     modplatform/flame/FlameModIndex.cpp
     modplatform/flame/FlamePackIndex.cpp
     modplatform/flame/PackManifest.cpp
+    modplatform/ftb/FTBPackInstallTask.cpp
     modplatform/ftb/FTBPackManifest.cpp
     modplatform/gtnh/GtnhPack.cpp
     modplatform/helpers/HashUtils.cpp
@@ -110,22 +114,31 @@ set(LAUNCHER_CORE_SOURCES
     modplatform/helpers/NetworkModAPI.cpp
     modplatform/helpers/OverrideUtils.cpp
     modplatform/legacy_ftb/PackFetchTask.cpp
+    modplatform/legacy_ftb/PackInstallTask.cpp
     modplatform/legacy_ftb/PrivatePackManager.cpp
     modplatform/modrinth/ModrinthAPI.cpp
     modplatform/modrinth/ModrinthCheckUpdate.cpp
     modplatform/modrinth/ModrinthExtraProjects.cpp
+    modplatform/modrinth/ModrinthInstanceCreationTask.cpp
     modplatform/modrinth/ModrinthPackIndex.cpp
     modplatform/modrinth/ModrinthPackManifest.cpp
     modplatform/modrinth/ModrinthSource.cpp
     modplatform/packwiz/Packwiz.cpp
+    modplatform/technic/SolderPackInstallTask.cpp
     modplatform/technic/SolderPackManifest.cpp
+    modplatform/technic/TechnicPackProcessor.cpp
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
     net/HttpMetaCache.cpp
     net/MetaCacheStore.cpp
     net/NetAction.cpp
     net/NetJob.cpp
+    net/PasteUpload.cpp
     net/Request.cpp
+    news/NewsChecker.cpp
+    news/NewsEntry.cpp
+    screenshots/ImgurAlbumCreation.cpp
+    screenshots/ImgurUpload.cpp
     settings/INIFile.cpp
     settings/SettingsObject.cpp
     tasks/ConcurrentTask.cpp
@@ -138,7 +151,6 @@ set(LAUNCHER_GUI_SOURCES
     Application.cpp
     ApplicationMessage.cpp
     DesktopServices.cpp
-    InstanceImportTask.cpp
     InstancePageProvider.cpp
     JavaCommon.cpp
     LaunchController.cpp
@@ -148,18 +160,6 @@ set(LAUNCHER_GUI_SOURCES
     icons/IconUtils.cpp
     icons/MMCIcon.cpp
     icons/ThemedIconEngine.cpp
-    modplatform/atlauncher/ATLPackInstallTask.cpp
-    modplatform/flame/FlameInstanceCreationTask.cpp
-    modplatform/ftb/FTBPackInstallTask.cpp
-    modplatform/legacy_ftb/PackInstallTask.cpp
-    modplatform/modrinth/ModrinthInstanceCreationTask.cpp
-    modplatform/technic/SolderPackInstallTask.cpp
-    modplatform/technic/TechnicPackProcessor.cpp
-    net/PasteUpload.cpp
-    news/NewsChecker.cpp
-    news/NewsEntry.cpp
-    screenshots/ImgurAlbumCreation.cpp
-    screenshots/ImgurUpload.cpp
     tools/BaseProfiler.cpp
     tools/MCEditTool.cpp
     translations/POTranslator.cpp
@@ -244,6 +244,7 @@ set(LAUNCHER_GUI_SOURCES
     ui/pages/modplatform/modrinth/ModrinthModPage.cpp
     ui/pages/modplatform/modrinth/ModrinthModel.cpp
     ui/pages/modplatform/modrinth/ModrinthPage.cpp
+    ui/pages/modplatform/modrinth/ModrinthSourceIcons.cpp
     ui/pages/modplatform/technic/TechnicModel.cpp
     ui/pages/modplatform/technic/TechnicPage.cpp
     ui/setupwizard/BaseWizardPage.h
@@ -369,7 +370,6 @@ target_link_libraries(Launcher_core PUBLIC
     Qt6::Core
     Qt6::Network
     Qt6::Concurrent
-    Qt6::Gui
 )
 
 if(TARGET archive_static)

@@ -81,7 +81,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::DecorationRole)
     {
-        const QString url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+        const QString url = QString(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) +
                                     u"launcher/images/%1.png"_s)
                                 .arg(pack.safeName.toLower());
         return m_logos->icon(pack.safeName, url);
@@ -104,7 +104,7 @@ void ListModel::request()
 
     auto* net_job = new NetJob(u"Atl::Request"_s, APPLICATION->network());
     const QString url =
-        BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
+        QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) + u"launcher/json/packsnew.json"_s;
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     jobPtr.reset(net_job);
     QObject::connect(net_job, &NetJob::succeeded, this,

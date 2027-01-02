@@ -42,6 +42,7 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "net/NetJob.h"
 
 #include <QIcon>

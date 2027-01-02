@@ -34,6 +34,7 @@
 
 #include "Application.h"
 #include "InstanceImportTask.h"
+#include "ui/InstancePrompts.h"
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 #include "minecraft/VersionFile.h"
@@ -338,7 +339,8 @@ void GtnhPage::suggestCurrent()
         m_dialog->parentWidget() ? m_dialog->parentWidget() : m_dialog;
     // The (name, version, task) overload appends the version to the name,
     // so use the plain one; the name already contains the version.
-    auto* import_task = new InstanceImportTask(url, task_parent, true);
+    auto* import_task =
+        new InstanceImportTask(url, makeGuiPromptHandler(task_parent), true);
     import_task->setManagedMultiMCPack(u"gtnh"_s, QString(Gtnh::k_meta_uid),
                                        u"GT New Horizons"_s, version->version(),
                                        QString::number(min_java));

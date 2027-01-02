@@ -49,6 +49,7 @@
 #include "Application.h"
 #include "minecraft/AssetsUtils.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "net/PasteUpload.h"
 #include "BuildConfig.h"
 
@@ -143,11 +144,11 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(std::make_unique<Ui::API
     ui->flameKey->setValidator(
         new TrimmedRegExValidator(valid_flame_key, ui->flameKey));
 
-    ui->metaURL->setPlaceholderText(BuildConfig.META_URL);
-    ui->resourceURL->setPlaceholderText(BuildConfig.RESOURCE_BASE);
-    ui->userAgentLineEdit->setPlaceholderText(BuildConfig.USER_AGENT);
+    ui->metaURL->setPlaceholderText(QString::fromUtf8(BuildConfig.META_URL));
+    ui->resourceURL->setPlaceholderText(QString::fromUtf8(BuildConfig.RESOURCE_BASE));
+    ui->userAgentLineEdit->setPlaceholderText(QString::fromUtf8(BuildConfig.USER_AGENT));
 
-    if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
+    if (BuildConfig.FLAME_API_KEY_API_URL.empty())
     {
         ui->fetchKeyButton->hide();
     }

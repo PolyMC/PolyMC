@@ -6,8 +6,6 @@
 #include "InstanceTask.h"
 #include <pmc/Result.h>
 
-class QWidget;
-
 class InstanceCreationTask : public InstanceTask
 {
     Q_OBJECT
@@ -48,7 +46,7 @@ protected:
 
     void finishUpdate(Result<UpdateOutcome> outcome);
     void finishCreation(Result<> result = {});
-    bool promptMissingIndexFile(QWidget* parent) const;
+    [[nodiscard]] bool promptMissingIndexFile() const;
 
 protected:
     bool m_abort = false;

@@ -151,7 +151,7 @@ Result<Modrinth::Source> ModrinthSourceDialog::validatedSource(
         return entered;
     }
     if (entered.api_url ==
-        Modrinth::normalizeApiUrl(BuildConfig.MODRINTH_PROD_URL))
+        Modrinth::normalizeApiUrl(QString::fromUtf8(BuildConfig.MODRINTH_PROD_URL)))
     {
         return Unexpected(tr(
             "Official Modrinth is already included. Its token can be set in "

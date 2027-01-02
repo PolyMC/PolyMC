@@ -1,13 +1,12 @@
 #pragma once
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QObject>
-#include <QPixmap>
 #include <QPointer>
 #include <QRegularExpression>
-#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
@@ -114,7 +113,7 @@ public:
     {
         return {};
     }
-    [[nodiscard]] virtual QPixmap image(QSize /*size*/)
+    [[nodiscard]] virtual QByteArray imageData() const
     {
         return {};
     }

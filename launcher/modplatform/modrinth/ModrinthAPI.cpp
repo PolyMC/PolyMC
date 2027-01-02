@@ -31,7 +31,7 @@ QString ModrinthAPI::apiRoot() const
     // created before BuildConfig
     if (m_source.isOfficial())
     {
-        return BuildConfig.MODRINTH_PROD_URL;
+        return QString::fromUtf8(BuildConfig.MODRINTH_PROD_URL);
     }
     return m_source.api_url;
 }

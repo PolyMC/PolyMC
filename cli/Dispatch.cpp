@@ -218,13 +218,13 @@ int dispatch(Runtime& rt, const QStringList& args)
     if (saw_version && positional.isEmpty())
     {
         const QString version = u"%1 %2"_s.arg(
-            BuildConfig.LAUNCHER_DISPLAYNAME,
-            BuildConfig.printableVersionString());
+            QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME),
+            QString::fromUtf8(BuildConfig.printableVersionString()));
         if (rt.json())
         {
             QJsonObject obj;
-            obj[u"name"_s] = BuildConfig.LAUNCHER_DISPLAYNAME;
-            obj[u"version"_s] = BuildConfig.printableVersionString();
+            obj[u"name"_s] = QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME);
+            obj[u"version"_s] = QString::fromUtf8(BuildConfig.printableVersionString());
             rt.printJson(obj);
         }
         else

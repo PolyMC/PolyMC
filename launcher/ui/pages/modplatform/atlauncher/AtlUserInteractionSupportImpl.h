@@ -61,10 +61,6 @@ private:
         const ATLauncher::PackVersion& version,
         QVector<ATLauncher::VersionMod> mods) override;
     void displayMessage(QString message) override;
-    [[nodiscard]] QWidget* parentWidget() const override
-    {
-        return m_parent.data();
-    }
 
 private:
     QPointer<QWidget> m_parent;

@@ -41,6 +41,7 @@
 
 #include "Application.h"
 #include "InstanceImportTask.h"
+#include "ui/InstancePrompts.h"
 #include "Json.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "net/Request.h"
@@ -467,8 +468,9 @@ void ModrinthPage::suggestCurrent()
         {
             QWidget* task_parent =
                 dialog->parentWidget() ? dialog->parentWidget() : dialog;
-            auto* task = new InstanceImportTask(QUrl(version.download_url),
-                                                task_parent, true);
+            auto* task = new InstanceImportTask(
+                QUrl(version.download_url), makeGuiPromptHandler(task_parent),
+                true);
             task->setModrinthSource(m_api.source(), current.id, version.id);
             dialog->setSuggestedPack(current.name, version.version, task);
             const QString icon_name = current.iconName;

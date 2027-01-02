@@ -5,12 +5,12 @@
 
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
-#include <QPointer>
 #include <QUrl>
-#include <QWidget>
 
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -30,11 +30,11 @@ class ModrinthCreationTask final : public InstanceCreationTask
 
 public:
     ModrinthCreationTask(const QString& staging, SettingsObjectPtr settings,
-                         QWidget* parent, QString url = {},
-                         Modrinth::Source source = {}, QString project = {},
-                         bool trusted = false, QString version_id = {})
+                         std::shared_ptr<InstancePromptHandler> prompts = {},
+                         QString url = {}, Modrinth::Source source = {},
+                         QString project = {}, bool trusted = false,
+                         QString version_id = {})
         : InstanceCreationTask(),
-          m_parent(parent),
           m_trusted_source(trusted),
           m_source_url(std::move(url)),
           m_pack_source(std::move(source)),
@@ -43,6 +43,7 @@ public:
     {
         setStagingPath(staging);
         setParentSettings(std::move(settings));
+        setPromptHandler(std::move(prompts));
     }
 
     ~ModrinthCreationTask() override;
@@ -95,7 +96,6 @@ private:
         QPointer<Net::Request> m_action;
     };
 
-    QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_explicit_target = false;
 

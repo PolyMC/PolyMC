@@ -48,6 +48,7 @@
 #include "MMCStrings.h"
 #include "Markdown.h"
 #include "modplatform/ftb/FTBPackInstallTask.h"
+#include "ui/InstancePrompts.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/pages/modplatform/ModpackBrowserUi.h"
 #include "ui/widgets/RemoteTextBrowser.h"
@@ -178,7 +179,8 @@ void FtbPage::suggestCurrent()
         dialog->parentWidget() ? dialog->parentWidget() : dialog;
     dialog->setSuggestedPack(
         selected.name, selectedVersion,
-        new FTB::PackInstallTask(selected, selectedVersion, task_parent));
+        new FTB::PackInstallTask(selected, selectedVersion,
+                                 makeGuiPromptHandler(task_parent)));
     for (const auto& art : std::as_const(selected.art))
     {
         if (art.type == "square"_L1)

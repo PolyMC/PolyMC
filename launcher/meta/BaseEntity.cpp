@@ -171,7 +171,7 @@ QUrl Meta::BaseEntity::url() const
         settings->get(u"MetaURLOverride"_s).toString();
     if (meta_override.isEmpty())
     {
-        return QUrl(BuildConfig.META_URL).resolved(QUrl(localFilename()));
+        return QUrl(QString::fromUtf8(BuildConfig.META_URL)).resolved(QUrl(localFilename()));
     }
     else
     {

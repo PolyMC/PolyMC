@@ -47,6 +47,7 @@
 
 #include "Application.h"
 #include "InstanceImportTask.h"
+#include "ui/InstancePrompts.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 using namespace Qt::StringLiterals;
@@ -141,7 +142,8 @@ void ImportPage::updateState()
                     dialog->parentWidget() ? dialog->parentWidget() : dialog;
                 dialog->setSuggestedPack(
                     file_info.completeBaseName(),
-                    new InstanceImportTask(url, task_parent));
+                    new InstanceImportTask(url,
+                                           makeGuiPromptHandler(task_parent)));
                 dialog->setSuggestedIcon(u"default"_s);
             }
             else
@@ -161,7 +163,8 @@ void ImportPage::updateState()
             const QFileInfo file_info(url.fileName());
             QWidget* task_parent =
                 dialog->parentWidget() ? dialog->parentWidget() : dialog;
-            auto* task = new InstanceImportTask(url, task_parent);
+            auto* task =
+                new InstanceImportTask(url, makeGuiPromptHandler(task_parent));
             // A pack linked from a Modrinth-compatible source downloads its
             // files from that source
             if (const auto source = Modrinth::findSourceByHost(url))

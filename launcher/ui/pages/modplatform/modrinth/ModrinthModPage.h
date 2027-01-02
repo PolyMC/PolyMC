@@ -44,6 +44,7 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "ui/pages/modplatform/ModPage.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 
 class ModrinthModPage : public ModPage
 {

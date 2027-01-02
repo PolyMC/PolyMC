@@ -35,9 +35,9 @@ int main(int argc, char* argv[])
     qInstallMessageHandler(quietQtHandler);
 
     QCoreApplication app(argc, argv);
-    app.setOrganizationName(BuildConfig.LAUNCHER_NAME);
-    app.setApplicationName(BuildConfig.LAUNCHER_NAME);
-    app.setApplicationVersion(BuildConfig.printableVersionString());
+    app.setOrganizationName(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
+    app.setApplicationName(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
+    app.setApplicationVersion(QString::fromUtf8(BuildConfig.printableVersionString()));
 
     const QStringList all_args = app.arguments();
     const QStringList args =

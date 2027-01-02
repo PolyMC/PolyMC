@@ -39,6 +39,7 @@
 #include <QClipboard>
 #include <QApplication>
 #include <QFileDialog>
+#include <QPainter>
 #include <QPointer>
 #include <QStandardPaths>
 #include <QFileInfo>
@@ -49,6 +50,7 @@
 #include <QMessageBox>
 #include <memory>
 
+#include "minecraft/auth/MinecraftAccount.h"
 #include "net/FetchFlameAPIKey.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/CustomMessageBox.h"
@@ -59,6 +61,28 @@
 #include <BuildConfig.h>
 
 using namespace Qt::StringLiterals;
+
+QPixmap GuiUtil::accountFacePixmap(const MinecraftAccount& account)
+{
+    const AccountData* data = account.accountData();
+    if (!data)
+    {
+        return {};
+    }
+    QPixmap skin_texture;
+    if (!skin_texture.loadFromData(data->minecraftProfile.skin.data, "PNG"))
+    {
+        return {};
+    }
+    QPixmap skin(8, 8);
+    skin.fill(Qt::transparent);
+    {
+        QPainter painter(&skin);
+        painter.drawPixmap(0, 0, skin_texture, 8, 8, 8, 8);
+        painter.drawPixmap(0, 0, skin_texture, 40, 8, 8, 8);
+    }
+    return skin.scaled(64, 64, Qt::KeepAspectRatio);
+}
 
 QFont GuiUtil::consoleFont()
 {
@@ -76,7 +100,7 @@ QFont GuiUtil::consoleFont()
 
 QString GuiUtil::fetchFlameKey(QWidget* parent)
 {
-    if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
+    if (BuildConfig.FLAME_API_KEY_API_URL.empty())
     {
         return u""_s;
     }

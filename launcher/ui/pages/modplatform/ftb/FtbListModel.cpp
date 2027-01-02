@@ -217,7 +217,7 @@ void ListModel::request()
     m_job_ptr.reset();
 
     auto* net_job = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
-    const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
+    const QString url = QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) + u"/modpack/all"_s;
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(url)));
     m_job_ptr.reset(net_job);
     QObject::connect(net_job, &NetJob::succeeded, this,
@@ -252,7 +252,7 @@ void ListModel::requestFinished()
     for (const auto pack : packs)
     {
         const QString pack_url =
-            QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
+            QString(QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) + u"/modpack/%1"_s)
                 .arg(pack.toInteger());
         auto download = Net::Request::makeByteArray(QUrl(pack_url));
         QObject::connect(download.get(), &Net::Request::succeeded, this,

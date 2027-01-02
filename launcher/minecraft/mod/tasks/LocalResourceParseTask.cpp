@@ -225,19 +225,13 @@ void processPackTXT(PackData& out, QByteArray&& data)
 
 void processPackPNG(PackData& out, const QByteArray& data)
 {
-    QImage image = QImage::fromData(data);
-    if (image.isNull())
+    constexpr qsizetype k_max_pack_image_bytes = 16 * 1024 * 1024;
+    if (data.isEmpty() || data.size() > k_max_pack_image_bytes)
     {
-        qCWarning(lcModParse) << "Failed to parse pack.png.";
+        qCWarning(lcModParse) << "Skipping invalid or oversized pack.png.";
         return;
     }
-    constexpr QSize max_size(128, 128);
-    if (image.width() > max_size.width() || image.height() > max_size.height())
-    {
-        image = image.scaled(max_size, Qt::KeepAspectRatio,
-                             Qt::SmoothTransformation);
-    }
-    out.image = std::move(image);
+    out.image_data = data;
 }
 
 [[nodiscard]] Result<PackData> processPackFolder(ResourcePack::Kind kind,
@@ -383,9 +377,9 @@ void applyPackData(ResourcePack& pack, PackData&& data)
     {
         pack.setPackFormat(data.pack_format, data.min_format, data.max_format);
     }
-    if (!data.image.isNull())
+    if (!data.image_data.isEmpty())
     {
-        pack.setImage(std::move(data.image));
+        pack.setImageData(std::move(data.image_data));
     }
 }
 

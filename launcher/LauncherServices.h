@@ -18,7 +18,6 @@
 #pragma once
 
 #include <QFlag>
-#include <QIcon>
 #include <QString>
 
 #include <stdint.h>
@@ -78,13 +77,13 @@ public:
     [[nodiscard]] virtual const QString& detectedSDLPath() = 0;
 
     // Optional UI hooks (no-op in headless CLI).
-    [[nodiscard]] virtual QIcon getThemedIcon(const QString& /*name*/)
-    {
-        return {};
-    }
     virtual void saveInstanceIcon(const QString& /*key*/,
                                   const QString& /*path*/,
                                   const char* /*format*/)
+    {
+    }
+    virtual void importInstanceIcon(const QString& /*root*/,
+                                    const QString& /*key*/)
     {
     }
     virtual void requestCloseAllWindows()

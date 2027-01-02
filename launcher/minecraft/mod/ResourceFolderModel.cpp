@@ -673,7 +673,7 @@ bool ResourceFolderModel::isUpdateLocked(int row) const
     return metadata && metadata->do_updates == "false"_L1;
 }
 
-QVariant ResourceFolderModel::sourceIcon(int row) const
+QVariant ResourceFolderModel::sourceIconKey(int row) const
 {
     const auto metadata = at(row)->metadata();
     if (!metadata)
@@ -682,16 +682,13 @@ QVariant ResourceFolderModel::sourceIcon(int row) const
     }
     if (metadata->provider == ModPlatform::Provider::FLAME)
     {
-        return LAUNCHER_SERVICES->getThemedIcon(u"flame"_s);
+        return u"flame"_s;
     }
-
-    auto source = Modrinth::findSource(metadata->api_url);
-    if (!source)
+    if (metadata->api_url.isEmpty())
     {
-        source = Modrinth::Source();
-        source->api_url = metadata->api_url;
+        return u"modrinth"_s;
     }
-    return Modrinth::sourceIcon(*source);
+    return QString(u"modrinth-source:"_s + metadata->api_url);
 }
 
 QString ResourceFolderModel::sourceToolTip(int row) const
@@ -1204,11 +1201,11 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
                 (column == Column::Version || column == Column::PackFormat ||
                  (column == Column::Name && m_kind == Kind::ShaderPack)))
             {
-                return LAUNCHER_SERVICES->getThemedIcon(u"status-locked"_s);
+                return u"status-locked"_s;
             }
             if (column == Column::Source)
             {
-                return sourceIcon(row);
+                return sourceIconKey(row);
             }
             return {};
 

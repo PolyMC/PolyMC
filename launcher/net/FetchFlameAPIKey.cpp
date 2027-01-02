@@ -33,7 +33,7 @@ using namespace Qt::StringLiterals;
 
 FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : NetAction(parent)
 {
-    setUrl(QUrl(BuildConfig.FLAME_API_KEY_API_URL));
+    setUrl(QUrl(QString::fromUtf8(BuildConfig.FLAME_API_KEY_API_URL)));
 }
 
 QString FetchFlameAPIKey::initialStatus() const

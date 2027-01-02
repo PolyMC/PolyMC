@@ -52,6 +52,7 @@
 #include "Application.h"
 #include "FlameModel.h"
 #include "InstanceImportTask.h"
+#include "ui/InstancePrompts.h"
 #include "Json.h"
 #include "net/Request.h"
 #include "ui/dialogs/NewInstanceDialog.h"
@@ -344,8 +345,9 @@ void FlamePage::suggestCurrent()
         {
             QWidget* task_parent =
                 dialog->parentWidget() ? dialog->parentWidget() : dialog;
-            auto* task = new InstanceImportTask(QUrl(version.downloadUrl),
-                                                task_parent, true);
+            auto* task = new InstanceImportTask(
+                QUrl(version.downloadUrl), makeGuiPromptHandler(task_parent),
+                true);
             task->setFlamePack(QString::number(current.addonId),
                                QString::number(version.fileId));
             dialog->setSuggestedPack(current.name, version.version, task);

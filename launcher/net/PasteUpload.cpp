@@ -50,7 +50,7 @@
 
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
@@ -92,7 +92,7 @@ QString PasteUpload::initialStatus() const
 void PasteUpload::prepareRequest(QNetworkRequest& request)
 {
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgentUncached().toUtf8());
+                      LAUNCHER_SERVICES->getUserAgentUncached().toUtf8());
 }
 
 QNetworkReply* PasteUpload::sendRequest(QNetworkAccessManager& network,

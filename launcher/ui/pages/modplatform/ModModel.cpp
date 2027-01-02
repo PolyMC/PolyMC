@@ -490,7 +490,7 @@ void ListModel::searchRequestFailed(QString /*reason*/)
             m_parent, tr("Error"),
             //: %1 is the platform name, %2 is the launcher name
             tr("%1 API version too old!\nPlease update %2!")
-                .arg(m_parent->displayName(), BuildConfig.LAUNCHER_NAME));
+                .arg(m_parent->displayName(), QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
     }
 
     if (!guard)

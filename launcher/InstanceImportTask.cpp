@@ -37,19 +37,16 @@
 #include "InstanceImportTask.h"
 #include "Logging.h"
 
-#include "Application.h"
 #include "ArchiveReader.h"
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "InstanceList.h"
+#include "LauncherServices.h"
 #include "MMCZip.h"
 #include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 
 #include "net/Request.h"
-
-#include "icons/IconList.h"
-#include "icons/IconUtils.h"
 
 #include "modplatform/helpers/OverrideUtils.h"
 #include "modplatform/technic/TechnicPackProcessor.h"
@@ -159,13 +156,14 @@ Result<ModpackProbe> probeModpackArchive(const QString& archive)
 }
 }  // namespace
 
-InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent,
-                                       bool trusted)
+InstanceImportTask::InstanceImportTask(
+    const QUrl& url, std::shared_ptr<InstancePromptHandler> prompts,
+    bool trusted)
     : m_sourceUrl(url),
       m_progress_reporter(this, this),
-      m_parent(parent),
       m_trusted_source(trusted)
 {
+    setPromptHandler(std::move(prompts));
 }
 
 InstanceImportTask::~InstanceImportTask()
@@ -215,12 +213,13 @@ void InstanceImportTask::executeTask()
         const QString path =
             FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
 
-        auto entry = APPLICATION->metacache()->resolveEntry(u"general"_s, path);
+        auto entry =
+            LAUNCHER_SERVICES->metacache()->resolveEntry(u"general"_s, path);
         entry->setStale(true);
         m_archivePath = entry->getFullPath();
 
         m_filesNetJob.reset(new NetJob(u"InstanceImport::ModpackDownload"_s,
-                                       APPLICATION->network()));
+                                       LAUNCHER_SERVICES->network()));
         m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
         m_filesNetJob->addNetAction(
             Net::Request::makeCached(m_sourceUrl, entry));
@@ -435,6 +434,7 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
     m_creation_task->setIcon(m_instIcon);
     m_creation_task->setGroup(m_instGroup);
     m_creation_task->setTargetInstanceId(m_target_instance_id);
+    m_creation_task->setPromptHandler(m_prompt_handler);
 
     connect(m_creation_task.get(), &Task::succeeded, this,
             &InstanceImportTask::onCreationTaskSucceeded);
@@ -458,7 +458,7 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 void InstanceImportTask::processFlame()
 {
     runCreationTask(new FlameCreationTask(m_stagingPath, m_globalSettings,
-                                          m_parent, m_trusted_source,
+                                          m_prompt_handler, m_trusted_source,
                                           m_flame_project, m_flame_version_id));
 }
 
@@ -469,7 +469,7 @@ void InstanceImportTask::alignStagedGameDir()
         return;
     }
     const auto target =
-        APPLICATION->instances()->getInstanceById(m_target_instance_id);
+        LAUNCHER_SERVICES->instances()->getInstanceById(m_target_instance_id);
     if (!target)
     {
         return;
@@ -522,12 +522,13 @@ void InstanceImportTask::processMultiMC()
     const bool explicit_target = !m_target_instance_id.isEmpty();
     if (!explicit_target && !m_managed_multimc.type.isEmpty())
     {
-        if (auto existing = APPLICATION->instances()->findManagedPackInstance(
-                m_managed_multimc.type, m_managed_multimc.id,
-                {m_managed_multimc.name, originalName()}))
+        if (auto existing =
+                LAUNCHER_SERVICES->instances()->findManagedPackInstance(
+                    m_managed_multimc.type, m_managed_multimc.id,
+                    {m_managed_multimc.name, originalName()}))
         {
             const auto action = promptExistingInstanceUpdate(
-                m_parent, existing->getManagedPackVersionName());
+                existing->getManagedPackVersionName());
             if (action == ExistingInstanceAction::Cancel)
             {
                 emitAborted();
@@ -543,7 +544,8 @@ void InstanceImportTask::processMultiMC()
     if (!m_target_instance_id.isEmpty())
     {
         const auto target =
-            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+            LAUNCHER_SERVICES->instances()->getInstanceById(
+                m_target_instance_id);
         if (!target)
         {
             emitFailed(tr("Target instance no longer exists."));
@@ -582,7 +584,7 @@ void InstanceImportTask::processMultiMC()
             const QString old_version = target->getManagedPackVersionName();
             if (!explicit_target && !old_version.isEmpty() &&
                 target->name().contains(old_version) &&
-                askForChangingInstanceName(m_parent, target->name(), name()) ==
+                promptChangeInstanceName(target->name(), name()) ==
                     InstanceNameChange::ShouldChange)
             {
                 target->setName(name());
@@ -617,26 +619,15 @@ void InstanceImportTask::processMultiMC()
 
     // if the icon was specified by user, use that. otherwise pull icon from the
     // pack
-    if (m_instIcon != "default"_L1)
+    if (!m_instIcon.isEmpty() && m_instIcon != "default"_L1)
     {
         instance.setIconKey(m_instIcon);
     }
     else
     {
         m_instIcon = instance.iconKey();
-
-        const QString import_icon_path =
-            IconUtils::findBestIconIn(instance.instanceRoot(), m_instIcon);
-        if (QFile::exists(import_icon_path))
-        {
-            // import icon
-            auto* icon_list = APPLICATION->icons();
-            if (icon_list->iconFileExists(m_instIcon))
-            {
-                icon_list->deleteIcon(m_instIcon);
-            }
-            icon_list->installIcons({import_icon_path});
-        }
+        LAUNCHER_SERVICES->importInstanceIcon(instance.instanceRoot(),
+                                              m_instIcon);
     }
 
     if (!m_managed_multimc.type.isEmpty())
@@ -657,9 +648,9 @@ void InstanceImportTask::processMultiMC()
 void InstanceImportTask::processModrinth()
 {
     runCreationTask(new ModrinthCreationTask(
-        m_stagingPath, m_globalSettings, m_parent, m_sourceUrl.toString(),
-        m_modrinth_source, m_modrinth_project, m_trusted_source,
-        m_modrinth_version_id));
+        m_stagingPath, m_globalSettings, m_prompt_handler,
+        m_sourceUrl.toString(), m_modrinth_source, m_modrinth_project,
+        m_trusted_source, m_modrinth_version_id));
 }
 
 #include "moc_InstanceImportTask.cpp"

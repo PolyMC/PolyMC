@@ -228,7 +228,7 @@ private:
     [[nodiscard]] Task* createUpdateTask();
     bool updateUnchangedResource(Resource* current, Resource* updated);
     [[nodiscard]] bool isUpdateLocked(int row) const;
-    [[nodiscard]] QVariant sourceIcon(int row) const;
+    [[nodiscard]] QVariant sourceIconKey(int row) const;
     [[nodiscard]] QString sourceToolTip(int row) const;
     [[nodiscard]] QString updateCheckText(int row) const;
     [[nodiscard]] QString updateCheckToolTip(int row) const;

@@ -35,11 +35,10 @@
 
 #pragma once
 
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QString>
-#include <QJsonObject>
-#include <QPixmap>
 
 #include "AuthSession.h"
 #include "AccountData.h"
@@ -184,8 +183,6 @@ public: /* queries */
     }
 
     QString typeDisplayName() const;
-
-    QPixmap getFace() const;
 
     //! Returns the current state of the account
     AccountState accountState() const;

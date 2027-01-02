@@ -49,13 +49,11 @@
 #include "net/Request.h"
 #include "settings/SettingsObject.h"
 
-#include "Application.h"
 #include "BuildConfig.h"
-#include "ui/dialogs/ScrollMessageBox.h"
+#include "LauncherServices.h"
 
 #include <QCryptographicHash>
 #include <QDebug>
-#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -120,13 +118,14 @@ namespace
 
 }  // namespace
 
-PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
-                                 QWidget* parent)
+PackInstallTask::PackInstallTask(
+    const Modpack& pack, QString version,
+    std::shared_ptr<InstancePromptHandler> prompts)
     : m_pack(pack),
       m_version_name(std::move(version)),
-      m_progress_reporter(this, this),
-      m_parent(parent)
+      m_progress_reporter(this, this)
 {
+    setPromptHandler(std::move(prompts));
 }
 
 PackInstallTask::~PackInstallTask()
@@ -172,19 +171,20 @@ void PackInstallTask::executeTask()
     if (m_explicit_target)
     {
         m_target_instance =
-            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+            LAUNCHER_SERVICES->instances()->getInstanceById(m_target_instance_id);
         if (!m_target_instance)
         {
             emitFailed(tr("Target instance no longer exists."));
             return;
         }
     }
-    else if (auto existing = APPLICATION->instances()->findManagedPackInstance(
-                 u"ftb"_s, QString::number(m_pack.id),
-                 {m_pack.name, originalName()}))
+    else if (auto existing =
+                 LAUNCHER_SERVICES->instances()->findManagedPackInstance(
+                     u"ftb"_s, QString::number(m_pack.id),
+                     {m_pack.name, originalName()}))
     {
         const auto action = promptExistingInstanceUpdate(
-            m_parent, existing->getManagedPackVersionName());
+            existing->getManagedPackVersionName());
         if (action == ExistingInstanceAction::Cancel)
         {
             emitAborted();
@@ -213,10 +213,11 @@ void PackInstallTask::executeTask()
 
     const auto version = *version_it;
 
-    auto* net_job = new NetJob(u"FTB::VersionFetch"_s, APPLICATION->network());
+    auto* net_job =
+        new NetJob(u"FTB::VersionFetch"_s, LAUNCHER_SERVICES->network());
 
     const QString search_url =
-        QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
+        QString(QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(version.id);
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));
@@ -318,10 +319,10 @@ void PackInstallTask::prepareUpdateDiff()
     setProgressFormat(QString());
     setProgress(0, 0);
 
-    auto* net_job =
-        new NetJob(u"FTB::PreviousVersionFetch"_s, APPLICATION->network());
+    auto* net_job = new NetJob(u"FTB::PreviousVersionFetch"_s,
+                               LAUNCHER_SERVICES->network());
     const QString old_url =
-        QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
+        QString(QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) + u"/modpack/%1/%2"_s)
             .arg(m_pack.id)
             .arg(old_version_id);
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(old_url)));
@@ -481,7 +482,7 @@ void PackInstallTask::resolveMods()
     }
 
     m_mod_id_resolver_task.reset(
-        new Flame::FileResolvingTask(APPLICATION->network(), manifest));
+        new Flame::FileResolvingTask(LAUNCHER_SERVICES->network(), manifest));
 
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::succeeded,
             this, &PackInstallTask::onResolveModsSucceeded);
@@ -504,9 +505,7 @@ void PackInstallTask::onResolveModsSucceeded()
 {
     m_abortable = false;
 
-    QString text;
-    QList<QUrl> urls;
-    bool any_blocked = false;
+    QList<BlockedDownload> blocked;
 
     const Flame::Manifest results = m_mod_id_resolver_task->getResults();
     for (int index = 0; index < m_file_id_map.size(); ++index)
@@ -528,11 +527,7 @@ void PackInstallTask::onResolveModsSucceeded()
             {
                 type[0] = type[0].toUpper();
             }
-            text += u"%1: %2 - <a href=\"%3\">%3</a><br/>"_s.arg(
-                type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
-                results_file.websiteUrl.toHtmlEscaped());
-            urls.append(QUrl(results_file.websiteUrl));
-            any_blocked = true;
+            blocked.append({local_file.name, {}, type, results_file.websiteUrl});
         }
         else
         {
@@ -542,27 +537,26 @@ void PackInstallTask::onResolveModsSucceeded()
 
     m_mod_id_resolver_task.reset();
 
-    if (any_blocked)
+    if (!blocked.isEmpty())
     {
-        qCDebug(lcModPlatform) << "Blocked files found, displaying file list";
+        qCDebug(lcModPlatform) << "Blocked files found, requesting confirmation";
 
         QPointer<PackInstallTask> self(this);
-        QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
-            m_parent, tr("Blocked files found"),
-            tr("The following files are not available for download in third "
-               "party launchers.<br/>"
-               "You will need to manually download them and add them to the "
-               "instance."),
-            text, urls);
-
-        const auto result = message_dialog->exec();
-        delete message_dialog;
+        const bool accepted =
+            m_prompt_handler &&
+            m_prompt_handler->confirmBlockedDownloads(
+                tr("Blocked files found"),
+                tr("The following files are not available for download in "
+                   "third party launchers.<br/>"
+                   "You will need to manually download them and add them to "
+                   "the instance."),
+                blocked);
         if (!self)
         {
             return;
         }
 
-        if (result == QDialog::Accepted)
+        if (accepted)
         {
             downloadPack();
         }
@@ -580,7 +574,7 @@ void PackInstallTask::onResolveModsSucceeded()
 void PackInstallTask::downloadPack()
 {
     auto* download_job =
-        new NetJob(u"FTB::ModDownload"_s, APPLICATION->network());
+        new NetJob(u"FTB::ModDownload"_s, LAUNCHER_SERVICES->network());
     download_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString minecraft_dir = FS::pathCombine(
         m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()));
@@ -599,8 +593,8 @@ void PackInstallTask::downloadPack()
             cache_name = FS::removeInvalidFilenameChars(cache_name);
         }
 
-        auto entry =
-            APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, cache_name);
+        auto entry = LAUNCHER_SERVICES->metacache()->resolveEntry(u"FTBPacks"_s,
+                                                                  cache_name);
         if (file.sha1.isEmpty())
         {
             entry->setStale(true);
@@ -807,8 +801,7 @@ void PackInstallTask::finishInstall()
             m_target_instance->getManagedPackVersionName();
         if (!old_version.isEmpty() &&
             m_target_instance->name().contains(old_version) &&
-            askForChangingInstanceName(m_parent, m_target_instance->name(),
-                                       name()) ==
+            promptChangeInstanceName(m_target_instance->name(), name()) ==
                 InstanceNameChange::ShouldChange)
         {
             instance.setName(name());

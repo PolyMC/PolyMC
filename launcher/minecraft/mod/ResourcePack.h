@@ -22,12 +22,9 @@
 
 #include "Resource.h"
 
-#include <QImage>
+#include <QByteArray>
 #include <QMutex>
 #include <QMutexLocker>
-#include <QPixmap>
-#include <QPixmapCache>
-#include <QSize>
 #include <QString>
 
 #include <utility>
@@ -109,7 +106,7 @@ public:
         return m_description;
     }
 
-    [[nodiscard]] QPixmap image(QSize size) override;
+    [[nodiscard]] QByteArray imageData() const override;
     [[nodiscard]] bool usesColorCodedMetadata() const noexcept override
     {
         return true;
@@ -123,7 +120,7 @@ public:
     void setDescription(const QString& description);
 
     /** Thread-safe. */
-    void setImage(QImage image);
+    void setImageData(QByteArray data);
 
     [[nodiscard]] std::pair<int, bool> compare(Resource const& other,
                                                SortType type) const override;
@@ -140,6 +137,5 @@ private:
     std::pair<int, int> m_max_format = {0, 0};
 
     QString m_description;
-    QImage m_pack_image;
-    QPixmapCache::Key m_pack_image_cache_key;
+    QByteArray m_pack_image_data;
 };

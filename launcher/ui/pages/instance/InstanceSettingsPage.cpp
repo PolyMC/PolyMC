@@ -57,6 +57,7 @@
 #include "minecraft/auth/MinecraftAccount.h"
 
 #include "Application.h"
+#include "ui/GuiUtil.h"
 
 using namespace Qt::StringLiterals;
 
@@ -450,7 +451,7 @@ void InstanceSettingsPage::loadSettings()
             const QString profile_label = account->profileName();
             const QString profile_id = account->profileId();
             const QString profile_type = account->typeDisplayName();
-            const QPixmap profile_face = account->getFace();
+            const QPixmap profile_face = GuiUtil::accountFacePixmap(*account);
             const QIcon profile_icon =
                 !profile_face.isNull()
                     ? QIcon(profile_face)

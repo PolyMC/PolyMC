@@ -50,6 +50,7 @@
 #include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -63,8 +64,9 @@ class InstanceImportTask : public InstanceTask
 {
     Q_OBJECT
 public:
-    explicit InstanceImportTask(const QUrl& url, QWidget* parent = nullptr,
-                                bool trusted = false);
+    explicit InstanceImportTask(
+        const QUrl& url, std::shared_ptr<InstancePromptHandler> prompts = {},
+        bool trusted = false);
     ~InstanceImportTask() override;
 
     bool abort() override;
@@ -156,8 +158,6 @@ private: /* data */
         Modrinth,
     } m_modpackType = ModpackType::Unknown;
 
-    // FIXME: nuke
-    QPointer<QWidget> m_parent;
     bool m_trusted_source = false;
     bool m_force_technic = false;
     QString m_technic_minecraft_version;

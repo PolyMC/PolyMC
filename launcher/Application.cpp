@@ -116,6 +116,7 @@
 #include "minecraft/auth/MinecraftAccount.h"
 #include "minecraft/launch/MinecraftServerTarget.h"
 #include "icons/IconList.h"
+#include "icons/IconUtils.h"
 #include "icons/ThemedIconEngine.h"
 #include "net/HttpMetaCache.h"
 
@@ -352,18 +353,18 @@ Application::Application(int& argc, char** argv)
                          _fileno(stderr) >= 0;
     }
 #endif
-    setOrganizationName(BuildConfig.LAUNCHER_NAME);
-    setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
-    setApplicationName(BuildConfig.LAUNCHER_NAME);
+    setOrganizationName(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
+    setOrganizationDomain(QString::fromUtf8(BuildConfig.LAUNCHER_DOMAIN));
+    setApplicationName(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
     setApplicationDisplayName(
-        u"%1 %2"_s.arg(BuildConfig.LAUNCHER_DISPLAYNAME,
-                       BuildConfig.printableVersionString()));
-    setApplicationVersion(BuildConfig.printableVersionString());
-    setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
+        u"%1 %2"_s.arg(QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME),
+                       QString::fromUtf8(BuildConfig.printableVersionString())));
+    setApplicationVersion(QString::fromUtf8(BuildConfig.printableVersionString()));
+    setDesktopFileName(QString::fromUtf8(BuildConfig.LAUNCHER_DESKTOPFILENAME));
 
     // Commandline parsing
     QCommandLineParser parser;
-    parser.setApplicationDescription(BuildConfig.LAUNCHER_NAME);
+    parser.setApplicationDescription(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
 
     parser.addOptions(
         {{{u"d"_s, u"dir"_s},
@@ -557,7 +558,7 @@ Application::Application(int& argc, char** argv)
     // init the logger
     {
         static const QString log_base =
-            BuildConfig.LAUNCHER_NAME + u"-%0.log"_s;
+            QString::fromUtf8(BuildConfig.LAUNCHER_NAME) + u"-%0.log"_s;
         FS::replaceFile(log_base.arg(3), log_base.arg(4));
         FS::replaceFile(log_base.arg(2), log_base.arg(3));
         FS::replaceFile(log_base.arg(1), log_base.arg(2));
@@ -589,14 +590,14 @@ Application::Application(int& argc, char** argv)
 
     {
         qCDebug(lcLauncher)
-            << BuildConfig.LAUNCHER_DISPLAYNAME << ", (c) "
-            << BuildConfig.LAUNCHER_COPYRIGHT;
+            << QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME) << ", (c) "
+            << QString::fromUtf8(BuildConfig.LAUNCHER_COPYRIGHT);
         qCDebug(lcLauncher) << "Version                    : "
-                            << BuildConfig.printableVersionString();
+                            << QString::fromUtf8(BuildConfig.printableVersionString());
         qCDebug(lcLauncher)
-            << "Git commit                 : " << BuildConfig.GIT_COMMIT;
+            << "Git commit                 : " << QString::fromUtf8(BuildConfig.GIT_COMMIT);
         qCDebug(lcLauncher)
-            << "Git refspec                : " << BuildConfig.GIT_REFSPEC;
+            << "Git refspec                : " << QString::fromUtf8(BuildConfig.GIT_REFSPEC);
         if (adjusted_by.size())
         {
             qCDebug(lcLauncher)
@@ -634,12 +635,12 @@ Application::Application(int& argc, char** argv)
     // Initialize application settings
     {
         m_d->m_settings =
-            std::make_shared<SettingsObject>(BuildConfig.LAUNCHER_CONFIGFILE);
+            std::make_shared<SettingsObject>(QString::fromUtf8(BuildConfig.LAUNCHER_CONFIGFILE));
         auto& settings_obj = m_d->m_settings;
         // Updates
         // Multiple channels are separated by spaces
         settings_obj->registerSetting(u"UpdateChannel"_s,
-                                      BuildConfig.VERSION_CHANNEL);
+                                      QString::fromUtf8(BuildConfig.VERSION_CHANNEL));
 
         // Theming
         settings_obj->registerSetting(u"IconTheme"_s, u"pe_colored"_s);
@@ -1346,7 +1347,7 @@ void Application::performMainStartupAction()
         m_d->m_settings->get(u"FlameKeyShouldBeFetchedOnStartup"_s).toBool();
     do
     {
-        if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty() ||
+        if (BuildConfig.FLAME_API_KEY_API_URL.empty() ||
             !prefer_startup_flame_fetch ||
             (capabilities() & Capability::SupportsFlame))
         {
@@ -1933,6 +1934,24 @@ void Application::saveInstanceIcon(const QString& key, const QString& path,
     }
 }
 
+void Application::importInstanceIcon(const QString& root, const QString& key)
+{
+    if (!m_d || !m_d->m_icons)
+    {
+        return;
+    }
+    const QString import_icon_path = IconUtils::findBestIconIn(root, key);
+    if (!QFile::exists(import_icon_path))
+    {
+        return;
+    }
+    if (m_d->m_icons->iconFileExists(key))
+    {
+        m_d->m_icons->deleteIcon(key);
+    }
+    m_d->m_icons->installIcons({import_icon_path});
+}
+
 void Application::requestCloseAllWindows()
 {
     closeAllWindows();
@@ -2462,7 +2481,7 @@ QString Application::getMSAClientID()
         return client_id_override;
     }
 
-    return BuildConfig.MSA_CLIENT_ID;
+    return QString::fromUtf8(BuildConfig.MSA_CLIENT_ID);
 }
 
 QString Application::getFlameAPIKey()
@@ -2474,7 +2493,7 @@ QString Application::getFlameAPIKey()
         return flame_key_override;
     }
 
-    return BuildConfig.FLAME_API_KEY;
+    return QString::fromUtf8(BuildConfig.FLAME_API_KEY);
 }
 
 QString Application::getUserAgent()
@@ -2484,10 +2503,10 @@ QString Application::getUserAgent()
     if (!useragent_override.isEmpty())
     {
         return useragent_override.replace(u"$LAUNCHER_VER"_s,
-                                          BuildConfig.printableVersionString());
+                                          QString::fromUtf8(BuildConfig.printableVersionString()));
     }
 
-    return BuildConfig.USER_AGENT;
+    return QString::fromUtf8(BuildConfig.USER_AGENT);
 }
 
 QString Application::getUserAgentUncached()
@@ -2498,10 +2517,10 @@ QString Application::getUserAgentUncached()
     {
         useragent_override += u" (Uncached)"_s;
         return useragent_override.replace(u"$LAUNCHER_VER"_s,
-                                          BuildConfig.printableVersionString());
+                                          QString::fromUtf8(BuildConfig.printableVersionString()));
     }
 
-    return BuildConfig.USER_AGENT_UNCACHED;
+    return QString::fromUtf8(BuildConfig.USER_AGENT_UNCACHED);
 }
 
 #include "moc_Application.cpp"

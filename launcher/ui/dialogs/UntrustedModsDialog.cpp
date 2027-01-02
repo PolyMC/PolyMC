@@ -20,12 +20,10 @@
 
 #include <QAbstractButton>
 #include <QDialogButtonBox>
-#include <QDir>
-#include <QDirIterator>
 #include <QPushButton>
 #include <QTimer>
 
-#include "FileSystem.h"
+#include "InstanceTask.h"
 
 using namespace Qt::StringLiterals;
 
@@ -55,23 +53,7 @@ void UntrustedModsDialog::enableConfirmation()
 
 QStringList UntrustedModsDialog::collectBundledMods(const QString& gameroot)
 {
-    QStringList untrusted;
-    const QDir mc_dir(gameroot);
-    const QString mods_path = FS::pathCombine(gameroot, u"mods"_s);
-    if (!QDir(mods_path).exists())
-    {
-        return untrusted;
-    }
-
-    QDirIterator it(mods_path, QDir::Files | QDir::NoDotAndDotDot,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext())
-    {
-        const QString file_path = it.next();
-        untrusted.append(mc_dir.relativeFilePath(file_path));
-    }
-    untrusted.sort();
-    return untrusted;
+    return InstanceTask::collectBundledMods(gameroot);
 }
 
 #include "moc_UntrustedModsDialog.cpp"

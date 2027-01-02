@@ -832,7 +832,7 @@ void TranslationsModel::downloadIndex(bool force)
     d->m_index_job.reset(
         new NetJob(u"Translations Index"_s, APPLICATION->network()));
     auto index_task = Net::Request::makeCached(
-        QUrl(BuildConfig.TRANSLATIONS_BASE_URL + u"index_v2.json"_s), entry);
+        QUrl(QString::fromUtf8(BuildConfig.TRANSLATIONS_BASE_URL) + u"index_v2.json"_s), entry);
     d->m_index_job->addNetAction(std::move(index_task));
     connect(d->m_index_job.get(), &NetJob::failed, this,
             &TranslationsModel::indexFailed);
@@ -887,7 +887,7 @@ void TranslationsModel::downloadTranslation(const QString& key)
     entry->setStale(true);
 
     auto download = Net::Request::makeCached(
-        QUrl(BuildConfig.TRANSLATIONS_BASE_URL + language->file_name), entry);
+        QUrl(QString::fromUtf8(BuildConfig.TRANSLATIONS_BASE_URL) + language->file_name), entry);
     const QByteArray raw_hash =
         QByteArray::fromHex(language->file_sha1.toLatin1());
     download->addValidator(

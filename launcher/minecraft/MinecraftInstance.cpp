@@ -395,7 +395,7 @@ void MinecraftInstance::setName(const QString& value)
 QString MinecraftInstance::windowTitle() const
 {
     static const QRegularExpression whitespace_regex(u"\\s+"_s);
-    return BuildConfig.LAUNCHER_NAME + u": "_s +
+    return QString::fromUtf8(BuildConfig.LAUNCHER_NAME) + u": "_s +
            name().replace(whitespace_regex, u" "_s);
 }
 

@@ -258,7 +258,7 @@ Result<> MojangVersionFormat::readVersionProperties(const QJsonObject& in,
                             "It might not work properly!")
                     .arg(out->minimumLauncherVersion)
                     .arg(g_current_minimum_launcher_version)
-                    .arg(BuildConfig.LAUNCHER_NAME));
+                    .arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
         }
     }
 

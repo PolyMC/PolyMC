@@ -3,6 +3,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
@@ -147,6 +148,47 @@ void InstanceTask::schedulePackFileRemoval(const QString& base_root,
             out.append(*resolved);
         }
     }
+}
+
+QStringList InstanceTask::collectBundledMods(const QString& gameroot)
+{
+    QStringList untrusted;
+    const QDir mc_dir(gameroot);
+    const QString mods_path = FS::pathCombine(gameroot, u"mods"_s);
+    if (!QDir(mods_path).exists())
+    {
+        return untrusted;
+    }
+
+    QDirIterator it(mods_path, QDir::Files | QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        const QString file_path = it.next();
+        untrusted.append(mc_dir.relativeFilePath(file_path));
+    }
+    untrusted.sort();
+    return untrusted;
+}
+
+ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
+    const QString& versionname) const
+{
+    if (m_prompt_handler)
+    {
+        return m_prompt_handler->askExistingInstanceUpdate(versionname);
+    }
+    return ExistingInstanceAction::CreateNew;
+}
+
+InstanceNameChange InstanceTask::promptChangeInstanceName(
+    const QString& previous, const QString& updated) const
+{
+    if (m_prompt_handler)
+    {
+        return m_prompt_handler->askChangeInstanceName(previous, updated);
+    }
+    return InstanceNameChange::ShouldKeep;
 }
 
 bool InstanceTask::removeScheduledFiles(const QStringList& files)

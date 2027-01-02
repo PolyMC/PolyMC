@@ -231,8 +231,8 @@ void Technic::ListModel::performSearch()
     if (currentSearchTerm.isEmpty())
     {
         search_url = u"%1trending?build=%2"_s
-                         .arg(BuildConfig.TECHNIC_API_BASE_URL,
-                              BuildConfig.TECHNIC_API_BUILD);
+                         .arg(QString::fromUtf8(BuildConfig.TECHNIC_API_BASE_URL),
+                              QString::fromUtf8(BuildConfig.TECHNIC_API_BUILD));
         searchMode = List;
     }
     else if (currentSearchTerm.startsWith(
@@ -240,14 +240,14 @@ void Technic::ListModel::performSearch()
     {
         search_url = u"https://%1?build=%2"_s.arg(
             QStringView(currentSearchTerm).sliced(7),
-            BuildConfig.TECHNIC_API_BUILD);
+            QString::fromUtf8(BuildConfig.TECHNIC_API_BUILD));
         searchMode = Single;
     }
     else if (currentSearchTerm.startsWith(
                  "https://api.technicpack.net/modpack/"_L1))
     {
         search_url = u"%1?build=%2"_s
-                         .arg(currentSearchTerm, BuildConfig.TECHNIC_API_BUILD);
+                         .arg(currentSearchTerm, QString::fromUtf8(BuildConfig.TECHNIC_API_BUILD));
         searchMode = Single;
     }
     else
@@ -256,7 +256,7 @@ void Technic::ListModel::performSearch()
         // parameter early
         search_url =
             u"%1search?build=%2&q=%3"_s.arg(
-                BuildConfig.TECHNIC_API_BASE_URL, BuildConfig.TECHNIC_API_BUILD,
+                QString::fromUtf8(BuildConfig.TECHNIC_API_BASE_URL), QString::fromUtf8(BuildConfig.TECHNIC_API_BUILD),
                 QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)));
         searchMode = List;
     }

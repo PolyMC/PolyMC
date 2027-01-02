@@ -33,10 +33,11 @@
  *      limitations under the License.
  */
 
-#include <QMessageBox>
 #include <QChar>
+#include <QImage>
 #include <QLabel>
 #include <QList>
+#include <QMessageBox>
 #include <QUrl>
 
 #include "InfoFrame.h"
@@ -51,6 +52,31 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+QPixmap decodeResourcePixmap(const QByteArray& data, QSize size)
+{
+    if (data.isEmpty())
+    {
+        return {};
+    }
+    QImage image = QImage::fromData(data);
+    if (image.isNull())
+    {
+        return {};
+    }
+    constexpr QSize max_size(128, 128);
+    if (image.width() > max_size.width() || image.height() > max_size.height())
+    {
+        image = image.scaled(max_size, Qt::KeepAspectRatio,
+                             Qt::SmoothTransformation);
+    }
+    const QPixmap pixmap = QPixmap::fromImage(image);
+    if (size.isNull())
+    {
+        return pixmap;
+    }
+    return pixmap.scaled(size);
+}
+
 // https://minecraft.wiki/w/Formatting_codes#Color_codes
 QLatin1StringView colorCodeToHex(QChar code)
 {
@@ -202,7 +228,7 @@ void InfoFrame::updateWithResource(Resource* resource)
     {
         setName(renderColorCodes(resource->name()));
         setDescriptionImpl(resource->description(), true);
-        setImage(resource->image({64, 64}));
+        setImage(decodeResourcePixmap(resource->imageData(), {64, 64}));
         return;
     }
 
@@ -234,7 +260,7 @@ void InfoFrame::updateWithResource(Resource* resource)
 
     setName(text);
     setDescriptionImpl(resource->description(), false);
-    setImage(resource->image({64, 64}));
+    setImage(decodeResourcePixmap(resource->imageData(), {64, 64}));
 }
 
 QString InfoFrame::renderColorCodes(const QString& input)

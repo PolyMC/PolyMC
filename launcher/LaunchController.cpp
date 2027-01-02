@@ -554,8 +554,8 @@ void LaunchController::launchInstance()
     // Prepend Version
     m_launcher->prependStep(makeUniqueQObjectPtr<SyncLaunchStep>(
         m_launcher,
-        BuildConfig.LAUNCHER_NAME + u" version: "_s +
-            BuildConfig.printableVersionString() + u"\n\n"_s,
+        QString::fromUtf8(BuildConfig.LAUNCHER_NAME) + u" version: "_s +
+            QString::fromUtf8(BuildConfig.printableVersionString()) + u"\n\n"_s,
         MessageLevel::Launcher));
     m_launcher->start();
 }

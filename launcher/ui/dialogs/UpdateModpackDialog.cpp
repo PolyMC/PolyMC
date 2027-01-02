@@ -22,6 +22,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "InstanceImportTask.h"
+#include "ui/InstancePrompts.h"
 #include "InstanceList.h"
 #include "InstanceTask.h"
 #include "Json.h"
@@ -401,7 +402,7 @@ void UpdateModpackDialog::startFetch()
                 u"UpdateModpack::FTB(%1)"_s.arg(pack_id),
                 APPLICATION->network()));
             m_versions_job->addNetAction(Net::Request::makeByteArray(
-                QUrl(QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
+                QUrl(QString(QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) + u"/modpack/%1"_s)
                          .arg(pack_id))));
             break;
         }
@@ -412,7 +413,7 @@ void UpdateModpackDialog::startFetch()
             m_versions_job.reset(new NetJob(u"UpdateModpack::ATLauncher"_s,
                                             APPLICATION->network()));
             m_versions_job->addNetAction(Net::Request::makeByteArray(
-                QUrl(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                QUrl(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) +
                      u"launcher/json/packsnew.json"_s)));
             break;
         }
@@ -1032,7 +1033,7 @@ void UpdateModpackDialog::onVersionChanged(int index)
     }
     else
     {
-        url = QUrl(QString(BuildConfig.FTB_API_BASE_URL +
+        url = QUrl(QString(QString::fromUtf8(BuildConfig.FTB_API_BASE_URL) +
                            u"/modpack/%1/%2/changelog"_s)
                        .arg(pack_num)
                        .arg(entry.numeric_id));
@@ -1121,7 +1122,8 @@ void UpdateModpackDialog::onUpdateClicked()
             const Modrinth::Source modrinth_source =
                 source ? *source : Modrinth::Source{};
             auto* import_task = new InstanceImportTask(
-                QUrl(entry.download_url, QUrl::TolerantMode), this, true);
+                QUrl(entry.download_url, QUrl::TolerantMode),
+                makeGuiPromptHandler(this), true);
             import_task->setModrinthSource(modrinth_source, effectivePackId(),
                                            entry.version_id);
             task = import_task;
@@ -1130,14 +1132,15 @@ void UpdateModpackDialog::onUpdateClicked()
         case Platform::Flame:
         {
             auto* import_task = new InstanceImportTask(
-                QUrl(entry.download_url, QUrl::TolerantMode), this, true);
+                QUrl(entry.download_url, QUrl::TolerantMode),
+                makeGuiPromptHandler(this), true);
             import_task->setFlamePack(effectivePackId(), entry.version_id);
             task = import_task;
             break;
         }
         case Platform::FTB:
             task = new FTB::PackInstallTask(m_ftb_pack, entry.version_name,
-                                            this);
+                                            makeGuiPromptHandler(this));
             break;
         case Platform::ATLauncher:
         {
@@ -1145,6 +1148,7 @@ void UpdateModpackDialog::onUpdateClicked()
             auto* atl_task = new ATLauncher::PackInstallTask(
                 support, m_atl_pack.name, entry.version_name,
                 ATLauncher::InstallMode::Update);
+            atl_task->setPromptHandler(makeGuiPromptHandler(this));
             support->setParent(atl_task);
             task = atl_task;
             break;
@@ -1156,7 +1160,8 @@ void UpdateModpackDialog::onUpdateClicked()
                 return;
             }
             auto* import_task = new InstanceImportTask(
-                QUrl(entry.download_url, QUrl::TolerantMode), this, true);
+                QUrl(entry.download_url, QUrl::TolerantMode),
+                makeGuiPromptHandler(this), true);
             import_task->setManagedMultiMCPack(u"gtnh"_s, effectivePackId(),
                                                effectivePackName(),
                                                entry.version_name,

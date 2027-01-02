@@ -51,7 +51,6 @@
 #include "FileSystem.h"
 #include "LibraryUtils.h"
 #include "Version.h"
-#include "icons/IconList.h"
 #include "java/JavaUtils.h"
 #include "java/JavaVersion.h"
 #include "launch/LaunchTask.h"

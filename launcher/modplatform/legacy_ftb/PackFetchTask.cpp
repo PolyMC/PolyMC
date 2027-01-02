@@ -74,13 +74,13 @@ void PackFetchTask::fetch()
 
     jobPtr.reset(new NetJob(u"LegacyFTB::ModpackFetch"_s, m_network));
 
-    const QUrl public_packs_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
+    const QUrl public_packs_url(QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) +
                                 u"static/modpacks.xml"_s);
     qCDebug(lcModPlatform) << "Downloading public version info from"
              << public_packs_url.toString();
     jobPtr->addNetAction(Net::Request::makeByteArray(public_packs_url));
 
-    const QUrl third_party_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
+    const QUrl third_party_url(QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) +
                                u"static/thirdparty.xml"_s);
     qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
              << third_party_url.toString();
@@ -99,7 +99,7 @@ void PackFetchTask::fetch()
 void PackFetchTask::fetchPrivate(const QStringList& codes)
 {
     const QString private_pack_base_url =
-        BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1.xml"_s;
+        QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) + u"static/%1.xml"_s;
 
     for (const auto& pack_code : codes)
     {

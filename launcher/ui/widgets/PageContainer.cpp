@@ -376,7 +376,7 @@ void PageContainer::help()
         {
             return;
         }
-        DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg(page_id)));
+        DesktopServices::openUrl(QUrl(QString::fromUtf8(BuildConfig.HELP_URL).arg(page_id)));
     }
 }
 

@@ -441,7 +441,7 @@ std::shared_ptr<SettingsObject> Runtime::settings() const
     {
         ensureDataDirResolved();
         const QString cfg =
-            FS::pathCombine(m_data_dir, BuildConfig.LAUNCHER_CONFIGFILE);
+            FS::pathCombine(m_data_dir, QString::fromUtf8(BuildConfig.LAUNCHER_CONFIGFILE));
         m_settings = std::make_shared<SettingsObject>(cfg);
         registerCoreSettings(*m_settings);
     }
@@ -618,13 +618,13 @@ QString Runtime::getMSAClientID()
 {
     const QString custom =
         settings()->get(u"MSAClientIDOverride"_s).toString();
-    return custom.isEmpty() ? BuildConfig.MSA_CLIENT_ID : custom;
+    return custom.isEmpty() ? QString::fromUtf8(BuildConfig.MSA_CLIENT_ID) : custom;
 }
 
 QString Runtime::getFlameAPIKey()
 {
     const QString custom = settings()->get(u"FlameKeyOverride"_s).toString();
-    return custom.isEmpty() ? BuildConfig.FLAME_API_KEY : custom;
+    return custom.isEmpty() ? QString::fromUtf8(BuildConfig.FLAME_API_KEY) : custom;
 }
 
 QString Runtime::getUserAgent()
@@ -633,9 +633,9 @@ QString Runtime::getUserAgent()
     if (!custom.isEmpty())
     {
         return custom.replace(u"$LAUNCHER_VER"_s,
-                              BuildConfig.printableVersionString());
+                              QString::fromUtf8(BuildConfig.printableVersionString()));
     }
-    return BuildConfig.USER_AGENT;
+    return QString::fromUtf8(BuildConfig.USER_AGENT);
 }
 
 QString Runtime::getUserAgentUncached()
@@ -645,9 +645,9 @@ QString Runtime::getUserAgentUncached()
     {
         custom += u" (Uncached)"_s;
         return custom.replace(u"$LAUNCHER_VER"_s,
-                              BuildConfig.printableVersionString());
+                              QString::fromUtf8(BuildConfig.printableVersionString()));
     }
-    return BuildConfig.USER_AGENT_UNCACHED;
+    return QString::fromUtf8(BuildConfig.USER_AGENT_UNCACHED);
 }
 
 void Runtime::ensureLibrariesDetected()
@@ -674,12 +674,12 @@ LauncherServices::Capabilities Runtime::capabilities() const
     Capabilities caps = None;
     const auto s = settings();
     const QString msa_id = s->get(u"MSAClientIDOverride"_s).toString();
-    if (!msa_id.isEmpty() || !BuildConfig.MSA_CLIENT_ID.isEmpty())
+    if (!msa_id.isEmpty() || !BuildConfig.MSA_CLIENT_ID.empty())
     {
         caps |= SupportsMSA;
     }
     const QString flame_key = s->get(u"FlameKeyOverride"_s).toString();
-    if (!flame_key.isEmpty() || !BuildConfig.FLAME_API_KEY.isEmpty())
+    if (!flame_key.isEmpty() || !BuildConfig.FLAME_API_KEY.empty())
     {
         caps |= SupportsFlame;
     }

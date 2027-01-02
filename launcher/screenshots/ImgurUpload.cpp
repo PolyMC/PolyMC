@@ -50,15 +50,15 @@
 
 #include <utility>
 
-#include "Application.h"
 #include "BuildConfig.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
 ImgurUpload::ImgurUpload(ScreenShot::Ptr shot)
     : NetAction(), m_shot(std::move(shot))
 {
-    setUrl(QUrl(BuildConfig.IMGUR_BASE_URL + "upload.json"_L1));
+    setUrl(QUrl(QString::fromUtf8(BuildConfig.IMGUR_BASE_URL) + "upload.json"_L1));
 }
 
 QString ImgurUpload::initialStatus() const
@@ -69,10 +69,10 @@ QString ImgurUpload::initialStatus() const
 void ImgurUpload::prepareRequest(QNetworkRequest& request)
 {
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgentUncached().toUtf8());
+                      LAUNCHER_SERVICES->getUserAgentUncached().toUtf8());
     request.setRawHeader(
         "Authorization"_ba,
-        u"Client-ID %1"_s.arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
+        u"Client-ID %1"_s.arg(QString::fromUtf8(BuildConfig.IMGUR_CLIENT_ID)).toUtf8());
     request.setRawHeader("Accept"_ba, "application/json"_ba);
 }
 

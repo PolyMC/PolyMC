@@ -8,7 +8,6 @@
 
 #include <optional>
 
-class QIcon;
 class QUrl;
 
 namespace Modrinth
@@ -69,12 +68,8 @@ std::optional<Source> findSourceByHost(const QUrl& url);
 // source whose API it goes to, if that source has one. Empty otherwise.
 QString tokenFor(const QUrl& url);
 
-// The icon the source's website declares, once fetchSourceIcon() got it, a
-// generic one before that
-QIcon sourceIcon(const Source& source);
-// Downloads and caches the icon the source's website declares. Without
-// refresh, only when it isn't cached and wasn't tried yet this session.
-void fetchSourceIcon(const Source& source, bool refresh = false);
+// Cache path for the PNG icon declared by a custom Modrinth source.
+QString sourceIconPath(const Source& source);
 
 }  // namespace Modrinth
 

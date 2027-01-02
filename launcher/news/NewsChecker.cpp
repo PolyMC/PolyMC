@@ -34,7 +34,7 @@
  */
 
 #include "NewsChecker.h"
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Logging.h"
 
 #include <QDebug>
@@ -83,7 +83,8 @@ void NewsChecker::reloadNews()
 
     qCDebug(lcLauncher) << "Reloading news.";
 
-    m_entry = APPLICATION->metacache()->resolveEntry(u"feed"_s, u"feed.xml"_s);
+    m_entry =
+        LAUNCHER_SERVICES->metacache()->resolveEntry(u"feed"_s, u"feed.xml"_s);
     if (!m_entry->isStale())
     {
         rssDownloadFinished();

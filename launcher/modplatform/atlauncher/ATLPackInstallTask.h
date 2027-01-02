@@ -60,8 +60,6 @@
 #include <memory>
 #include <optional>
 
-class QWidget;
-
 namespace ATLauncher
 {
 
@@ -94,11 +92,6 @@ public:
      * Requests a user interaction to display a message.
      */
     virtual void displayMessage(QString message) = 0;
-
-    [[nodiscard]] virtual QWidget* parentWidget() const
-    {
-        return nullptr;
-    }
 };
 
 class PackInstallTask : public InstanceTask

@@ -43,6 +43,7 @@
 
 #include "AtlUserInteractionSupportImpl.h"
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
+#include "ui/InstancePrompts.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/pages/modplatform/ModpackBrowserUi.h"
 #include "ui/widgets/RemoteTextBrowser.h"
@@ -191,12 +192,13 @@ void AtlPage::suggestCurrent()
     auto* support = new AtlUserInteractionSupportImpl(dialog_parent);
     auto* task = new ATLauncher::PackInstallTask(support, selected.name,
                                                  selectedVersion);
+    task->setPromptHandler(makeGuiPromptHandler(dialog_parent));
     support->setParent(task);
     dialog->setSuggestedPack(selected.name, selectedVersion, task);
 
     const QString logo_name = selected.safeName;
     const QString url =
-        QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/images/%1.png"_s)
+        QString(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) + u"launcher/images/%1.png"_s)
             .arg(selected.safeName.toLower());
     const QString path = listModel->logoPath(selected.safeName, url);
     if (!path.isEmpty())

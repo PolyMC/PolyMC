@@ -92,7 +92,7 @@ QUrl assetResourceBaseUrl()
         return resource_override;
     }
 
-    QUrl base_url(BuildConfig.RESOURCE_BASE);
+    QUrl base_url(QString::fromUtf8(BuildConfig.RESOURCE_BASE));
     const QUrl meta_override(
         LAUNCHER_SERVICES->settings()->get(u"MetaURLOverride"_s).toString());
     if (!meta_override.isEmpty() &&

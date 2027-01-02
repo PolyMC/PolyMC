@@ -80,4 +80,13 @@ void InstanceCreationTask::finishCreation(Result<> result)
     emitSucceeded();
 }
 
+bool InstanceCreationTask::promptMissingIndexFile() const
+{
+    if (m_prompt_handler)
+    {
+        return m_prompt_handler->confirmMissingIndexFile();
+    }
+    return true;
+}
+
 #include "moc_InstanceCreationTask.cpp"

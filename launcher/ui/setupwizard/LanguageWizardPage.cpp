@@ -47,7 +47,7 @@ void LanguageWizardPage::retranslate()
 {
     setTitle(tr("Language"));
     setSubTitle(
-        tr("Select the language to use in %1").arg(BuildConfig.LAUNCHER_NAME));
+        tr("Select the language to use in %1").arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
     mainWidget->retranslate();
 }
 

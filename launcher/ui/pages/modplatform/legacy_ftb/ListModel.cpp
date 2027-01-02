@@ -55,7 +55,7 @@ namespace
 {
 QString logoUrl(const QString& logo)
 {
-    return QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1"_s).arg(logo);
+    return QString(QString::fromUtf8(BuildConfig.LEGACY_FTB_CDN_BASE_URL) + u"static/%1"_s).arg(logo);
 }
 }  // namespace
 

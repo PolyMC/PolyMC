@@ -81,7 +81,7 @@ QString getCreditsHtml()
     //: Developers"
     stream << "<h3>"
            << QObject::tr("%1 Developers", "About Credits")
-                  .arg(BuildConfig.LAUNCHER_NAME)
+                  .arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME))
            << "</h3>\n";
     stream << u"<p>LennyMcLennington %1</p>\n"_s
                   .arg(getGitHub(u"LennyMcLennington"_s));
@@ -100,7 +100,7 @@ QString getCreditsHtml()
     //: Contributors"
     stream << "<h3>"
            << QObject::tr("%1 Contributors", "About Credits")
-                  .arg(BuildConfig.LAUNCHER_NAME)
+                  .arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME))
            << "</h3>\n";
     stream << u"<p>DioEgizio %1</p>\n"_s.arg(getGitHub(u"DioEgizio"_s));
     stream << u"<p>flowln %1</p>\n"_s.arg(getGitHub(u"flowln"_s));
@@ -171,7 +171,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 {
     ui->setupUi(this);
 
-    const QString launcher_name = BuildConfig.LAUNCHER_NAME;
+    const QString launcher_name = QString::fromUtf8(BuildConfig.LAUNCHER_NAME);
 
     setWindowTitle(tr("About %1").arg(launcher_name));
 
@@ -187,40 +187,40 @@ AboutDialog::AboutDialog(QWidget* parent)
         QSize(64, 64), devicePixelRatioF()));
     ui->title->setText(launcher_name);
 
-    ui->versionLabel->setText(BuildConfig.printableVersionString());
+    ui->versionLabel->setText(QString::fromUtf8(BuildConfig.printableVersionString()));
 
-    const QString architecture_text = BuildConfig.BUILD_ARCHITECTURE.join(u',');
+    const QString architecture_text = QString::fromUtf8(BuildConfig.BUILD_ARCHITECTURE);
 
     ui->platformLabel->setText(
         BuildConfig.LEGACY_BUILD
             ? tr("Built for %1 %2 (Legacy)")
-                  .arg(BuildConfig.BUILD_PLATFORM, architecture_text)
+                  .arg(QString::fromUtf8(BuildConfig.BUILD_PLATFORM), architecture_text)
             : tr("Built for %1 %2")
-                  .arg(BuildConfig.BUILD_PLATFORM, architecture_text));
+                  .arg(QString::fromUtf8(BuildConfig.BUILD_PLATFORM), architecture_text));
 
-    if (!BuildConfig.GIT_COMMIT.isEmpty())
+    if (!BuildConfig.GIT_COMMIT.empty())
     {
-        ui->commitLabel->setText(tr("Commit: %1").arg(BuildConfig.GIT_COMMIT));
+        ui->commitLabel->setText(tr("Commit: %1").arg(QString::fromUtf8(BuildConfig.GIT_COMMIT)));
     }
     else
     {
         ui->commitLabel->setVisible(false);
     }
 
-    if (!BuildConfig.BUILD_DATE.isEmpty())
+    if (!BuildConfig.BUILD_DATE.empty())
     {
         ui->buildDateLabel->setText(
-            tr("Build date: %1").arg(BuildConfig.BUILD_DATE));
+            tr("Build date: %1").arg(QString::fromUtf8(BuildConfig.BUILD_DATE)));
     }
     else
     {
         ui->buildDateLabel->setVisible(false);
     }
 
-    if (!BuildConfig.VERSION_CHANNEL.isEmpty())
+    if (!BuildConfig.VERSION_CHANNEL.empty())
     {
         ui->channelLabel->setText(
-            tr("Channel: %1").arg(BuildConfig.VERSION_CHANNEL));
+            tr("Channel: %1").arg(QString::fromUtf8(BuildConfig.VERSION_CHANNEL)));
     }
     else
     {
@@ -229,10 +229,10 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     const QString url_text(
         u"<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>"_s);
-    ui->urlLabel->setText(url_text.arg(BuildConfig.LAUNCHER_GIT));
+    ui->urlLabel->setText(url_text.arg(QString::fromUtf8(BuildConfig.LAUNCHER_GIT)));
 
     const QString copyright_text(u"© 2021-2026 %1"_s);
-    ui->copyLabel->setText(copyright_text.arg(BuildConfig.LAUNCHER_COPYRIGHT));
+    ui->copyLabel->setText(copyright_text.arg(QString::fromUtf8(BuildConfig.LAUNCHER_COPYRIGHT)));
 
     connect(ui->closeButton, &QPushButton::clicked, this, &AboutDialog::close);
 

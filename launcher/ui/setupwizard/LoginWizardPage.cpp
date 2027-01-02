@@ -27,6 +27,7 @@
 #include <QVBoxLayout>
 
 #include "Application.h"
+#include "ui/GuiUtil.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "ui/dialogs/MSALoginDialog.h"
@@ -178,7 +179,7 @@ void LoginWizardPage::updateStatus()
 
     if (primary)
     {
-        const QPixmap face = primary->getFace();
+        const QPixmap face = GuiUtil::accountFacePixmap(*primary);
         if (!face.isNull())
         {
             m_avatar_label->setPixmap(face);

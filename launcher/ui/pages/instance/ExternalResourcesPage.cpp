@@ -29,12 +29,14 @@
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/ModAPI.h"
+#include "modplatform/modrinth/ModrinthSource.h"
 #include "tasks/ConcurrentTask.h"
 #include "ui/GuiUtil.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 #include "ui/dialogs/ModUpdateDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "ui/widgets/ModListView.h"
 
 #include <QAction>
@@ -42,12 +44,14 @@
 #include <QDir>
 #include <QEvent>
 #include <QFileInfo>
+#include <QIcon>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QStyledItemDelegate>
 #include <QWidget>
 
 #include <utility>
@@ -56,6 +60,50 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+class ResourceIconDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+    void initStyleOption(QStyleOptionViewItem* option,
+                         const QModelIndex& index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        const QVariant decoration = index.data(Qt::DecorationRole);
+        if (decoration.userType() != QMetaType::QString)
+        {
+            return;
+        }
+        const QString key = decoration.toString();
+        QIcon icon;
+        if (key.startsWith("modrinth-source:"_L1))
+        {
+            const QString api_url = key.sliced(16);
+            auto source = Modrinth::findSource(api_url);
+            if (!source)
+            {
+                source = Modrinth::Source();
+                source->api_url = api_url;
+            }
+            icon = Modrinth::sourceIcon(*source);
+        }
+        else if (key == "modrinth"_L1)
+        {
+            icon = Modrinth::sourceIcon(Modrinth::officialSource());
+        }
+        else if (!key.isEmpty())
+        {
+            icon = APPLICATION->getThemedIcon(key);
+        }
+        if (!icon.isNull())
+        {
+            option->features |= QStyleOptionViewItem::HasDecoration;
+            option->icon = icon;
+        }
+    }
+};
+
 QString pluralLabel(ModPlatform::ResourceType type)
 {
     switch (type)
@@ -228,6 +276,7 @@ ExternalResourcesPage::ExternalResourcesPage(MinecraftInstance* instance,
     m_filter_model->setSourceModel(m_model);
     m_filter_model->setFilterKeyColumn(-1);
     ui->treeView->setModel(m_filter_model);
+    ui->treeView->setItemDelegate(new ResourceIconDelegate(ui->treeView));
 
     ui->treeView->installEventFilter(this);
     ui->treeView->sortByColumn(1, Qt::AscendingOrder);

@@ -48,15 +48,15 @@
 
 #include <utility>
 
-#include "Application.h"
 #include "BuildConfig.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
 ImgurAlbumCreation::ImgurAlbumCreation(QList<ScreenShot::Ptr> screenshots)
     : NetAction(), m_screenshots(std::move(screenshots))
 {
-    setUrl(QUrl(BuildConfig.IMGUR_BASE_URL + "album.json"_L1));
+    setUrl(QUrl(QString::fromUtf8(BuildConfig.IMGUR_BASE_URL) + "album.json"_L1));
 }
 
 QString ImgurAlbumCreation::initialStatus() const
@@ -67,12 +67,12 @@ QString ImgurAlbumCreation::initialStatus() const
 void ImgurAlbumCreation::prepareRequest(QNetworkRequest& request)
 {
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgentUncached().toUtf8());
+                      LAUNCHER_SERVICES->getUserAgentUncached().toUtf8());
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       "application/x-www-form-urlencoded"_ba);
     request.setRawHeader(
         "Authorization"_ba,
-        u"Client-ID %1"_s.arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
+        u"Client-ID %1"_s.arg(QString::fromUtf8(BuildConfig.IMGUR_CLIENT_ID)).toUtf8());
     request.setRawHeader("Accept"_ba, "application/json"_ba);
 }
 

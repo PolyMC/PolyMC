@@ -61,7 +61,7 @@ void LanguageSelectionWidget::retranslate()
 {
     QString text = tr("Don't see your language or the quality is poor?<br/><a "
                       "href=\"%1\">Help us with translations!</a>")
-                       .arg(BuildConfig.TRANSLATIONS_URL);
+                       .arg(QString::fromUtf8(BuildConfig.TRANSLATIONS_URL));
     helpUsLabel->setText(text);
 }
 

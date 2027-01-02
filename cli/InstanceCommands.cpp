@@ -77,7 +77,7 @@ QString resolveGuiExecutable()
 #ifdef Q_OS_WIN32
     const QString name = QStringLiteral(LAUNCHER_GUI_BINARY_NAME ".exe");
 #elif defined(Q_OS_MACOS)
-    const QString name = BuildConfig.LAUNCHER_NAME;
+    const QString name = QString::fromUtf8(BuildConfig.LAUNCHER_NAME);
 #else
     const QString name = QStringLiteral(LAUNCHER_GUI_BINARY_NAME);
 #endif
@@ -197,16 +197,16 @@ int cmdInfo(Runtime& rt, const QStringList& args)
     if (rt.json())
     {
         QJsonObject obj;
-        obj[u"name"_s] = BuildConfig.LAUNCHER_DISPLAYNAME;
-        obj[u"version"_s] = BuildConfig.printableVersionString();
+        obj[u"name"_s] = QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME);
+        obj[u"version"_s] = QString::fromUtf8(BuildConfig.printableVersionString());
         obj[u"dataDir"_s] = rt.dataDir();
         obj[u"running"_s] = running;
         rt.printJson(obj);
     }
     else
     {
-        rt.printLine(u"%1 %2"_s.arg(BuildConfig.LAUNCHER_DISPLAYNAME,
-                                    BuildConfig.printableVersionString()));
+        rt.printLine(u"%1 %2"_s.arg(QString::fromUtf8(BuildConfig.LAUNCHER_DISPLAYNAME),
+                                    QString::fromUtf8(BuildConfig.printableVersionString())));
         rt.printLine(u"Data dir: %1"_s.arg(rt.dataDir()));
         rt.printLine(u"Running:  %1"_s.arg(running ? u"yes"_s : u"no"_s));
     }

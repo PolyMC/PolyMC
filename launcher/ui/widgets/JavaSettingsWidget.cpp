@@ -220,7 +220,7 @@ JavaSettingsWidget::ValidationStatus JavaSettingsWidget::validate()
                        "\n\n"
                        "You can change the Java version in the settings "
                        "later.\n")
-                        .arg(BuildConfig.LAUNCHER_NAME),
+                        .arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME)),
                     QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No,
                     QMessageBox::NoButton)
                     ->exec();

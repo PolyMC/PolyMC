@@ -93,6 +93,8 @@
 #include <net/Mode.h>
 #include <news/NewsChecker.h>
 #include <news/NewsEntry.h>
+#include "ui/GuiUtil.h"
+#include "ui/InstancePrompts.h"
 #include <settings/SettingsObject.h>
 #include <tools/BaseProfiler.h>
 #include <updater/ExternalUpdater.h>
@@ -253,7 +255,7 @@ public:
             QString result = QApplication::translate("MainWindow", m_text);
             if (result.contains("%1"_L1))
             {
-                result = result.arg(BuildConfig.LAUNCHER_NAME);
+                result = result.arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
             }
             m_contained->setText(result);
         }
@@ -262,7 +264,7 @@ public:
             QString result = QApplication::translate("MainWindow", m_tooltip);
             if (result.contains("%1"_L1))
             {
-                result = result.arg(BuildConfig.LAUNCHER_NAME);
+                result = result.arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
             }
             m_contained->setToolTip(result);
         }
@@ -496,7 +498,7 @@ public:
         connect(actionUndoTrashInstance, &QAction::triggered, window,
                 &MainWindow::undoTrashInstance);
 
-        if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
+        if (!BuildConfig.BUG_TRACKER_URL.empty())
         {
             initUrlAction(
                 actionReportBug, window, u"actionReportBug"_s,
@@ -504,25 +506,25 @@ public:
                 QT_TRANSLATE_NOOP(
                     "MainWindow",
                     "Open the bug tracker to report a bug with %1."),
-                BuildConfig.BUG_TRACKER_URL, u"bug"_s);
+                QString::fromUtf8(BuildConfig.BUG_TRACKER_URL), u"bug"_s);
         }
 
-        if (!BuildConfig.DISCORD_URL.isEmpty())
+        if (!BuildConfig.DISCORD_URL.empty())
         {
             initUrlAction(
                 actionDISCORD, window, u"actionDISCORD"_s,
                 QT_TRANSLATE_NOOP("MainWindow", "&Discord Guild"),
                 QT_TRANSLATE_NOOP("MainWindow", "Open %1 Discord guild."),
-                BuildConfig.DISCORD_URL, u"discord"_s);
+                QString::fromUtf8(BuildConfig.DISCORD_URL), u"discord"_s);
         }
 
-        if (!BuildConfig.SUBREDDIT_URL.isEmpty())
+        if (!BuildConfig.SUBREDDIT_URL.empty())
         {
             initUrlAction(
                 actionREDDIT, window, u"actionREDDIT"_s,
                 QT_TRANSLATE_NOOP("MainWindow", "Sub&reddit"),
                 QT_TRANSLATE_NOOP("MainWindow", "Open %1 subreddit."),
-                BuildConfig.SUBREDDIT_URL, u"reddit-alien"_s);
+                QString::fromUtf8(BuildConfig.SUBREDDIT_URL), u"reddit-alien"_s);
         }
 
         initAction(actionAbout, window, u"actionAbout"_s,
@@ -585,17 +587,17 @@ public:
         QMenu* toolbar_help_menu = new QMenu(window);
         toolbar_help_menu->setToolTipsVisible(true);
 
-        if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
+        if (!BuildConfig.BUG_TRACKER_URL.empty())
         {
             toolbar_help_menu->addAction(actionReportBug);
         }
 
-        if (!BuildConfig.DISCORD_URL.isEmpty())
+        if (!BuildConfig.DISCORD_URL.empty())
         {
             toolbar_help_menu->addAction(actionDISCORD);
         }
 
-        if (!BuildConfig.SUBREDDIT_URL.isEmpty())
+        if (!BuildConfig.SUBREDDIT_URL.empty())
         {
             toolbar_help_menu->addAction(actionREDDIT);
         }
@@ -686,15 +688,15 @@ public:
         helpMenu->addAction(actionOpenWiki);
         helpMenu->addAction(actionNewsMenuBar);
         helpMenu->addSeparator();
-        if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
+        if (!BuildConfig.BUG_TRACKER_URL.empty())
         {
             helpMenu->addAction(actionReportBug);
         }
-        if (!BuildConfig.DISCORD_URL.isEmpty())
+        if (!BuildConfig.DISCORD_URL.empty())
         {
             helpMenu->addAction(actionDISCORD);
         }
-        if (!BuildConfig.SUBREDDIT_URL.isEmpty())
+        if (!BuildConfig.SUBREDDIT_URL.empty())
         {
             helpMenu->addAction(actionREDDIT);
         }
@@ -719,7 +721,7 @@ public:
         initUrlAction(actionOpenWiki, window, u"actionOpenWiki"_s,
                       QT_TRANSLATE_NOOP("MainWindow", "%1 &Help"),
                       QT_TRANSLATE_NOOP("MainWindow", "Open the %1 wiki"),
-                      BuildConfig.HELP_URL.arg(QString()));
+                      QString::fromUtf8(BuildConfig.HELP_URL).arg(QString()));
 
         initAction(actionNewsMenuBar, window, u"actionNewsMenuBar"_s,
                    QT_TRANSLATE_NOOP("MainWindow", "%1 &News"),
@@ -1041,7 +1043,7 @@ public:
         window->setWindowIcon(APPLICATION->getThemedIcon(u"logo"_s));
         window->setWindowTitle(APPLICATION->applicationDisplayName());
 #ifndef QT_NO_ACCESSIBILITY
-        window->setAccessibleName(BuildConfig.LAUNCHER_NAME);
+        window->setAccessibleName(QString::fromUtf8(BuildConfig.LAUNCHER_NAME));
 #endif
 
         createMainToolbarActions(window);
@@ -1211,7 +1213,7 @@ MainWindow::MainWindow(QWidget* parent)
     // Add the news label to the news toolbar.
     {
         m_newsChecker = new NewsChecker(APPLICATION->network(),
-                                        BuildConfig.NEWS_RSS_URL, this);
+                                        QString::fromUtf8(BuildConfig.NEWS_RSS_URL), this);
         newsLabel = new QToolButton();
         newsLabel->setObjectName(QStringLiteral("newsLabel"));
         newsLabel->setIcon(APPLICATION->getThemedIcon(u"news"_s));
@@ -1511,7 +1513,7 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
     {
         const auto group = view->groupNameAt(pos);
 
-        QAction* header_action = new QAction(BuildConfig.LAUNCHER_NAME, &menu);
+        QAction* header_action = new QAction(QString::fromUtf8(BuildConfig.LAUNCHER_NAME), &menu);
         header_action->setEnabled(false);
 
         QAction* create_instance_action =
@@ -1775,7 +1777,7 @@ void MainWindow::repopulateAccountsMenu()
                 action->setChecked(true);
             }
 
-            const auto face = account->getFace();
+            const auto face = GuiUtil::accountFacePixmap(*account);
             if (!face.isNull())
             {
                 action->setIcon(face);
@@ -1890,7 +1892,7 @@ void MainWindow::defaultAccountChanged()
         const QString profile_label =
             profileInUseFilter(account->profileName(), account->isInUse());
         accountMenuButton->setText(profile_label);
-        const auto face = account->getFace();
+        const auto face = GuiUtil::accountFacePixmap(*account);
         if (face.isNull())
         {
             accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
@@ -2337,7 +2339,7 @@ void MainWindow::onActionCreateShortcutTriggered()
             : quoteDesktopExecArg(executable_path);
     QString desktop_name = name;
     desktop_name.replace(u'\r', u' ').replace(u'\n', u' ');
-    QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
+    QString icon_name = QString::fromUtf8(BuildConfig.LAUNCHER_DESKTOPFILENAME);
     if (icon_name.endsWith(".desktop"_L1))
     {
         icon_name.chop(8);
@@ -2615,7 +2617,8 @@ void MainWindow::onActionUpdateInstanceFromFileTriggered()
         return;
     }
 
-    auto* import_task = new InstanceImportTask(url, this);
+    auto* import_task =
+        new InstanceImportTask(url, makeGuiPromptHandler(this));
     import_task->setName(instance->name());
     import_task->setIcon(instance->iconKey());
     import_task->setTargetInstanceId(instance->id());
@@ -2911,7 +2914,7 @@ void MainWindow::checkInstancePathForProblems()
             tr("You have now two options: <br/>"
                " - change the instance folder in the settings <br/>"
                " - move this installation of %1 to a different folder")
-                .arg(BuildConfig.LAUNCHER_NAME));
+                .arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }

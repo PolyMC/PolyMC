@@ -80,8 +80,8 @@
 #include "tasks/Task.h"
 
 #include "BuildConfig.h"
-#include "Application.h"
 #include "InstanceList.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
@@ -450,19 +450,18 @@ void PackInstallTask::executeTask()
     if (m_explicit_target)
     {
         m_target_instance =
-            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+            LAUNCHER_SERVICES->instances()->getInstanceById(m_target_instance_id);
         if (!m_target_instance)
         {
             emitFailed(tr("Target instance no longer exists."));
             return;
         }
     }
-    else if (auto existing = APPLICATION->instances()->findManagedPackInstance(
+    else if (auto existing = LAUNCHER_SERVICES->instances()->findManagedPackInstance(
                  u"atlauncher"_s, m_pack_safe_name,
                  {m_pack_name, originalName()}))
     {
         const auto action = promptExistingInstanceUpdate(
-            m_support ? m_support->parentWidget() : nullptr,
             existing->getManagedPackVersionName());
         if (action == ExistingInstanceAction::Cancel)
         {
@@ -481,8 +480,8 @@ void PackInstallTask::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"ATLauncher::VersionFetch"_s,
-                                                APPLICATION->network());
-    const QString search_url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                                                LAUNCHER_SERVICES->network());
+    const QString search_url = QString(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) +
                                        u"packs/%1/versions/%2/Configs.json"_s)
                                    .arg(m_pack_safe_name)
                                    .arg(m_version_name);
@@ -612,7 +611,7 @@ void PackInstallTask::preloadMetadata()
     QList<Task*> tasks;
     for (const auto& uid : std::as_const(list_uids))
     {
-        const auto vlist = APPLICATION->metadataIndex()->get(uid);
+        const auto vlist = LAUNCHER_SERVICES->metadataIndex()->get(uid);
         if (!vlist->isLoaded())
         {
             if (auto* task = vlist->getLoadTask())
@@ -693,7 +692,7 @@ void PackInstallTask::onMetaListsLoaded()
     QList<Task*> tasks;
     for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
     {
-        const auto vlist = APPLICATION->metadataIndex()->get(uid);
+        const auto vlist = LAUNCHER_SERVICES->metadataIndex()->get(uid);
         if (!vlist->hasVersion(version))
         {
             continue;
@@ -993,7 +992,7 @@ Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
     if (m_version.loader.recommended || m_version.loader.latest ||
         m_version.loader.choose)
     {
-        const auto vlist = APPLICATION->metadataIndex()->get(uid);
+        const auto vlist = LAUNCHER_SERVICES->metadataIndex()->get(uid);
 
         if (m_version.loader.recommended || m_version.loader.latest)
         {
@@ -1214,7 +1213,7 @@ Result<> PackInstallTask::createLibrariesComponent(const QString& root,
         switch (lib.download)
         {
             case DownloadType::Server:
-                library->setAbsoluteUrl(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                library->setAbsoluteUrl(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) +
                                         lib.url);
                 break;
             case DownloadType::Direct:
@@ -1379,17 +1378,17 @@ void PackInstallTask::installConfigs()
                            << QThread::currentThreadId();
     setStatus(tr("Downloading configs"));
     jobPtr.reset(
-        new NetJob(u"ATLauncher::ConfigDownload"_s, APPLICATION->network()));
+        new NetJob(u"ATLauncher::ConfigDownload"_s, LAUNCHER_SERVICES->network()));
     jobPtr->setStatusSubject(tr("Downloading configs"));
 
     const auto path =
         u"Configs/%1/%2.zip"_s.arg(m_pack_safe_name).arg(m_version_name);
-    const QString url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+    const QString url = QString(QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) +
                                 u"packs/%1/versions/%2/Configs.zip"_s)
                             .arg(m_pack_safe_name)
                             .arg(m_version_name);
     const auto entry =
-        APPLICATION->metacache()->resolveEntry(u"ATLauncherPacks"_s, path);
+        LAUNCHER_SERVICES->metacache()->resolveEntry(u"ATLauncherPacks"_s, path);
     entry->setStale(true);
 
     auto download = Net::Request::makeCached(QUrl(url), entry);
@@ -1534,7 +1533,7 @@ void PackInstallTask::downloadMods()
 
     jarmods.clear();
     jobPtr.reset(
-        new NetJob(u"ATLauncher::ModDownload"_s, APPLICATION->network()));
+        new NetJob(u"ATLauncher::ModDownload"_s, LAUNCHER_SERVICES->network()));
     jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     for (const auto& mod : std::as_const(m_version.mods))
     {
@@ -1554,7 +1553,7 @@ void PackInstallTask::downloadMods()
         switch (mod.download)
         {
             case DownloadType::Server:
-                url = BuildConfig.ATL_DOWNLOAD_SERVER_URL + mod.url;
+                url = QString::fromUtf8(BuildConfig.ATL_DOWNLOAD_SERVER_URL) + mod.url;
                 break;
             case DownloadType::Browser:
                 emitFailed(
@@ -1592,7 +1591,7 @@ void PackInstallTask::downloadMods()
                 }
             }
 
-            const auto entry = APPLICATION->metacache()->resolveEntry(
+            const auto entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
                 u"ATLauncherPacks"_s, cache_name);
             if (mod.md5.isEmpty())
             {
@@ -1623,7 +1622,7 @@ void PackInstallTask::downloadMods()
                 return;
             }
 
-            const auto entry = APPLICATION->metacache()->resolveEntry(
+            const auto entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
                 u"ATLauncherPacks"_s, cache_name);
             if (mod.md5.isEmpty())
             {
@@ -1698,7 +1697,7 @@ void PackInstallTask::downloadMods()
             }
 
             // Download after Forge handling, to avoid downloading Forge twice.
-            const auto entry = APPLICATION->metacache()->resolveEntry(
+            const auto entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
                 u"ATLauncherPacks"_s, cache_name);
             if (mod.md5.isEmpty())
             {
@@ -1878,10 +1877,8 @@ void PackInstallTask::install()
             m_target_instance->getManagedPackVersionName();
         if (!old_version.isEmpty() &&
             m_target_instance->name().contains(old_version) &&
-            askForChangingInstanceName(
-                m_support ? m_support->parentWidget() : nullptr,
-                m_target_instance->name(),
-                name()) == InstanceNameChange::ShouldChange)
+            promptChangeInstanceName(m_target_instance->name(), name()) ==
+                InstanceNameChange::ShouldChange)
         {
             instance.setName(name());
             m_target_instance->setName(name());
@@ -1919,7 +1916,7 @@ void PackInstallTask::install()
 static Meta::VersionPtr getComponentVersion(const QString& uid,
                                             const QString& version)
 {
-    const auto vlist = APPLICATION->metadataIndex()->get(uid);
+    const auto vlist = LAUNCHER_SERVICES->metadataIndex()->get(uid);
     if (!vlist->hasVersion(version))
     {
         return {};

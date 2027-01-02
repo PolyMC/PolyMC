@@ -1,12 +1,16 @@
 #pragma once
 
 #include <QFont>
+#include <QPixmap>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
+class MinecraftAccount;
+
 namespace GuiUtil
 {
+QPixmap accountFacePixmap(const MinecraftAccount& account);
 QFont consoleFont();
 QString fetchFlameKey(QWidget* parent = nullptr);
 QString uploadPaste(const QString& text, QWidget* parent);

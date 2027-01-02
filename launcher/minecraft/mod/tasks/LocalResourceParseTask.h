@@ -27,7 +27,6 @@
 
 #include <QByteArray>
 #include <QFileInfo>
-#include <QImage>
 #include <QJsonValue>
 #include <QObject>
 #include <QString>
@@ -53,7 +52,7 @@ struct PackData
     QString description;
     bool has_description = false;
 
-    QImage image;
+    QByteArray image_data;
 };
 
 QString processComponent(const QJsonValue& value, bool strikethrough = false,

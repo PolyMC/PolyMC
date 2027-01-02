@@ -55,7 +55,8 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
-#include <QWidget>
+
+#include <memory>
 
 namespace FTB
 {
@@ -65,8 +66,9 @@ class PackInstallTask final : public InstanceTask
     Q_OBJECT
 
 public:
-    explicit PackInstallTask(const Modpack& pack, QString version,
-                             QWidget* parent = nullptr);
+    explicit PackInstallTask(
+        const Modpack& pack, QString version,
+        std::shared_ptr<InstancePromptHandler> prompts = {});
     ~PackInstallTask() override;
 
     bool canAbort() const override
@@ -120,9 +122,6 @@ private:
     QFuture<Result<>> m_copy_future;
     QFutureWatcher<Result<>> m_copy_future_watcher;
     TransferProgressReporter m_progress_reporter;
-
-    // FIXME: nuke
-    QPointer<QWidget> m_parent;
 };
 
 }  // namespace FTB

@@ -104,9 +104,10 @@ public:
 
     qint64 timeSinceStart() const;
 
-    QIcon getThemedIcon(const QString& name) override;
+    QIcon getThemedIcon(const QString& name);
     void saveInstanceIcon(const QString& key, const QString& path,
                           const char* format) override;
+    void importInstanceIcon(const QString& root, const QString& key) override;
     void requestCloseAllWindows() override;
     void requestShowMainWindow() override;
 

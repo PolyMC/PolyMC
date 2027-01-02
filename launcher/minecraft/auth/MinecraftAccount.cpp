@@ -46,8 +46,6 @@
 
 #include <QDebug>
 
-#include <QPainter>
-
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
 #include "tasks/Task.h"
@@ -172,23 +170,6 @@ QJsonObject MinecraftAccount::saveToJson() const
 AccountState MinecraftAccount::accountState() const
 {
     return data->accountState;
-}
-
-QPixmap MinecraftAccount::getFace() const
-{
-    QPixmap skin_texture;
-    if (!skin_texture.loadFromData(data->minecraftProfile.skin.data, "PNG"))
-    {
-        return QPixmap();
-    }
-    QPixmap skin(8, 8);
-    skin.fill(Qt::transparent);
-    {
-        QPainter painter(&skin);
-        painter.drawPixmap(0, 0, skin_texture, 8, 8, 8, 8);
-        painter.drawPixmap(0, 0, skin_texture, 40, 8, 8, 8);
-    }
-    return skin.scaled(64, 64, Qt::KeepAspectRatio);
 }
 
 AccountTask* MinecraftAccount::startTask(AccountTask* task)

@@ -3,9 +3,9 @@
 
 #include "modplatform/flame/PackManifest.h"
 
-#include "Application.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
+#include "LauncherServices.h"
 #include <pmc/Result.h>
 
 #include "minecraft/InstanceContentClassifier.h"
@@ -21,17 +21,11 @@
 
 #include "settings/SettingsObject.h"
 
-#include "ui/dialogs/ScrollMessageBox.h"
-#include "ui/dialogs/CustomMessageBox.h"
-#include "ui/dialogs/UntrustedModsDialog.h"
-
-#include <QAbstractButton>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QList>
-#include <QMessageBox>
 #include <QPointer>
 #include <QUrl>
 
@@ -104,14 +98,17 @@ bool FlameCreationTask::promptForUntrustedMods()
     const QString minecraft_path =
         FS::pathCombine(m_stagingPath, InstanceTask::gameDirName(m_instance.get()));
     const QStringList untrusted_mods =
-        UntrustedModsDialog::collectBundledMods(minecraft_path);
+        InstanceTask::collectBundledMods(minecraft_path);
     if (untrusted_mods.isEmpty())
     {
         return true;
     }
 
-    UntrustedModsDialog dialog(untrusted_mods, m_parent);
-    return dialog.exec() == QDialog::Accepted;
+    if (m_prompt_handler)
+    {
+        return m_prompt_handler->confirmUntrustedMods(untrusted_mods);
+    }
+    return true;
 }
 
 void FlameCreationTask::stopSubtasks()
@@ -152,7 +149,7 @@ bool FlameCreationTask::abort()
 
 void FlameCreationTask::startUpdate()
 {
-    auto* instance_list = APPLICATION->instances();
+    auto* instance_list = LAUNCHER_SERVICES->instances();
     m_explicit_target = !m_target_instance_id.isEmpty();
 
     InstancePtr instance;
@@ -189,7 +186,7 @@ void FlameCreationTask::startUpdate()
     if (!m_explicit_target)
     {
         const auto action = promptExistingInstanceUpdate(
-            m_parent, instance->getManagedPackVersionName());
+            instance->getManagedPackVersionName());
         if (action == ExistingInstanceAction::CreateNew)
         {
             finishUpdate(UpdateOutcome::NeedsCreation);
@@ -277,7 +274,7 @@ void FlameCreationTask::startUpdate()
             m_instance = instance;
             setTargetInstanceId(instance->id());
             m_mod_id_resolver.reset(new Flame::FileResolvingTask(
-                APPLICATION->network(), old_pack, false));
+                LAUNCHER_SERVICES->network(), old_pack, false));
             setStatus(tr("Checking old pack files"));
             setProgressFormat(QString());
             setProgress(0, 0);
@@ -291,7 +288,7 @@ void FlameCreationTask::startUpdate()
             return;
         }
     }
-    else if (!promptMissingIndexFile(m_parent))
+    else if (!promptMissingIndexFile())
     {
         m_abort = true;
         emitAborted();
@@ -387,49 +384,11 @@ void FlameCreationTask::startCreation()
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
         if (!FS::isPathInside(m_stagingPath, override_path, true))
         {
-            const QPointer<QMessageBox> warning_dialog =
-                CustomMessageBox::selectable(
-                    m_parent, tr("Dangerous Path Override!"),
-                    tr("This pack has an override path located outside of its "
-                       "dedicated directory "
-                       "(%1). This is DANGEROUS! You should only proceed if "
-                       "you are 100% POSITIVE this "
-                       "is safe.")
-                        .arg(override_absolute),
-                    QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No,
-                    QMessageBox::No);
-            warning_dialog->button(QMessageBox::Yes)
-                ->setText(tr("I know what I'm doing"));
-            warning_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
-
-            warning_dialog->exec();
-
-            if (!warning_dialog || warning_dialog->clickedButton() !=
-                                       warning_dialog->button(QMessageBox::Yes))
-            {
-                m_abort = true;
-                emitAborted();
-                return;
-            }
-
-            const QPointer<QMessageBox> confirm_dialog =
-                CustomMessageBox::selectable(
-                    m_parent, tr("Are you really sure?!"),
-                    tr("The override path (%1) is outside of its dedicated "
-                       "directory (%2). "
-                       "This is a security risk! Are you sure you want to "
-                       "continue?")
-                        .arg(override_absolute, staging_absolute),
-                    QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No,
-                    QMessageBox::No);
-            confirm_dialog->button(QMessageBox::Yes)
-                ->setText(tr("Yes, I'm sure"));
-            confirm_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
-
-            confirm_dialog->exec();
-
-            if (!confirm_dialog || confirm_dialog->clickedButton() !=
-                                       confirm_dialog->button(QMessageBox::Yes))
+            const bool allow_override =
+                m_prompt_handler &&
+                m_prompt_handler->confirmDangerousOverridePath(
+                    override_absolute, staging_absolute);
+            if (!allow_override)
             {
                 m_abort = true;
                 emitAborted();
@@ -567,7 +526,7 @@ void FlameCreationTask::startCreation()
 
         if (!m_instance)
         {
-            if (m_instIcon != "default"_L1)
+            if (!m_instIcon.isEmpty() && m_instIcon != "default"_L1)
             {
                 instance.setIconKey(m_instIcon);
             }
@@ -587,7 +546,7 @@ void FlameCreationTask::startCreation()
                     instance.setIconKey(u"flame"_s);
                 }
             }
-            instance.setName(name());
+            instance.setName(name().isEmpty() ? m_pack.name : name());
         }
 
         const QString jar_mods_path = FS::pathCombine(
@@ -619,7 +578,7 @@ void FlameCreationTask::startCreation()
     }
 
     m_mod_id_resolver.reset(
-        new Flame::FileResolvingTask(APPLICATION->network(), m_pack));
+        new Flame::FileResolvingTask(LAUNCHER_SERVICES->network(), m_pack));
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::finished, this,
             &FlameCreationTask::onModIdsResolved);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::progress, this,
@@ -651,42 +610,32 @@ void FlameCreationTask::onModIdsResolved()
 
     if (resolver->wasSuccessful())
     {
-        QString text;
-        QList<QUrl> urls;
+        QList<BlockedDownload> blocked;
         for (const auto& result : resolver->getResults().files)
         {
             if (!result.resolved || result.url.isEmpty())
             {
-                const QString display_name =
-                    !result.targetFolder.isEmpty() &&
-                            result.targetFolder != "mods"_L1
-                        ? u"%1 (%2)"_s.arg(result.fileName, result.targetFolder)
-                        : result.fileName;
-                text += u"%1: <a href=\"%2\">%2</a><br/>"_s.arg(
-                    display_name.toHtmlEscaped(),
-                    result.websiteUrl.toHtmlEscaped());
-                urls.append(QUrl(result.websiteUrl));
+                blocked.append(
+                    {result.fileName, result.targetFolder, {}, result.websiteUrl});
             }
         }
 
         bool should_download = true;
-        if (!urls.isEmpty())
+        if (!blocked.isEmpty())
         {
             qCWarning(lcModPlatform)
-                << "Blocked mods found, displaying mod list";
+                << "Blocked mods found, requesting confirmation";
 
             QPointer<FlameCreationTask> self(this);
-            QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
-                m_parent, tr("Blocked mods found"),
-                tr("The following mods were blocked on third party "
-                   "launchers.<br/>"
-                   "You will need to manually download them and add them to "
-                   "the modpack"),
-                text, urls);
-            message_dialog->setModal(true);
-
-            should_download = message_dialog->exec();
-            delete message_dialog;
+            should_download =
+                m_prompt_handler &&
+                m_prompt_handler->confirmBlockedDownloads(
+                    tr("Blocked mods found"),
+                    tr("The following mods were blocked on third party "
+                       "launchers.<br/>"
+                       "You will need to manually download them and add them to "
+                       "the modpack"),
+                    blocked);
             if (!self || !isRunning())
             {
                 return;
@@ -716,7 +665,7 @@ void FlameCreationTask::setupDownloadJob()
 {
     m_unclassified_downloads.clear();
     auto files_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDownload"_s,
-                                                  APPLICATION->network());
+                                                  LAUNCHER_SERVICES->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString game_dir = InstanceTask::gameDirName(m_instance.get());
     const QString minecraft_dir = FS::pathCombine(m_stagingPath, game_dir);
@@ -912,7 +861,9 @@ void FlameCreationTask::onFilesJobFinished()
     setAbortable(false);
     reclassifyUnclassifiedDownloads();
 
-    if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
+    if (!LAUNCHER_SERVICES->settings()
+             ->get(u"ModMetadataDisabled"_s)
+             .toBool())
     {
         m_current_task = ModpackMetadata::createTask(
             QDir(FS::pathCombine(m_stagingPath,
@@ -973,8 +924,7 @@ void FlameCreationTask::finalizeCreation()
         if (!m_explicit_target && !old_version.isEmpty() &&
             m_instance->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, m_instance->name(),
-                                           name()) ==
+            if (promptChangeInstanceName(m_instance->name(), name()) ==
                 InstanceNameChange::ShouldChange)
             {
                 m_instance->setName(name());

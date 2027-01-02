@@ -35,113 +35,53 @@
  */
 
 #include "BuildConfig.h"
-#include <QObject>
-#include <QSysInfo>
 
-using namespace Qt::StringLiterals;
+constinit const Config BuildConfig{
+    .LAUNCHER_NAME = "@Launcher_Name@",
+    .LAUNCHER_DISPLAYNAME = "@Launcher_DisplayName@",
+    .LAUNCHER_COPYRIGHT = "@Launcher_Copyright@",
+    .LAUNCHER_DOMAIN = "@Launcher_Domain@",
+    .LAUNCHER_CONFIGFILE = "@Launcher_ConfigFile@",
+    .LAUNCHER_GIT = "@Launcher_Git@",
+    .LAUNCHER_DESKTOPFILENAME = "@Launcher_DesktopFileName@",
 
-const Config BuildConfig;
+    .VERSION_MAJOR = @Launcher_VERSION_MAJOR@,
+    .VERSION_MINOR = @Launcher_VERSION_MINOR@,
+    .VERSION_STRING = "@Launcher_VERSION_STRING@",
+    .PRINTABLE_VERSION_STRING = "@Launcher_PRINTABLE_VERSION_STRING@",
+    .VERSION_CHANNEL = "@Launcher_VERSION_CHANNEL@",
+    .UPDATER_ENABLED = @Launcher_UPDATER_ENABLED_BOOL@,
 
-#cmakedefine01 Launcher_LEGACY_BUILD
+    .BUILD_PLATFORM = "@CMAKE_SYSTEM_NAME@",
+    .BUILD_ARCHITECTURE = "@Launcher_BUILD_ARCHITECTURE@",
+    .LEGACY_BUILD = @Launcher_LEGACY_BUILD_BOOL@,
+    .BUILD_DATE = "@Launcher_BUILD_TIMESTAMP@",
 
-Config::Config()
-{
-    // Name and copyright
-    LAUNCHER_NAME = u"@Launcher_Name@"_s;
-    LAUNCHER_DISPLAYNAME = u"@Launcher_DisplayName@"_s;
-    LAUNCHER_COPYRIGHT = u"@Launcher_Copyright@"_s;
-    LAUNCHER_DOMAIN = u"@Launcher_Domain@"_s;
-    LAUNCHER_CONFIGFILE = u"@Launcher_ConfigFile@"_s;
-    LAUNCHER_GIT = u"@Launcher_Git@"_s;
-    LAUNCHER_DESKTOPFILENAME = u"@Launcher_DesktopFileName@"_s;
+    .MAC_SPARKLE_PUB_KEY = "@MACOSX_SPARKLE_UPDATE_PUBLIC_KEY@",
+    .MAC_SPARKLE_APPCAST_URL = "@MACOSX_SPARKLE_UPDATE_FEED_URL@",
 
-    USER_AGENT = u"@Launcher_UserAgent@"_s;
-    USER_AGENT_UNCACHED = USER_AGENT + u" (Uncached)"_s;
+    .USER_AGENT = "@Launcher_UserAgent@",
+    .USER_AGENT_UNCACHED = "@Launcher_UserAgent@ (Uncached)",
 
-    // Version information
-    VERSION_MAJOR = @Launcher_VERSION_MAJOR@;
-    VERSION_MINOR = @Launcher_VERSION_MINOR@;
+    .GIT_COMMIT = "@Launcher_GIT_COMMIT@",
+    .GIT_TAG = "@Launcher_GIT_TAG@",
+    .GIT_REFSPEC = "@Launcher_GIT_REFSPEC@",
 
-    BUILD_PLATFORM = u"@CMAKE_SYSTEM_NAME@"_s;
-#ifdef Q_OS_MACOS
-    const QString osxArches = u"@CMAKE_OSX_ARCHITECTURES@"_s;
-    BUILD_ARCHITECTURE = osxArches.isEmpty()
-                             ? QStringList{QSysInfo::buildCpuArchitecture()}
-                             : osxArches.split(u';', Qt::SkipEmptyParts);
-#else
-    BUILD_ARCHITECTURE = QStringList{QSysInfo::buildCpuArchitecture()};
-#endif
+    .NEWS_RSS_URL = "@Launcher_NEWS_RSS_URL@",
+    .NEWS_OPEN_URL = "@Launcher_NEWS_OPEN_URL@",
+    .HELP_URL = "@Launcher_HELP_URL@",
+    .IMGUR_CLIENT_ID = "@Launcher_IMGUR_CLIENT_ID@",
+    .MSA_CLIENT_ID = "@Launcher_MSA_CLIENT_ID@",
+    .FLAME_API_KEY = "@Launcher_CURSEFORGE_API_KEY@",
+    .FLAME_API_KEY_API_URL = "@Launcher_CURSEFORGE_API_KEY_API_URL@",
+    .META_URL = "@Launcher_META_URL@",
 
-    LEGACY_BUILD = Launcher_LEGACY_BUILD;
-    BUILD_DATE = u"@Launcher_BUILD_TIMESTAMP@"_s;
+    .BUG_TRACKER_URL = "@Launcher_BUG_TRACKER_URL@",
+    .TRANSLATIONS_URL = "@Launcher_TRANSLATIONS_URL@",
+    .DISCORD_URL = "@Launcher_DISCORD_URL@",
+    .SUBREDDIT_URL = "@Launcher_SUBREDDIT_URL@",
 
-    MAC_SPARKLE_PUB_KEY = u"@MACOSX_SPARKLE_UPDATE_PUBLIC_KEY@"_s;
-    MAC_SPARKLE_APPCAST_URL = u"@MACOSX_SPARKLE_UPDATE_FEED_URL@"_s;
-
-#ifdef Q_OS_MACOS
-    if (!MAC_SPARKLE_PUB_KEY.isEmpty() && !MAC_SPARKLE_APPCAST_URL.isEmpty())
-    {
-        UPDATER_ENABLED = true;
-    }
-#endif
-
-    GIT_COMMIT = u"@Launcher_GIT_COMMIT@"_s;
-    GIT_TAG = u"@Launcher_GIT_TAG@"_s;
-    GIT_REFSPEC = u"@Launcher_GIT_REFSPEC@"_s;
-
-    // Assume that builds outside of Git repos are "stable"
-    if (GIT_COMMIT.isEmpty() && GIT_REFSPEC.isEmpty())
-    {
-        GIT_REFSPEC = u"refs/heads/stable"_s;
-        GIT_TAG = versionString();
-    }
-
-    if (GIT_REFSPEC.startsWith("refs/heads/"_L1))
-    {
-        VERSION_CHANNEL = GIT_REFSPEC;
-        VERSION_CHANNEL.remove(u"refs/heads/"_s);
-    }
-    else if (!GIT_COMMIT.isEmpty())
-    {
-        VERSION_CHANNEL = GIT_COMMIT.mid(0, 8);
-    }
-    else
-    {
-        VERSION_CHANNEL = u"unknown"_s;
-    }
-
-    NEWS_RSS_URL = u"@Launcher_NEWS_RSS_URL@"_s;
-    NEWS_OPEN_URL = u"@Launcher_NEWS_OPEN_URL@"_s;
-    HELP_URL = u"@Launcher_HELP_URL@"_s;
-    IMGUR_CLIENT_ID = u"@Launcher_IMGUR_CLIENT_ID@"_s;
-    MSA_CLIENT_ID = u"@Launcher_MSA_CLIENT_ID@"_s;
-    FLAME_API_KEY = u"@Launcher_CURSEFORGE_API_KEY@"_s;
-    FLAME_API_KEY_API_URL = u"@Launcher_CURSEFORGE_API_KEY_API_URL@"_s;
-    META_URL = u"@Launcher_META_URL@"_s;
-
-    BUG_TRACKER_URL = u"@Launcher_BUG_TRACKER_URL@"_s;
-    TRANSLATIONS_URL = u"@Launcher_TRANSLATIONS_URL@"_s;
-    DISCORD_URL = u"@Launcher_DISCORD_URL@"_s;
-    SUBREDDIT_URL = u"@Launcher_SUBREDDIT_URL@"_s;
-
-    GLFW_LIBRARY_NAME = u"@Launcher_GLFW_LIBRARY_NAME@"_s;
-    OPENAL_LIBRARY_NAME = u"@Launcher_OPENAL_LIBRARY_NAME@"_s;
-    SDL_LIBRARY_NAME = u"@Launcher_SDL_LIBRARY_NAME@"_s;
-}
-
-QString Config::versionString() const
-{
-    return u"%1.%2"_s.arg(VERSION_MAJOR).arg(VERSION_MINOR);
-}
-
-QString Config::printableVersionString() const
-{
-    QString vstr = versionString();
-
-    // If the build is not a main release, append the channel
-    if(VERSION_CHANNEL != "stable"_L1 && GIT_TAG != vstr)
-    {
-        vstr += u'-' + VERSION_CHANNEL;
-    }
-    return vstr;
-}
+    .GLFW_LIBRARY_NAME = "@Launcher_GLFW_LIBRARY_NAME@",
+    .OPENAL_LIBRARY_NAME = "@Launcher_OPENAL_LIBRARY_NAME@",
+    .SDL_LIBRARY_NAME = "@Launcher_SDL_LIBRARY_NAME@",
+};

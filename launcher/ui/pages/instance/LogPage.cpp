@@ -268,7 +268,7 @@ void LogPage::onBtnPasteClicked()
         MessageLevel::Launcher,
         u"%2: Log upload triggered at: %1"_s
             .arg(QDateTime::currentDateTime().toString(Qt::RFC2822Date),
-                 BuildConfig.LAUNCHER_NAME));
+                 QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
     QPointer<LogPage> self(this);
     QPointer<LogModel> model = m_model;
     const auto url = GuiUtil::uploadPaste(model->toPlainText(), this);
@@ -280,13 +280,13 @@ void LogPage::onBtnPasteClicked()
     {
         m_model->append(MessageLevel::Launcher,
                         u"%2: Log uploaded to: %1"_s
-                            .arg(url, BuildConfig.LAUNCHER_NAME));
+                            .arg(url, QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
     }
     else
     {
         m_model->append(
             MessageLevel::Error,
-            u"%1: Log upload failed!"_s.arg(BuildConfig.LAUNCHER_NAME));
+            u"%1: Log upload failed!"_s.arg(QString::fromUtf8(BuildConfig.LAUNCHER_NAME)));
     }
 }
 

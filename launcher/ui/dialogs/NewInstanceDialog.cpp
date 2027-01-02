@@ -60,6 +60,7 @@
 #include "ui/pages/modplatform/ImportPage.h"
 #include "ui/pages/modplatform/modrinth/ModrinthPage.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "ui/pages/modplatform/modrinth/ModrinthSourceIcons.h"
 #include "ui/pages/modplatform/technic/TechnicPage.h"
 
 using namespace Qt::StringLiterals;

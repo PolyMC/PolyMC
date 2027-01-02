@@ -400,43 +400,16 @@ void ResourcePack::setDescription(const QString& description)
     m_description = description;
 }
 
-void ResourcePack::setImage(QImage image)
+void ResourcePack::setImageData(QByteArray data)
 {
-    Q_ASSERT(!image.isNull());
-
-    constexpr QSize max_size(128, 128);
-    if (image.width() > max_size.width() || image.height() > max_size.height())
-    {
-        image = image.scaled(max_size, Qt::KeepAspectRatio,
-                             Qt::SmoothTransformation);
-    }
-
     QMutexLocker locker(&m_data_lock);
-
-    m_pack_image = std::move(image);
-    m_pack_image_cache_key = QPixmapCache::Key();
+    m_pack_image_data = std::move(data);
 }
 
-QPixmap ResourcePack::image(QSize size)
+QByteArray ResourcePack::imageData() const
 {
     QMutexLocker locker(&m_data_lock);
-
-    QPixmap cached_image;
-    if (!QPixmapCache::find(m_pack_image_cache_key, &cached_image))
-    {
-        if (m_pack_image.isNull())
-        {
-            return {};
-        }
-        cached_image = QPixmap::fromImage(m_pack_image);
-        m_pack_image_cache_key = QPixmapCache::insert(cached_image);
-    }
-
-    if (size.isNull())
-    {
-        return cached_image;
-    }
-    return cached_image.scaled(size);
+    return m_pack_image_data;
 }
 
 QString ResourcePack::toString() const
