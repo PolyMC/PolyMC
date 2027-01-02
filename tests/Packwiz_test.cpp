@@ -23,6 +23,7 @@
 #include <QTest>
 #include <QUrl>
 
+#include <minecraft/mod/tasks/LocalModUpdateTask.h>
 #include <modplatform/ModIndex.h>
 #include <modplatform/packwiz/Packwiz.h>
 
@@ -144,6 +145,46 @@ private Q_SLOTS:
             "project-id = 'not-an-int'\n");
         bad_file.close();
         QVERIFY(!Packwiz::V1::getIndexForMod(index_dir, u"bad-cf"_s));
+    }
+
+    void localModUpdateCleansStaleSlugOnRename()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QDir index_dir(tmp.path());
+
+        ModPlatform::IndexedPack pack;
+        pack.addonId = u"proj123"_s;
+        pack.provider = ModPlatform::Provider::MODRINTH;
+        pack.name = u"Example Mod"_s;
+        pack.slug = u"old-slug"_s;
+
+        ModPlatform::IndexedVersion v1;
+        v1.fileId = u"ver1"_s;
+        v1.fileName = u"example-1.0.jar"_s;
+        v1.downloadUrl = u"https://example.invalid/example-1.0.jar"_s;
+        v1.hash_type = u"sha1"_s;
+        v1.hash = QString(40, u'1');
+
+        LocalModUpdateTask first(index_dir, pack, v1);
+        first.start();
+        QVERIFY(first.wasSuccessful());
+        QVERIFY(QFile::exists(index_dir.absoluteFilePath(u"old-slug.pw.toml"_s)));
+
+        pack.slug = u"new-slug"_s;
+        ModPlatform::IndexedVersion v2 = v1;
+        v2.fileId = u"ver2"_s;
+        v2.fileName = u"example-2.0.jar"_s;
+
+        const auto found = LocalModUpdateTask::findExisting(index_dir, pack);
+        QVERIFY(found.has_value());
+        QCOMPARE(found->slug, u"old-slug"_s);
+
+        LocalModUpdateTask second(index_dir, pack, v2);
+        second.start();
+        QVERIFY(second.wasSuccessful());
+        QVERIFY(!QFile::exists(index_dir.absoluteFilePath(u"old-slug.pw.toml"_s)));
+        QVERIFY(QFile::exists(index_dir.absoluteFilePath(u"new-slug.pw.toml"_s)));
     }
 };
 

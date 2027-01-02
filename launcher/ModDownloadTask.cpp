@@ -20,42 +20,37 @@
 #include "ModDownloadTask.h"
 
 #include <QFile>
+#include <QFileInfo>
 
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
+#include "minecraft/mod/Resource.h"
 #include "net/ChecksumValidator.h"
 #include "net/Request.h"
 
-#include <QCryptographicHash>
 #include <optional>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
-bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
+bool isExistingDisabledOnly(
+    const QDir& dir, const std::optional<Metadata::ModStruct>& existing)
 {
-    Metadata::ModStruct existing;
-    if (!pack.slug.isEmpty() &&
-        QFile::exists(dir.absoluteFilePath(pack.slug + u".pw.toml"_s)))
+    if (!existing)
     {
-        if (auto res = Metadata::get(dir, pack.slug); res)
-        {
-            existing = std::move(res).value();
-        }
+        return false;
     }
-    if (!existing.isValid() || existing.project_id != pack.addonId ||
-        existing.provider != pack.provider || existing.api_url != pack.apiUrl)
+    const QString base = Resource::stripDisabledSuffix(existing->filename);
+    if (base.isEmpty() || !FS::isSafeFileName(base))
     {
-        const auto found = Metadata::get(dir, pack.addonId);
-        if (!found || !found->isValid() || found->project_id != pack.addonId ||
-            found->provider != pack.provider || found->api_url != pack.apiUrl)
-        {
-            return false;
-        }
+        return false;
     }
-    return true;
+    return !QFileInfo::exists(dir.absoluteFilePath(base)) &&
+           QFileInfo::exists(
+               dir.absoluteFilePath(Resource::withDisabledSuffix(base)));
 }
 }  // namespace
 
@@ -68,43 +63,11 @@ ModDownloadTask::ModDownloadTask(
       mods(mods),
       m_is_indexed(indexed && mods && mods->isIndexed())
 {
-    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
-                                                      APPLICATION->network());
-    files_net_job->setStatusSubject(tr("Downloading mod"));
-
-    auto download = Net::Request::makeFile(
-        QUrl(m_mod_version.downloadUrl),
-        mods->dir().absoluteFilePath(getFilename()));
     if (m_mod_version.fileSize > 0)
     {
-        download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
-    if (!m_mod_version.hash.isEmpty())
-    {
-        if (auto validator = Net::ChecksumValidator::create(
-                m_mod_version.hash_type, m_mod_version.hash);
-            validator)
-        {
-            download->addValidator(std::move(validator).value());
-        }
-    }
-    m_download = download.get();
-    files_net_job->addNetAction(std::move(download));
-
     setStatusSubject(tr("Downloading mod"));
-    addTask(std::move(files_net_job));
-
-    if (m_is_indexed)
-    {
-        auto update_task = makeUniqueQObjectPtr<LocalModUpdateTask>(
-            mods->indexDir(), m_mod, m_mod_version);
-        connect(update_task.get(), &LocalModUpdateTask::hasOldMod, this,
-                &ModDownloadTask::hasOldMod);
-        connect(update_task.get(), &Task::succeeded, this,
-                &ModDownloadTask::downloadSucceeded);
-        addTask(std::move(update_task));
-    }
 }
 
 bool ModDownloadTask::wasCacheHit() const
@@ -115,11 +78,17 @@ bool ModDownloadTask::wasCacheHit() const
 void ModDownloadTask::executeTask()
 {
     const auto& file_name = getFilename();
-    if (!FS::isSafeFileName(file_name))
+    if (!FS::isSafeFileName(file_name) ||
+        file_name.compare(".index"_L1, Qt::CaseInsensitive) == 0)
     {
         emitFailed(tr("Invalid file name: %1").arg(file_name));
         return;
     }
+
+    const std::optional<Metadata::ModStruct> existing =
+        m_is_indexed ? LocalModUpdateTask::findExisting(mods->indexDir(), m_mod)
+                     : std::nullopt;
+
     if (!mods->canInteract())
     {
         if (!mods->canAdd())
@@ -135,8 +104,7 @@ void ModDownloadTask::executeTask()
                     .arg(file_name));
             return;
         }
-        if (m_is_indexed &&
-            indexedPackAlreadyInstalled(mods->indexDir(), m_mod))
+        if (existing)
         {
             emitFailed(
                 tr("Cannot replace existing '%1' while the instance is "
@@ -145,6 +113,88 @@ void ModDownloadTask::executeTask()
             return;
         }
     }
+
+    std::unique_ptr<Net::ChecksumValidator> validator;
+    if (!m_mod_version.hash.isEmpty())
+    {
+        auto validator_res = Net::ChecksumValidator::create(
+            m_mod_version.hash_type, m_mod_version.hash);
+        if (!validator_res)
+        {
+            emitFailed(std::move(validator_res).error());
+            return;
+        }
+        validator = std::move(validator_res).value();
+    }
+
+    if (m_is_indexed)
+    {
+        ModPlatform::IndexedPack preview_pack = m_mod;
+        if (preview_pack.slug.isEmpty() && existing)
+        {
+            preview_pack.slug = existing->slug;
+        }
+        const auto preview =
+            Metadata::create(mods->indexDir(), preview_pack, m_mod_version);
+        if (!preview)
+        {
+            emitFailed(preview.error());
+            return;
+        }
+        const QDir index_dir = mods->indexDir();
+        const QString& preview_slug = preview.value().slug;
+        const QString index_name =
+            preview_slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive)
+                ? preview_slug
+                : preview_slug + u".pw.toml"_s;
+        if (index_dir.exists())
+        {
+            if (const auto real_name =
+                    Packwiz::getRealIndexName(index_dir, index_name, false);
+                !real_name)
+            {
+                emitFailed(real_name.error());
+                return;
+            }
+        }
+    }
+
+    const QString target_name =
+        isExistingDisabledOnly(mods->dir(), existing)
+            ? Resource::withDisabledSuffix(
+                  Resource::stripDisabledSuffix(file_name))
+            : file_name;
+
+    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
+                                                      APPLICATION->network());
+    files_net_job->setStatusSubject(tr("Downloading mod"));
+
+    auto download = Net::Request::makeFile(
+        QUrl(m_mod_version.downloadUrl),
+        mods->dir().absoluteFilePath(target_name));
+    if (m_mod_version.fileSize > 0)
+    {
+        download->setExpectedSize(m_mod_version.fileSize);
+    }
+    if (validator)
+    {
+        download->addValidator(std::move(validator));
+    }
+    m_download = download.get();
+    files_net_job->addNetAction(std::move(download));
+    addTask(std::move(files_net_job));
+
+    if (m_is_indexed)
+    {
+        auto update_task = makeUniqueQObjectPtr<LocalModUpdateTask>(
+            mods->indexDir(), m_mod, m_mod_version);
+        connect(update_task.get(), &LocalModUpdateTask::hasOldMod, this,
+                &ModDownloadTask::hasOldMod);
+        connect(update_task.get(), &Task::succeeded, this,
+                &ModDownloadTask::downloadSucceeded);
+        addTask(std::move(update_task));
+    }
+
     SequentialTask::executeTask();
 }
 
@@ -154,10 +204,18 @@ void ModDownloadTask::downloadSucceeded()
     {
         return;
     }
-    if (!m_old_mod_name.isEmpty() &&
-        m_old_mod_filename != m_mod_version.fileName)
+    const QString old_base = Resource::stripDisabledSuffix(m_old_mod_filename);
+    const QString new_base =
+        Resource::stripDisabledSuffix(m_mod_version.fileName);
+    if (!m_old_mod_name.isEmpty() && old_base != new_base)
     {
-        mods->uninstallResource(m_old_mod_filename, true);
+        if (!mods->uninstallResource(m_old_mod_filename, true) &&
+            FS::isSafeFileName(old_base))
+        {
+            QFile::remove(mods->dir().absoluteFilePath(old_base));
+            QFile::remove(mods->dir().absoluteFilePath(
+                Resource::withDisabledSuffix(old_base)));
+        }
     }
 }
 

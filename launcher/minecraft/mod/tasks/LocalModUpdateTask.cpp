@@ -40,7 +40,43 @@ bool matchesProject(const Metadata::ModStruct& metadata,
     return metadata.isValid() && metadata.project_id == mod.addonId &&
            metadata.provider == mod.provider && metadata.api_url == mod.apiUrl;
 }
+
+QStringView stripPackwizSuffix(QStringView slug) noexcept
+{
+    if (slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive))
+    {
+        return slug.chopped(8);
+    }
+    return slug;
+}
 }  // namespace
+
+std::optional<Metadata::ModStruct> LocalModUpdateTask::findExisting(
+    const QDir& dir, const ModPlatform::IndexedPack& mod)
+{
+    if (!mod.slug.isEmpty() && FS::isSafeFileName(mod.slug))
+    {
+        const QString slug_name =
+            mod.slug.endsWith(".pw.toml"_L1, Qt::CaseInsensitive)
+                ? mod.slug
+                : mod.slug + u".pw.toml"_s;
+        if (QFile::exists(dir.absoluteFilePath(slug_name)))
+        {
+            if (auto res = Metadata::get(dir, mod.slug);
+                res && matchesProject(res.value(), mod))
+            {
+                return std::move(res).value();
+            }
+        }
+    }
+
+    if (auto found = Metadata::get(dir, mod.addonId);
+        found && matchesProject(*found, mod))
+    {
+        return std::move(*found);
+    }
+    return std::nullopt;
+}
 
 LocalModUpdateTask::LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack mod,
                                        ModPlatform::IndexedVersion version)
@@ -68,43 +104,13 @@ void LocalModUpdateTask::executeTask()
         FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
 #endif
 
-    Metadata::ModStruct old_metadata;
-    if (!m_mod.slug.isEmpty() &&
-        QFile::exists(m_index_dir.absoluteFilePath(m_mod.slug + u".pw.toml"_s)))
+    const auto old_metadata = findExisting(m_index_dir, m_mod);
+    if (old_metadata)
     {
-        if (auto res = Metadata::get(m_index_dir, m_mod.slug); res)
-        {
-            old_metadata = std::move(res).value();
-        }
-        else
-        {
-            qCWarning(lcModParse) << res.error();
-        }
-    }
-    if (!matchesProject(old_metadata, m_mod))
-    {
-        if (auto found = Metadata::get(m_index_dir, m_mod.addonId); found)
-        {
-            old_metadata = std::move(*found);
-        }
-        else
-        {
-            old_metadata = {};
-        }
-
-        // The same ID on another provider or Modrinth-compatible source is
-        // a different project, so it isn't the old version of this one
-        if (!matchesProject(old_metadata, m_mod))
-        {
-            old_metadata = {};
-        }
-    }
-    if (old_metadata.isValid())
-    {
-        Q_EMIT hasOldMod(old_metadata.name, old_metadata.filename);
+        Q_EMIT hasOldMod(old_metadata->name, old_metadata->filename);
         if (m_mod.slug.isEmpty())
         {
-            m_mod.slug = old_metadata.slug;
+            m_mod.slug = old_metadata->slug;
         }
     }
 
@@ -121,6 +127,18 @@ void LocalModUpdateTask::executeTask()
         qCCritical(lcModParse) << res.error();
         emitFailed(res.error());
         return;
+    }
+
+    if (old_metadata &&
+        stripPackwizSuffix(old_metadata->slug)
+                .compare(stripPackwizSuffix(packwiz_mod.value().slug),
+                         Qt::CaseInsensitive) != 0)
+    {
+        if (const auto res = Metadata::remove(m_index_dir, old_metadata->slug);
+            !res)
+        {
+            qCWarning(lcModParse) << res.error();
+        }
     }
     emitSucceeded();
 }
