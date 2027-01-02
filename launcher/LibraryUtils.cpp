@@ -31,19 +31,72 @@
 #include <QSysInfo>
 #include <QtGlobal>
 
+#include "BuildConfig.h"
 #include "FileSystem.h"
 #include "Json.h"
 #include "Logging.h"
 
-#if defined(__GLIBC__) || defined(__FreeBSD__)
+#if defined(__GLIBC__) || defined(__FreeBSD__) || defined(Q_OS_LINUX)
 #include <dlfcn.h>
+#endif
+#if defined(__GLIBC__) || defined(__FreeBSD__)
 #include <limits.h>
+#endif
+#ifdef Q_OS_LINUX
+#include "gamemode_client.h"
 #endif
 
 using namespace Qt::StringLiterals;
 
 namespace LibraryUtils
 {
+
+NativeLibraries detectNativeLibraries()
+{
+    NativeLibraries libs;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    libs.glfw = find(BuildConfig.GLFW_LIBRARY_NAME);
+    libs.openal = find(BuildConfig.OPENAL_LIBRARY_NAME);
+    libs.sdl = find(BuildConfig.SDL_LIBRARY_NAME);
+    qCDebug(lcLauncher) << "Detected native libraries:" << libs.glfw
+                        << libs.openal << libs.sdl;
+#endif
+    return libs;
+}
+
+bool isGameModeAvailable()
+{
+#ifdef Q_OS_LINUX
+    return gamemode_query_status() >= 0;
+#else
+    return false;
+#endif
+}
+
+QString detectMangoHud()
+{
+#ifdef Q_OS_LINUX
+    const QString mangohud_lib = findMangoHud();
+    if (!mangohud_lib.isEmpty())
+    {
+        return mangohud_lib;
+    }
+
+    static const QStringList k_mangohud_dlls = {u"libMangoHud_shim.so"_s,
+                                                u"libMangoHud_dlsym.so"_s};
+    for (const QString& dll : k_mangohud_dlls)
+    {
+        const QByteArray dll_bytes = dll.toLocal8Bit();
+        void* dummy = dlopen(dll_bytes.constData(), RTLD_LAZY);
+        if (dummy != nullptr)
+        {
+            dlclose(dummy);
+            return dll;
+        }
+    }
+#endif
+    return {};
+}
 
 QString findMangoHud()
 {

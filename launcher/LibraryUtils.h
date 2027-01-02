@@ -28,7 +28,17 @@
 namespace LibraryUtils
 {
 
-QString findMangoHud();
-QString find(const QString& name);
+struct NativeLibraries
+{
+    QString glfw;
+    QString openal;
+    QString sdl;
+};
+
+[[nodiscard]] NativeLibraries detectNativeLibraries();
+[[nodiscard]] bool isGameModeAvailable();
+[[nodiscard]] QString detectMangoHud();
+[[nodiscard]] QString findMangoHud();
+[[nodiscard]] QString find(const QString& name);
 
 }  // namespace LibraryUtils

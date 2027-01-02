@@ -143,11 +143,6 @@
 
 using namespace Qt::StringLiterals;
 
-#ifdef Q_OS_LINUX
-#include <dlfcn.h>
-#include "gamemode_client.h"
-#endif
-
 #ifdef Q_OS_MACOS
 #include <QApplicationStateChangeEvent>
 #endif
@@ -1630,17 +1625,10 @@ void Application::detectLibraries()
         return;
     }
     m_d->m_libraries_detected = true;
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    m_d->m_detected_glfw_path =
-        LibraryUtils::find(BuildConfig.GLFW_LIBRARY_NAME);
-    m_d->m_detected_openal_path =
-        LibraryUtils::find(BuildConfig.OPENAL_LIBRARY_NAME);
-    m_d->m_detected_sdl_path = LibraryUtils::find(BuildConfig.SDL_LIBRARY_NAME);
-    qCDebug(lcLauncher) << "Detected native libraries:"
-                        << m_d->m_detected_glfw_path
-                        << m_d->m_detected_openal_path
-                        << m_d->m_detected_sdl_path;
-#endif
+    const auto libs = LibraryUtils::detectNativeLibraries();
+    m_d->m_detected_glfw_path = libs.glfw;
+    m_d->m_detected_openal_path = libs.openal;
+    m_d->m_detected_sdl_path = libs.sdl;
 }
 
 const QString& Application::detectedGLFWPath()
@@ -2413,37 +2401,16 @@ void Application::updateCapabilities()
         m_d->m_capabilities |= SupportsFlame;
     }
 
-#ifdef Q_OS_LINUX
-    if (gamemode_query_status() >= 0)
+    if (LibraryUtils::isGameModeAvailable())
     {
         m_d->m_capabilities |= SupportsGameMode;
     }
 
-    const QString mangohud_lib = LibraryUtils::findMangoHud();
-    if (!mangohud_lib.isEmpty())
+    m_d->m_chosen_mango = LibraryUtils::detectMangoHud();
+    if (!m_d->m_chosen_mango.isEmpty())
     {
         m_d->m_capabilities |= SupportsMangoHud;
-        m_d->m_chosen_mango = mangohud_lib;
     }
-    else
-    {
-        static const QStringList k_mangohud_dlls = {u"libMangoHud_shim.so"_s,
-                                                    u"libMangoHud_dlsym.so"_s};
-
-        for (const QString& dll : k_mangohud_dlls)
-        {
-            const QByteArray dll_bytes = dll.toLocal8Bit();
-            void* dummy = dlopen(dll_bytes.constData(), RTLD_LAZY);
-            if (dummy != nullptr)
-            {
-                dlclose(dummy);
-                m_d->m_capabilities |= SupportsMangoHud;
-                m_d->m_chosen_mango = dll;
-                break;
-            }
-        }
-    }
-#endif
 }
 
 QString Application::getJarPath(const QString& jar)
