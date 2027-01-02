@@ -128,23 +128,42 @@ bool InstanceTask::hasPackFile(const QString& game_root,
     return resolved && QFileInfo::exists(*resolved);
 }
 
-void InstanceTask::schedulePackFileRemoval(const QString& game_root,
+bool InstanceTask::isProtectedWorldPath(const QString& game_root,
+                                        const QString& path)
+{
+    if (game_root.isEmpty() || path.isEmpty())
+    {
+        return false;
+    }
+    return FS::isPathInside(FS::pathCombine(game_root, u"saves"_s), path, true);
+}
+
+void InstanceTask::schedulePackFileRemoval(const QString& base_root,
                                            QStringView relative_path,
-                                           QStringList& out)
+                                           QStringList& out,
+                                           const QString& game_root)
 {
     if (relative_path.isEmpty())
     {
         return;
     }
 
+    const QString& effective_game_root =
+        game_root.isEmpty() ? base_root : game_root;
     const QString alternate = Resource::toggleDisabledSuffix(relative_path);
     for (const QStringView candidate : {relative_path, QStringView(alternate)})
     {
-        const auto resolved = FS::resolvePathInside(game_root, candidate);
+        const auto resolved = FS::resolvePathInside(base_root, candidate);
         if (!resolved)
         {
             qCWarning(lcLauncher)
                 << "Refusing to schedule unsafe path for removal:" << candidate;
+            continue;
+        }
+        if (isProtectedWorldPath(effective_game_root, *resolved))
+        {
+            qCDebug(lcLauncher)
+                << "Preserving world path from removal:" << candidate;
             continue;
         }
         if (QFileInfo::exists(*resolved))

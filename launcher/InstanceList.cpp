@@ -110,6 +110,48 @@ bool matchesManagedPackScope(const InstancePtr& instance, QStringView type,
 
     return true;
 }
+
+void stripExistingSavesFromStaging(const QString& destination,
+                                   const QString& staging_path,
+                                   const QString& existing_game_dir)
+{
+    QStringList game_dirs;
+    if (!existing_game_dir.isEmpty())
+    {
+        game_dirs.append(existing_game_dir);
+    }
+    for (const QString& fallback : {u".minecraft"_s, u"minecraft"_s})
+    {
+        if (!game_dirs.contains(fallback))
+        {
+            game_dirs.append(fallback);
+        }
+    }
+
+    for (const QString& game_dir : game_dirs)
+    {
+        const QDir dst_saves(FS::pathCombine(destination, game_dir, u"saves"_s));
+        const QDir src_saves(
+            FS::pathCombine(staging_path, game_dir, u"saves"_s));
+        if (!dst_saves.exists() || !src_saves.exists() ||
+            !FS::isPathInside(staging_path, src_saves.path(), false))
+        {
+            continue;
+        }
+        const QFileInfoList staged_entries = src_saves.entryInfoList(
+            QDir::AllEntries | QDir::Hidden | QDir::System |
+            QDir::NoDotAndDotDot);
+        for (const QFileInfo& entry : staged_entries)
+        {
+            const QFileInfo dst_info(
+                dst_saves.absoluteFilePath(entry.fileName()));
+            if (dst_info.exists() || dst_info.isSymLink())
+            {
+                FS::deletePath(entry.filePath());
+            }
+        }
+    }
+}
 }  // namespace
 
 InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
@@ -1021,6 +1063,11 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         if (overwrite)
         {
+            auto existing = getInstanceById(instance_id);
+            const QString existing_game_dir =
+                existing ? QFileInfo(existing->gameRoot()).fileName()
+                         : QString();
+            stripExistingSavesFromStaging(destination, path, existing_game_dir);
             if (!FS::mergeFolders(destination, path))
             {
                 qCWarning(lcLauncher)
@@ -1028,7 +1075,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
                 return false;
             }
             destroyStagingPath(path);
-            if (auto existing = getInstanceById(instance_id))
+            if (existing)
             {
                 existing->reloadSettings();
                 if (auto* profile = existing->getPackProfile())

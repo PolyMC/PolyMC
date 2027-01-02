@@ -2548,11 +2548,57 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
-    std::vector<fs::directory_entry> entries;
-    for (fs::recursive_directory_iterator it(full_src_path, ec), end;
-         !ec && it != end; it.increment(ec))
+    struct MergeDir
     {
-        entries.push_back(*it);
+        fs::path src;
+        fs::path dst;
+    };
+    struct MergeEntry
+    {
+        fs::directory_entry entry;
+        fs::path dst;
+    };
+
+    // Walk iteratively instead of using lexically_relative(), which breaks on
+    // Windows extended-length paths in MinGW libstdc++.
+    std::vector<MergeEntry> entries;
+    std::vector<MergeDir> pending_dirs;
+    pending_dirs.push_back({full_src_path, full_dst_path});
+    while (!pending_dirs.empty() && !ec)
+    {
+        const fs::path src_dir = std::move(pending_dirs.back().src);
+        const fs::path dst_dir = std::move(pending_dirs.back().dst);
+        pending_dirs.pop_back();
+
+        for (fs::directory_iterator it(src_dir, ec), end; !ec && it != end;
+             it.increment(ec))
+        {
+            const fs::directory_entry& entry = *it;
+            const fs::path name = entry.path().filename();
+            if (name.empty() || name == "." || name == "..")
+            {
+                continue;
+            }
+
+            std::error_code type_ec;
+            const bool is_symlink = entry.is_symlink(type_ec) && !type_ec;
+#ifdef Q_OS_WIN32
+            if (!is_symlink &&
+                pmc::fs::isReparsePointPath(entry.path().native()))
+            {
+                qCWarning(lcFS)
+                    << "Skipping junction during folder merge:"
+                    << toQString(entry.path());
+                continue;
+            }
+#endif
+            const fs::path child_dst = dst_dir / name;
+            entries.push_back({entry, child_dst});
+            if (!is_symlink && entry.is_directory(type_ec) && !type_ec)
+            {
+                pending_dirs.push_back({entry.path(), child_dst});
+            }
+        }
     }
     if (ec)
     {
@@ -2561,11 +2607,11 @@ bool mergeFolders(const QString& destination, const QString& source) noexcept
         return false;
     }
 
-    for (const auto& entry : entries)
+    for (const auto& item : entries)
     {
+        const fs::directory_entry& entry = item.entry;
+        const fs::path& child_dst = item.dst;
         std::error_code entry_ec;
-        const fs::path child_dst =
-            full_dst_path / entry.path().lexically_relative(full_src_path);
         const auto dst_status = fs::symlink_status(child_dst, entry_ec);
         if (dst_status.type() == fs::file_type::not_found)
         {

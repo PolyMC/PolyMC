@@ -672,6 +672,77 @@ private Q_SLOTS:
         QVERIFY(pack.versions.isEmpty());
         QVERIFY(pack.thirdPartyDisabled);
     }
+
+    void testPreserveWorldsDuringModpackUpdate()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+
+        auto global_settings = std::make_shared<SettingsObject>(
+            FS::pathCombine(temp_dir.path(), u"global.cfg"_s));
+        const QString instances_dir =
+            FS::pathCombine(temp_dir.path(), u"instances"_s);
+        QVERIFY(FS::ensureFolderPathExists(instances_dir));
+
+        const QString inst_root = FS::pathCombine(instances_dir, u"pack"_s);
+        const QString game_root = FS::pathCombine(inst_root, u".minecraft"_s);
+        QVERIFY(FS::write(
+            FS::pathCombine(inst_root, u"instance.cfg"_s),
+            "InstanceType=OneSix\nname=Pack\n"));
+        QVERIFY(FS::write(
+            FS::pathCombine(game_root, u"saves/MyWorld/level.dat"_s),
+            "player-save"));
+        QVERIFY(FS::write(
+            FS::pathCombine(game_root, u"config/mod.cfg"_s), "old-cfg"));
+
+        // Removal scheduling must never schedule files under saves/.
+        QStringList to_remove;
+        InstanceTask::schedulePackFileRemoval(
+            game_root, u"saves/MyWorld/level.dat"_s, to_remove);
+        InstanceTask::schedulePackFileRemoval(
+            inst_root, u".minecraft/saves/MyWorld/level.dat"_s, to_remove,
+            game_root);
+        InstanceTask::schedulePackFileRemoval(game_root, u"config/mod.cfg"_s,
+                                              to_remove);
+        QCOMPARE(to_remove.size(), 1);
+        QVERIFY(to_remove.first().endsWith(u"config/mod.cfg"_s));
+
+        // Staging commit with overwrite preserves existing saves while adding
+        // brand-new template worlds and updating other files.
+        InstanceList list(global_settings, instances_dir);
+
+        const QString staged = list.getStagedInstancePath();
+        QVERIFY(!staged.isEmpty());
+        QVERIFY(FS::write(
+            FS::pathCombine(staged, u".minecraft/saves/MyWorld/level.dat"_s),
+            "pack-overwrite"));
+        QVERIFY(FS::write(
+            FS::pathCombine(staged, u".minecraft/saves/NewTemplate/level.dat"_s),
+            "new-template"));
+        QVERIFY(FS::write(
+            FS::pathCombine(staged, u".minecraft/config/mod.cfg"_s),
+            "new-cfg"));
+
+        InstanceName pack_name;
+        pack_name.setName(u"Pack"_s);
+        QVERIFY(list.commitStagedInstance(staged, pack_name, QString(), true,
+                                          u"pack"_s));
+
+        const auto my_world = FS::read(
+            FS::pathCombine(game_root, u"saves/MyWorld/level.dat"_s));
+        QVERIFY(my_world);
+        QCOMPARE(my_world.value(), QByteArray("player-save"));
+
+        const auto new_world = FS::read(
+            FS::pathCombine(game_root, u"saves/NewTemplate/level.dat"_s));
+        QVERIFY(new_world);
+        QCOMPARE(new_world.value(), QByteArray("new-template"));
+
+        const auto updated_cfg =
+            FS::read(FS::pathCombine(game_root, u"config/mod.cfg"_s));
+        QVERIFY(updated_cfg);
+        QCOMPARE(updated_cfg.value(), QByteArray("new-cfg"));
+    }
 };
 
 QTEST_GUILESS_MAIN(ModPlatformTest)
