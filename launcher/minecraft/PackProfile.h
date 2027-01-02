@@ -114,6 +114,7 @@ public:
     [[nodiscard]] Result<> ensureLoaded();
 
     /// reload the list, reload all components, resolve dependencies
+    [[nodiscard]] Result<> load();
     [[nodiscard]] Result<> reload(Net::Mode netmode);
 
     // reload all components, resolve dependencies
@@ -177,7 +178,6 @@ private Q_SLOTS:
     void disableInteraction(bool disable);
 
 private:
-    [[nodiscard]] Result<> load();
     bool installJarMods_internal(const QStringList& filepaths);
     bool installCustomJar_internal(const QString& filepath);
     bool removeComponent_internal(Component* patch);

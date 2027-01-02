@@ -296,3 +296,4 @@ if(WIN32 AND Launcher_BUILD_INSTALLER)
 endif()
 # Keep launcher last so install() deployment runs after all bundled assets are installed.
 add_subdirectory(launcher)
+add_subdirectory(cli)

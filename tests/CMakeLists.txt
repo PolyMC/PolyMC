@@ -33,6 +33,7 @@ set(TEST_SOURCES
     LocalPeer_test.cpp
     ChecksumValidator_test.cpp
     ServersPage_test.cpp
+    Cli_test.cpp
 )
 
 set(TEST_NAMES "")
@@ -50,7 +51,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     )
 endif()
 add_executable(LauncherTests ${DRIVER_SOURCES})
-target_link_libraries(LauncherTests PRIVATE Launcher_logic Qt6::Test)
+target_link_libraries(LauncherTests PRIVATE Launcher_logic polymc_cli_lib Qt6::Test)
 set_target_properties(LauncherTests PROPERTIES
     WIN32_EXECUTABLE FALSE
     MACOSX_BUNDLE FALSE
