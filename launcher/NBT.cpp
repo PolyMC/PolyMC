@@ -744,6 +744,11 @@ Result<Root> parse(QByteArrayView data) noexcept
     }
     PTRY_VAR(auto root_name, reader.readStringBytes());
     PTRY_VAR(auto compound, reader.readCompound(1));
+    if (reader.remaining() != 0)
+    {
+        return Unexpected(
+            u"Unexpected trailing data after root NBT compound"_s);
+    }
     return Root{std::move(root_name), std::move(compound)};
 }
 

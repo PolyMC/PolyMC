@@ -53,6 +53,7 @@ class ServersPage;
 }
 
 struct Server;
+class QLabel;
 class ServersModel;
 class MinecraftInstance;
 
@@ -118,6 +119,7 @@ private:  // data
     QTimer m_pingDebounce;
     QPersistentModelIndex m_pingDebounceTarget;
     std::unique_ptr<Ui::ServersPage> ui;
+    QLabel* m_errorLabel = nullptr;
     ServersModel* m_model = nullptr;
     InstancePtr m_inst = nullptr;
 };

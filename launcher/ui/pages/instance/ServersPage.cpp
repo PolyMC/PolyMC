@@ -70,6 +70,7 @@
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QJsonValue>
+#include <QLabel>
 #include <QList>
 #include <QLocale>
 #include <QPixmap>
@@ -86,7 +87,8 @@ using namespace Qt::StringLiterals;
 
 QIcon ServersPage::icon() const
 {
-    return APPLICATION->getThemedIcon(u"unknown_server"_s);
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    return app ? app->getThemedIcon(u"unknown_server"_s) : QIcon();
 }
 
 namespace
@@ -811,9 +813,24 @@ public:
         updateFSObserver();
     }
 
+    bool isLoaded() const noexcept
+    {
+        return m_loaded;
+    }
+
+    const QString& loadError() const noexcept
+    {
+        return m_loadError;
+    }
+
+    bool canModify() const noexcept
+    {
+        return !m_locked && m_loaded;
+    }
+
     int addEmptyRow(int position)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return -1;
         }
@@ -830,7 +847,7 @@ public:
 
     bool removeRow(int row)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return false;
         }
@@ -848,7 +865,7 @@ public:
 
     bool moveUp(int row)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return false;
         }
@@ -865,7 +882,7 @@ public:
 
     bool moveDown(int row)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return false;
         }
@@ -939,7 +956,10 @@ public:
                         {
                             return icon;
                         }
-                        return APPLICATION->getThemedIcon(u"unknown_server"_s);
+                        auto* app = qobject_cast<Application*>(
+                            QCoreApplication::instance());
+                        return app ? app->getThemedIcon(u"unknown_server"_s)
+                                   : QIcon();
                     }
                     case Qt::DisplayRole:
                         return m_servers[row].m_name;
@@ -1069,7 +1089,7 @@ public:
 
     void setName(int row, const QString& name)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return;
         }
@@ -1085,7 +1105,7 @@ public:
 
     void setAddress(int row, const QString& address)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return;
         }
@@ -1101,7 +1121,7 @@ public:
 
     void setAcceptsTextures(int row, Server::AcceptsTextures textures)
     {
-        if (m_locked)
+        if (!canModify())
         {
             return;
         }
@@ -1120,36 +1140,52 @@ public:
         cancelSave();
         beginResetModel();
         QList<Server> servers;
+        bool loaded = true;
+        QString load_error;
         const QString path = serversPath();
-        if (QFileInfo::exists(path))
+        const QFileInfo info(path);
+        if (info.exists() || info.isSymLink())
         {
             if (auto servers_dat = parseServersDat(path); servers_dat)
             {
-                const NBT::Tag* list_tag =
-                    servers_dat.value().find("servers", NBT::TagType::List);
-                if (list_tag && list_tag->asList() &&
-                    list_tag->asList()->m_element_type ==
-                        NBT::TagType::Compound)
+                if (const NBT::Tag* list_tag =
+                        servers_dat.value().find("servers"))
                 {
-                    for (const auto& entry : list_tag->asList()->m_elements)
+                    const auto* list = list_tag->asList();
+                    if (!list ||
+                        (!list->m_elements.empty() &&
+                         list->m_element_type != NBT::TagType::Compound))
                     {
-                        if (const auto* server_tag = entry.asCompound())
+                        loaded = false;
+                        load_error =
+                            tr("Invalid 'servers' entry in servers.dat.");
+                    }
+                    else
+                    {
+                        for (const auto& entry : list->m_elements)
                         {
-                            servers.append(Server(*server_tag));
+                            if (const auto* server_tag = entry.asCompound())
+                            {
+                                servers.append(Server(*server_tag));
+                            }
                         }
                     }
                 }
             }
             else
             {
+                loaded = false;
+                load_error = servers_dat.error();
                 qCWarning(lcLauncher)
-                    << "Failed to load servers.dat:" << servers_dat.error();
+                    << "Failed to load servers.dat:" << load_error;
             }
         }
         m_servers.swap(servers);
-        m_loaded = true;
+        m_loaded = loaded;
+        m_loadError = std::move(load_error);
         updateServersDatStamp();
         endResetModel();
+        updateFSObserver();
     }
 
     void saveNow()
@@ -1208,10 +1244,10 @@ public Q_SLOTS:
     void dirChanged(const QString& path)
     {
         const QFileInfo info(serversPath());
-        const bool exists = info.exists();
+        const bool exists = info.exists() || info.isSymLink();
         const qint64 mtime =
-            exists ? info.lastModified().toMSecsSinceEpoch() : -1;
-        const qint64 size = exists ? info.size() : -1;
+            info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+        const qint64 size = info.exists() ? info.size() : -1;
         if (exists == m_servers_dat_exists && mtime == m_servers_dat_mtime &&
             size == m_servers_dat_size)
         {
@@ -1226,6 +1262,10 @@ private Q_SLOTS:
     {
         constexpr int k_max_save_retries = 3;
         cancelSave();
+        if (!m_loaded)
+        {
+            return;
+        }
         const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
@@ -1321,7 +1361,7 @@ private:
             m_servers[row].setIconBytes(icon);
             // While the game runs it owns servers.dat, writing our
             // copy then could undo its changes
-            if (!m_locked)
+            if (canModify())
             {
                 scheduleSave();
             }
@@ -1337,7 +1377,7 @@ private:
     void updateFSObserver()
     {
         const bool observing_fs = m_watcher->directories().contains(m_path);
-        if (m_observed && m_locked)
+        if (m_observed && (m_locked || !m_loaded))
         {
             if (!observing_fs)
             {
@@ -1370,11 +1410,11 @@ private:
     void updateServersDatStamp()
     {
         const QFileInfo info(serversPath());
-        m_servers_dat_exists = info.exists();
-        m_servers_dat_mtime = m_servers_dat_exists
+        m_servers_dat_exists = info.exists() || info.isSymLink();
+        m_servers_dat_mtime = info.exists()
                                   ? info.lastModified().toMSecsSinceEpoch()
                                   : -1;
-        m_servers_dat_size = m_servers_dat_exists ? info.size() : -1;
+        m_servers_dat_size = info.exists() ? info.size() : -1;
     }
 
 private:
@@ -1393,6 +1433,7 @@ private:
     qint64 m_servers_dat_size = -1;
     int m_save_retries = 0;
     QString m_path;
+    QString m_loadError;
     QList<Server> m_servers;
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer m_saveTimer;
@@ -1429,6 +1470,12 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), ui(std::make_unique<Ui::ServersPage>())
 {
     ui->setupUi(this);
+    m_errorLabel = new QLabel(ui->centralwidget);
+    m_errorLabel->setTextFormat(Qt::PlainText);
+    m_errorLabel->setWordWrap(true);
+    m_errorLabel->setContentsMargins(6, 6, 6, 0);
+    m_errorLabel->hide();
+    ui->verticalLayout->insertWidget(0, m_errorLabel);
     connect(ui->actionAdd, &QAction::triggered, this,
             &ServersPage::onActionAddTriggered);
     connect(ui->actionRemove, &QAction::triggered, this,
@@ -1583,10 +1630,21 @@ void ServersPage::resourceIndexChanged(int index)
 
 void ServersPage::updateState()
 {
+    const bool has_load_error = !m_model->loadError().isEmpty();
+    const bool read_only = m_locked || !m_model->isLoaded();
+    m_errorLabel->setVisible(has_load_error);
+    if (has_load_error)
+    {
+        m_errorLabel->setText(
+            tr("Could not load servers.dat (%1). Editing is disabled to avoid "
+               "overwriting the file.")
+                .arg(m_model->loadError()));
+    }
+
     const int row = currentServerRow();
     const auto* server = m_model->at(row);
 
-    const bool server_edit_enabled = server && !m_locked;
+    const bool server_edit_enabled = server && !read_only;
     ui->addressLine->setEnabled(server_edit_enabled);
     ui->nameLine->setEnabled(server_edit_enabled);
     ui->resourceComboBox->setEnabled(server_edit_enabled);
@@ -1611,7 +1669,7 @@ void ServersPage::updateState()
         ui->resourceComboBox->setCurrentIndex(0);
     }
 
-    ui->actionAdd->setDisabled(m_locked);
+    ui->actionAdd->setDisabled(read_only);
 }
 
 void ServersPage::openedImpl()
