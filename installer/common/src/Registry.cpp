@@ -430,6 +430,23 @@ Result<std::wstring> getUserDataDir()
     return joinPath(roaming, InstallerConfig::k_app_name);
 }
 
+std::optional<std::wstring> getDesktopShellUserDataDir()
+{
+    auto shell_token = openDesktopShellToken(
+        TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
+    if (!shell_token)
+    {
+        return std::nullopt;
+    }
+    auto shell_roaming = getKnownFolderPath(FOLDERID_RoamingAppData, false,
+                                            shell_token.value().get());
+    if (!shell_roaming)
+    {
+        return std::nullopt;
+    }
+    return joinPath(shell_roaming.value(), InstallerConfig::k_app_name);
+}
+
 Result<std::wstring> getStartMenuShortcutPath(InstallScope scope)
 {
     if (scope == InstallScope::Machine)
@@ -668,60 +685,31 @@ Result<void> createShortcut(std::wstring_view linkpath,
     if (!parent.empty())
     {
         PTRY(ensureDirectoryRecursive(parent));
-        if (hasReparsePointInChain(parent))
-        {
-            return Unexpected(
-                L"Refusing to create shortcut in reparse point folder: '" +
-                parent + L"'.");
-        }
     }
 
     Microsoft::WRL::ComPtr<IShellLinkW> shell_link;
     HRESULT hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_IShellLinkW, &shell_link);
-    if (FAILED(hr) || !shell_link)
+    if (FAILED(hr))
     {
         return Unexpected(L"Failed to create shell link COM object: " +
                           formatWin32Error(static_cast<DWORD>(hr)));
     }
 
-    do
+    (void)shell_link->SetPath(target_str.c_str());
+    if (!work_str.empty())
     {
-        hr = shell_link->SetPath(target_str.c_str());
-        if (FAILED(hr))
-        {
-            break;
-        }
-        if (!work_str.empty())
-        {
-            hr = shell_link->SetWorkingDirectory(work_str.c_str());
-            if (FAILED(hr))
-            {
-                break;
-            }
-        }
-        hr = shell_link->SetIconLocation(target_str.c_str(), 0);
-        if (FAILED(hr))
-        {
-            break;
-        }
-        if (!desc_str.empty())
-        {
-            hr = shell_link->SetDescription(desc_str.c_str());
-            if (FAILED(hr))
-            {
-                break;
-            }
-        }
-        Microsoft::WRL::ComPtr<IPersistFile> persist_file;
-        hr = shell_link.As(&persist_file);
-        if (FAILED(hr) || !persist_file)
-        {
-            break;
-        }
-        hr = persist_file->Save(link_str.c_str(), TRUE);
-    } while (false);
+        (void)shell_link->SetWorkingDirectory(work_str.c_str());
+    }
+    (void)shell_link->SetIconLocation(target_str.c_str(), 0);
+    if (!desc_str.empty())
+    {
+        (void)shell_link->SetDescription(desc_str.c_str());
+    }
 
+    Microsoft::WRL::ComPtr<IPersistFile> persist_file;
+    (void)shell_link.As(&persist_file);
+    hr = persist_file->Save(link_str.c_str(), TRUE);
     if (FAILED(hr))
     {
         return Unexpected(L"Failed to save shortcut '" + link_str + L"': " +
@@ -740,19 +728,14 @@ Result<std::wstring> readShortcutTarget(std::wstring_view linkpath)
     Microsoft::WRL::ComPtr<IShellLinkW> shell_link;
     HRESULT hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_IShellLinkW, &shell_link);
-    if (FAILED(hr) || !shell_link)
+    if (FAILED(hr))
     {
         return Unexpected(L"Failed to create shell link COM object: " +
                           formatWin32Error(static_cast<DWORD>(hr)));
     }
 
     Microsoft::WRL::ComPtr<IPersistFile> persist_file;
-    hr = shell_link.As(&persist_file);
-    if (FAILED(hr) || !persist_file)
-    {
-        return Unexpected(L"Failed to query IPersistFile: " +
-                          formatWin32Error(static_cast<DWORD>(hr)));
-    }
+    (void)shell_link.As(&persist_file);
     hr = persist_file->Load(link_str.c_str(), STGM_READ);
     if (FAILED(hr))
     {

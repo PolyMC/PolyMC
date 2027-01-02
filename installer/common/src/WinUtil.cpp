@@ -142,10 +142,6 @@ Result<std::wstring> utf8ToWide(std::string_view text)
     {
         return std::wstring{};
     }
-    if (text.size() > static_cast<size_t>(INT_MAX))
-    {
-        return Unexpected(std::wstring(L"UTF-8 string is too large."));
-    }
 
     const int src_len = static_cast<int>(text.size());
     const int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
@@ -157,12 +153,8 @@ Result<std::wstring> utf8ToWide(std::string_view text)
     }
 
     std::wstring out(static_cast<size_t>(needed), L'\0');
-    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), src_len,
-                            out.data(), needed) <= 0)
-    {
-        return Unexpected(L"Failed to convert UTF-8 text: " +
-                          formatWin32Error(GetLastError()));
-    }
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), src_len,
+                        out.data(), needed);
     return out;
 }
 
@@ -171,10 +163,6 @@ Result<std::string> wideToUtf8(std::wstring_view text)
     if (text.empty())
     {
         return std::string{};
-    }
-    if (text.size() > static_cast<size_t>(INT_MAX))
-    {
-        return Unexpected(std::wstring(L"Wide string is too large."));
     }
 
     const int src_len = static_cast<int>(text.size());
@@ -188,13 +176,40 @@ Result<std::string> wideToUtf8(std::wstring_view text)
     }
 
     std::string out(static_cast<size_t>(needed), '\0');
-    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), src_len,
-                            out.data(), needed, nullptr, nullptr) <= 0)
-    {
-        return Unexpected(L"Failed to convert UTF-16 text: " +
-                          formatWin32Error(GetLastError()));
-    }
+    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), src_len,
+                        out.data(), needed, nullptr, nullptr);
     return out;
+}
+
+void writeConsoleLine(DWORD std_handle, std::wstring_view text) noexcept
+{
+    static bool s_attached = false;
+    if (!s_attached)
+    {
+        s_attached = true;
+        (void)AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+    HANDLE h = GetStdHandle(std_handle);
+    if (h == nullptr || h == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+    std::wstring line(text);
+    line.append(L"\r\n");
+    DWORD mode = 0;
+    if (GetConsoleMode(h, &mode))
+    {
+        DWORD written = 0;
+        WriteConsoleW(h, line.c_str(), static_cast<DWORD>(line.size()),
+                      &written, nullptr);
+        return;
+    }
+    if (auto utf8 = wideToUtf8(line))
+    {
+        DWORD written = 0;
+        WriteFile(h, utf8.value().data(),
+                  static_cast<DWORD>(utf8.value().size()), &written, nullptr);
+    }
 }
 
 std::wstring formatWin32Error(DWORD code)
@@ -445,10 +460,6 @@ std::wstring getSystemDirectoryPath()
     std::array<wchar_t, MAX_PATH> sys_dir{};
     const UINT len =
         GetSystemDirectoryW(sys_dir.data(), static_cast<UINT>(sys_dir.size()));
-    if (len == 0 || len >= sys_dir.size())
-    {
-        return {};
-    }
     return normalizePath(std::wstring_view(sys_dir.data(), len));
 }
 
@@ -481,13 +492,6 @@ Result<void> ensureDirectoryRecursive(std::wstring_view dir)
             break;
         }
         current = next;
-    }
-
-    if (!current.empty() && hasReparsePointInChain(current))
-    {
-        return Unexpected(L"Refusing to create directory through reparse "
-                          L"point: '" +
-                          current + L"'.");
     }
 
     return createDirectoryChain(missing);
@@ -556,47 +560,35 @@ Result<UniqueHandle> createUniqueTempFile(std::wstring_view dir,
 
     const std::wstring_view safe_prefix =
         prefix.size() > 64 ? prefix.substr(0, 64) : prefix;
-    DWORD last_err = ERROR_ALREADY_EXISTS;
-    for (int attempt = 0; attempt < 8; ++attempt)
+    const std::wstring name =
+        std::wstring(safe_prefix) + L"." + generateUniqueId() + L".tmp";
+    const std::wstring candidate = joinPath(norm_dir, name);
+    const std::wstring ext = pmc::fs::toExtendedPath(candidate);
+    UniqueHandle file(CreateFileW(
+        ext.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!file)
     {
-        const std::wstring name =
-            std::wstring(safe_prefix) + L"." + generateUniqueId() + L".tmp";
-        const std::wstring candidate = joinPath(norm_dir, name);
-        const std::wstring ext = pmc::fs::toExtendedPath(candidate);
-        UniqueHandle file(CreateFileW(
-            ext.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_NEW,
-            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-        if (!file)
-        {
-            last_err = GetLastError();
-            if (last_err == ERROR_FILE_EXISTS ||
-                last_err == ERROR_ALREADY_EXISTS)
-            {
-                continue;
-            }
-            return Unexpected(L"Failed to create temporary file '" + candidate +
-                              L"': " + formatWin32Error(last_err));
-        }
-
-        if (!canonroot.empty())
-        {
-            const std::wstring final_path =
-                normalizePath(pmc::fs::getFinalPathByHandle(file.get(), false));
-            if (final_path.empty() || !isPathInside(final_path, canonroot))
-            {
-                file.reset();
-                DeleteFileW(ext.c_str());
-                return Unexpected(L"Refusing to write temporary file outside "
-                                  L"target directory: '" +
-                                  candidate + L"'.");
-            }
-        }
-
-        outpath = candidate;
-        return file;
+        return Unexpected(L"Failed to create temporary file '" + candidate +
+                          L"': " + formatWin32Error(GetLastError()));
     }
-    return Unexpected(L"Failed to allocate unique temporary file in '" +
-                      norm_dir + L"': " + formatWin32Error(last_err));
+
+    if (!canonroot.empty())
+    {
+        const std::wstring final_path =
+            normalizePath(pmc::fs::getFinalPathByHandle(file.get(), false));
+        if (final_path.empty() || !isPathInside(final_path, canonroot))
+        {
+            file.reset();
+            DeleteFileW(ext.c_str());
+            return Unexpected(L"Refusing to write temporary file outside "
+                              L"target directory: '" +
+                              candidate + L"'.");
+        }
+    }
+
+    outpath = candidate;
+    return file;
 }
 
 Result<std::wstring> getCurrentExecutablePath()
@@ -730,27 +722,23 @@ void removeEmptyDirectoriesUpTo(std::wstring_view dir, std::wstring_view stop)
 {
     std::wstring current = normalizePath(dir);
     const std::wstring norm_stop = normalizePath(stop);
+    if (current.empty() || !pmc::fs::isPathInsideOrdinal(current, norm_stop) ||
+        hasReparsePointInChain(current, norm_stop))
+    {
+        return;
+    }
     const std::wstring canon_stop =
         normalizePath(pmc::fs::resolveCanonicalExistingPrefix(norm_stop));
-
-    while (!current.empty())
+    const std::wstring canon_start =
+        normalizePath(pmc::fs::resolveCanonicalExistingPrefix(current));
+    if (canon_start.empty() ||
+        !pmc::fs::isPathInsideOrdinal(canon_start, canon_stop))
     {
-        if (!pmc::fs::isPathInsideOrdinal(current, norm_stop))
-        {
-            break;
-        }
-        if (hasReparsePointInChain(current, norm_stop))
-        {
-            break;
-        }
-        const std::wstring canon_cur =
-            normalizePath(pmc::fs::resolveCanonicalExistingPrefix(current));
-        if (canon_cur.empty() ||
-            !pmc::fs::isPathInsideOrdinal(canon_cur, canon_stop))
-        {
-            break;
-        }
+        return;
+    }
 
+    while (!current.empty() && pmc::fs::isPathInsideOrdinal(current, norm_stop))
+    {
         const std::wstring ext = pmc::fs::toExtendedPath(current);
         if (!RemoveDirectoryW(ext.c_str()))
         {

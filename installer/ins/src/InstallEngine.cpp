@@ -146,33 +146,17 @@ struct ShortcutTargetSpec
     }
 
     BSTR bstr_exe = SysAllocString(exe.c_str());
-    if (bstr_exe == nullptr)
-    {
-        return false;
-    }
 
     UniqueVariant var_args;
     UniqueVariant var_dir;
     if (!workdir.empty())
     {
-        BSTR bstr_dir = SysAllocString(workdir.c_str());
-        if (bstr_dir == nullptr)
-        {
-            SysFreeString(bstr_exe);
-            return false;
-        }
         var_dir.m_var.vt = VT_BSTR;
-        var_dir.m_var.bstrVal = bstr_dir;
+        var_dir.m_var.bstrVal = SysAllocString(workdir.c_str());
     }
     UniqueVariant var_op;
-    BSTR bstr_op = SysAllocString(L"open");
-    if (bstr_op == nullptr)
-    {
-        SysFreeString(bstr_exe);
-        return false;
-    }
     var_op.m_var.vt = VT_BSTR;
-    var_op.m_var.bstrVal = bstr_op;
+    var_op.m_var.bstrVal = SysAllocString(L"open");
     UniqueVariant var_show;
     var_show.m_var.vt = VT_I4;
     var_show.m_var.lVal = SW_SHOWNORMAL;
@@ -237,10 +221,6 @@ struct ShortcutTargetSpec
 bool onExtractProgress(void* ctx, const ExtractProgress& prog)
 {
     const auto* sink = static_cast<const ProgressSink*>(ctx);
-    if (sink == nullptr)
-    {
-        return true;
-    }
 
     int pct = 10;
     if (prog.m_bytes_total > 0)
@@ -298,7 +278,7 @@ bool onExtractProgress(void* ctx, const ExtractProgress& prog)
 {
     retained_undeleted = false;
     std::vector<std::wstring> to_remove;
-    if (before.m_has_manifest && before.m_manifest.has_value())
+    if (before.m_manifest.has_value())
     {
         (void)reportProgress(sink, loadString(IDS_PROG_CLEAN_OBSOLETE), 99);
         to_remove = computeStaleFiles(*before.m_manifest, next);
@@ -372,8 +352,7 @@ void rollbackFailedInstall(const std::vector<ExtractBackupEntry>& committed,
 {
     for (const std::wstring& link : createdshortcuts)
     {
-        if (isManagedShortcutPath(link) && !hasReparsePointInChain(link) &&
-            fileExists(link))
+        if (isManagedShortcutPath(link) && fileExists(link))
         {
             (void)deleteFileWithRetry(link);
         }
@@ -381,7 +360,7 @@ void rollbackFailedInstall(const std::vector<ExtractBackupEntry>& committed,
 
     if (manifestwritten)
     {
-        if (before.m_has_manifest && before.m_manifest.has_value())
+        if (before.m_manifest.has_value())
         {
             (void)writeManifestFile(root, *before.m_manifest);
         }
@@ -521,8 +500,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
         joinPath(dest_dir, InstallerConfig::k_binary_name);
     const std::wstring cli_path =
         joinPath(dest_dir, InstallerConfig::k_cli_binary_name);
-    const bool scope_changed = before.m_has_manifest &&
-                               before.m_manifest.has_value() &&
+    const bool scope_changed = before.m_manifest.has_value() &&
                                before.m_manifest->m_scope != plan.m_scope;
 
     std::vector<std::wstring> created_shortcuts;
@@ -535,7 +513,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
         // Carry forward existing managed shortcuts from previous manifest; if
         // they still point to the pre-split CLI binary, retarget them to the
         // GUI binary so upgrades never leave broken shortcuts.
-        if (before.m_has_manifest && before.m_manifest.has_value())
+        if (before.m_manifest.has_value())
         {
             for (const std::wstring& link : before.m_manifest->m_shortcuts)
             {
@@ -567,9 +545,9 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
         }};
         for (const ShortcutTargetSpec& spec : shortcut_specs)
         {
+            auto path_res = spec.m_path_fn(plan.m_scope);
             if (spec.m_create)
             {
-                auto path_res = spec.m_path_fn(plan.m_scope);
                 if (!path_res)
                 {
                     final_err = path_res.error();
@@ -591,12 +569,10 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
                 }
                 addUniquePath(next_manifest.m_shortcuts, link_path);
             }
-            else
+            else if (path_res)
             {
-                auto path_res = spec.m_path_fn(plan.m_scope);
                 bool is_legacy_cli = false;
-                if (path_res &&
-                    shortcutMatchesApp(path_res.value(), exe_path, cli_path,
+                if (shortcutMatchesApp(path_res.value(), exe_path, cli_path,
                                        is_legacy_cli))
                 {
                     if (is_legacy_cli)
@@ -651,7 +627,7 @@ Result<InstallReport> performInstall(const InstallPlan& plan,
 
     for (const std::wstring& old_link : obsolete_scope_shortcuts)
     {
-        if (isManagedShortcutPath(old_link) && fileExists(old_link))
+        if (fileExists(old_link))
         {
             (void)deleteFileWithRetry(old_link);
         }

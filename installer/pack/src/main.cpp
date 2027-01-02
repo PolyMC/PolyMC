@@ -28,15 +28,11 @@ namespace
 
 void printUsage(const wchar_t* prog)
 {
-    const std::wstring fallback =
-        std::wstring(InstallerConfig::k_binary_stem) + L"-pack";
-    const wchar_t* name =
-        (prog != nullptr && prog[0] != L'\0') ? prog : fallback.c_str();
     std::fwprintf(
         stderr,
         L"Usage: %ls --input <dir> --output <setup.exe> "
         L"[--stub <installer-stub.exe>] [--uninstaller <uninstall.exe>]\n",
-        name);
+        prog);
 }
 
 }  // namespace
@@ -44,7 +40,7 @@ void printUsage(const wchar_t* prog)
 int wmain(int argc, wchar_t** argv)
 {
     Installer::hardenDllSearchOrder();
-    const wchar_t* prog = (argc > 0 && argv != nullptr) ? argv[0] : nullptr;
+    const wchar_t* prog = argv[0];
     Installer::PackRequest req;
 
     for (int i = 1; i < argc; ++i)

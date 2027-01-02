@@ -350,7 +350,7 @@ bool isDirectoryWritable(std::wstring_view dir)
 {
     const std::wstring norm = normalizePath(dir);
     const std::wstring probe_dir = findNearestExistingDirectory(norm);
-    if (probe_dir.empty() || !directoryExists(probe_dir))
+    if (probe_dir.empty())
     {
         return false;
     }
@@ -466,6 +466,13 @@ bool shortcutPointsToExe(std::wstring_view linkpath, std::wstring_view exe)
            equalsIgnoreCase(canon_target, canon_exe);
 }
 
+bool hasExistingInstallFiles(std::wstring_view dir)
+{
+    return fileExists(joinPath(dir, InstallerConfig::k_manifest_name)) ||
+           fileExists(joinPath(dir, InstallerConfig::k_binary_name)) ||
+           fileExists(joinPath(dir, InstallerConfig::k_cli_binary_name));
+}
+
 DirectoryInspection inspectInstallDirectory(std::wstring_view dir,
                                             uint64_t requiredbytes,
                                             DWORD excludepid)
@@ -489,10 +496,7 @@ DirectoryInspection inspectInstallDirectory(std::wstring_view dir,
         return info;
     }
 
-    if (!hasValidInstallPathSegments(dir) ||
-        info.m_normalized_dir.size() <= 3 ||
-        !pmc::isStrictRelativePath<wchar_t>(
-            std::wstring_view(info.m_normalized_dir).substr(3)))
+    if (!hasValidInstallPathSegments(dir))
     {
         info.m_valid = false;
         info.m_error_message = loadString(IDS_DIR_INVALID_PATH);

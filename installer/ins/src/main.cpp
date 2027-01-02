@@ -35,40 +35,9 @@
 namespace
 {
 
-void writeConsoleLine(DWORD std_handle, std::wstring_view text) noexcept
-{
-    static bool s_attached = false;
-    if (!s_attached)
-    {
-        s_attached = true;
-        (void)AttachConsole(ATTACH_PARENT_PROCESS);
-    }
-    HANDLE h = GetStdHandle(std_handle);
-    if (h == nullptr || h == INVALID_HANDLE_VALUE)
-    {
-        return;
-    }
-    std::wstring line(text);
-    line.append(L"\r\n");
-    DWORD mode = 0;
-    if (GetConsoleMode(h, &mode))
-    {
-        DWORD written = 0;
-        WriteConsoleW(h, line.c_str(), static_cast<DWORD>(line.size()),
-                      &written, nullptr);
-        return;
-    }
-    if (auto utf8 = Installer::wideToUtf8(line))
-    {
-        DWORD written = 0;
-        WriteFile(h, utf8.value().data(),
-                  static_cast<DWORD>(utf8.value().size()), &written, nullptr);
-    }
-}
-
 void printInstallerUsage()
 {
-    writeConsoleLine(
+    Installer::writeConsoleLine(
         STD_OUTPUT_HANDLE,
         L"Usage: setup.exe [--silent] [--all-users | --current-user] "
         L"[--dir <path>] [--start-menu | --no-start-menu] "
@@ -83,14 +52,14 @@ void printInstallerUsage()
             session.m_install_dir, session.m_archive.m_total_uncompressed);
     if (!check.m_valid)
     {
-        writeConsoleLine(STD_ERROR_HANDLE, check.m_error_message);
+        Installer::writeConsoleLine(STD_ERROR_HANDLE, check.m_error_message);
         return 1;
     }
     if (!session.m_is_elevated &&
         (session.m_scope == Installer::InstallScope::Machine ||
          !check.m_writable))
     {
-        writeConsoleLine(
+        Installer::writeConsoleLine(
             STD_ERROR_HANDLE,
             L"Administrator privileges are required for this installation.");
         return 3;
@@ -109,7 +78,7 @@ void printInstallerUsage()
     auto res = Installer::performInstall(plan, sink);
     if (!res)
     {
-        writeConsoleLine(STD_ERROR_HANDLE, res.error());
+        Installer::writeConsoleLine(STD_ERROR_HANDLE, res.error());
         return 1;
     }
 
@@ -121,11 +90,21 @@ void printInstallerUsage()
                 Installer::launchApplicationDeElevated(exe, plan.m_install_dir);
             !launch_res)
         {
-            writeConsoleLine(STD_ERROR_HANDLE, launch_res.error());
+            Installer::writeConsoleLine(STD_ERROR_HANDLE, launch_res.error());
             return 1;
         }
     }
     return 0;
+}
+
+int reportInitError(std::wstring_view err, bool silent, int rc)
+{
+    Installer::writeConsoleLine(STD_ERROR_HANDLE, err);
+    if (!silent)
+    {
+        Installer::showErrorBox(nullptr, err);
+    }
+    return rc;
 }
 
 }  // namespace
@@ -142,108 +121,77 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prev, LPWSTR cmdline,
     Installer::InstallerSession session;
     session.m_is_elevated = Installer::isProcessElevated();
 
-    const std::wstring_view raw_cmdline(GetCommandLineW());
     bool silent = false;
-    int init_rc = 1;
-    std::wstring init_err;
-
-    do
+    auto cli_res = Installer::parseInstallerCommandLine(GetCommandLineW(),
+                                                        &silent);
+    if (!cli_res)
     {
-        auto cli_res =
-            Installer::parseInstallerCommandLine(raw_cmdline, &silent);
-        if (!cli_res)
-        {
-            init_err = cli_res.error();
-            init_rc = 2;
-            break;
-        }
-        session.m_cli = std::move(cli_res).value();
-        if (session.m_cli.m_show_help)
-        {
-            printInstallerUsage();
-            return 0;
-        }
-        silent = session.m_cli.m_silent;
-
-        auto self_res = Installer::getCurrentExecutablePath();
-        if (!self_res)
-        {
-            init_err = self_res.error();
-            break;
-        }
-        session.m_self_exe = std::move(self_res).value();
-
-        auto meta_res = Installer::readArchiveMetadata(session.m_self_exe);
-        if (!meta_res)
-        {
-            init_err = meta_res.error();
-            break;
-        }
-        session.m_archive = std::move(meta_res).value();
-
-        session.m_existing_user =
-            Installer::findExistingInstall(Installer::InstallScope::User);
-        session.m_existing_machine =
-            Installer::findExistingInstall(Installer::InstallScope::Machine);
-
-        if (session.m_cli.m_scope.has_value())
-        {
-            session.m_scope = *session.m_cli.m_scope;
-        }
-        else if (session.m_existing_machine.has_value() &&
-                 !session.m_existing_user.has_value())
-        {
-            session.m_scope = Installer::InstallScope::Machine;
-        }
-        else
-        {
-            session.m_scope = Installer::InstallScope::User;
-        }
-
-        if (!session.m_cli.m_install_dir.empty())
-        {
-            session.m_install_dir = session.m_cli.m_install_dir;
-            session.m_custom_dir_edited = true;
-        }
-        else if (session.m_scope == Installer::InstallScope::Machine &&
-                 session.m_existing_machine.has_value())
-        {
-            session.m_install_dir = *session.m_existing_machine;
-        }
-        else if (session.m_scope == Installer::InstallScope::User &&
-                 session.m_existing_user.has_value())
-        {
-            session.m_install_dir = *session.m_existing_user;
-        }
-        else
-        {
-            auto def_res = Installer::getDefaultInstallDir(session.m_scope);
-            if (!def_res)
-            {
-                init_err = def_res.error();
-                break;
-            }
-            session.m_install_dir = std::move(def_res).value();
-        }
-    } while (false);
-
-    if (!init_err.empty())
+        return reportInitError(cli_res.error(), silent, 2);
+    }
+    session.m_cli = std::move(cli_res).value();
+    if (session.m_cli.m_show_help)
     {
-        writeConsoleLine(STD_ERROR_HANDLE, init_err);
-        if (!silent)
+        printInstallerUsage();
+        return 0;
+    }
+    silent = session.m_cli.m_silent;
+
+    auto self_res = Installer::getCurrentExecutablePath();
+    session.m_self_exe = std::move(self_res).value();
+
+    auto meta_res = Installer::readArchiveMetadata(session.m_self_exe);
+    if (!meta_res)
+    {
+        return reportInitError(meta_res.error(), silent, 1);
+    }
+    session.m_archive = std::move(meta_res).value();
+
+    session.m_existing_user =
+        Installer::findExistingInstall(Installer::InstallScope::User);
+    session.m_existing_machine =
+        Installer::findExistingInstall(Installer::InstallScope::Machine);
+
+    if (session.m_cli.m_scope.has_value())
+    {
+        session.m_scope = *session.m_cli.m_scope;
+    }
+    else if (session.m_existing_machine.has_value() &&
+             !session.m_existing_user.has_value())
+    {
+        session.m_scope = Installer::InstallScope::Machine;
+    }
+    else
+    {
+        session.m_scope = Installer::InstallScope::User;
+    }
+
+    if (!session.m_cli.m_install_dir.empty())
+    {
+        session.m_install_dir = session.m_cli.m_install_dir;
+        session.m_custom_dir_edited = true;
+    }
+    else if (session.m_scope == Installer::InstallScope::Machine &&
+             session.m_existing_machine.has_value())
+    {
+        session.m_install_dir = *session.m_existing_machine;
+    }
+    else if (session.m_scope == Installer::InstallScope::User &&
+             session.m_existing_user.has_value())
+    {
+        session.m_install_dir = *session.m_existing_user;
+    }
+    else
+    {
+        auto def_res = Installer::getDefaultInstallDir(session.m_scope);
+        if (!def_res)
         {
-            Installer::showErrorBox(nullptr, init_err);
+            return reportInitError(def_res.error(), silent, 1);
         }
-        return init_rc;
+        session.m_install_dir = std::move(def_res).value();
     }
 
     const bool is_existing =
-        Installer::fileExists(Installer::joinPath(
-            session.m_install_dir, InstallerConfig::k_binary_name)) ||
-        Installer::fileExists(Installer::joinPath(
-            session.m_install_dir, InstallerConfig::k_cli_binary_name)) ||
-        Installer::fileExists(Installer::joinPath(
-            session.m_install_dir, InstallerConfig::k_manifest_name));
+        Installer::hasExistingInstallFiles(session.m_install_dir);
 
     session.m_start_menu = session.m_cli.m_start_menu.value_or(!is_existing);
     session.m_desktop = session.m_cli.m_desktop.value_or(false);

@@ -68,6 +68,7 @@ struct ProgressSink
 };
 
 [[nodiscard]] bool isForbiddenInstallDir(std::wstring_view dir);
+[[nodiscard]] bool hasExistingInstallFiles(std::wstring_view dir);
 [[nodiscard]] Result<uint64_t> getFreeDiskSpace(std::wstring_view dir);
 [[nodiscard]] bool isDirectoryWritable(std::wstring_view dir);
 

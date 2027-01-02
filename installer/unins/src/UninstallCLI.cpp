@@ -46,6 +46,48 @@ namespace
     return true;
 }
 
+[[nodiscard]] bool matchValueOption(const std::vector<std::wstring>& args,
+                                    size_t& idx, std::wstring_view name,
+                                    std::wstring& out, std::wstring& err)
+{
+    const std::wstring_view arg = args[idx];
+    if (equalsIgnoreCase(arg, name))
+    {
+        if (idx + 1 >= args.size() || args[idx + 1].empty())
+        {
+            if (err.empty())
+            {
+                err = L"Missing value after " + std::wstring(name) + L".";
+            }
+            if (idx + 1 < args.size())
+            {
+                ++idx;
+            }
+            return true;
+        }
+        out = args[++idx];
+        return true;
+    }
+    if (arg.size() > name.size() && arg[name.size()] == L'=' &&
+        equalsIgnoreCase(arg.substr(0, name.size()), name))
+    {
+        const std::wstring_view val = arg.substr(name.size() + 1);
+        if (val.empty())
+        {
+            if (err.empty())
+            {
+                err = L"Missing value after " + std::wstring(name) + L"=.";
+            }
+        }
+        else
+        {
+            out = std::wstring(val);
+        }
+        return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 Result<UninstallerCLIOptions> parseUninstallerCommandLine(
@@ -58,6 +100,7 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
     for (size_t i = 1; i < args.size(); ++i)
     {
         const std::wstring_view arg = args[i];
+        std::wstring opt_val;
         if (equalsIgnoreCase(arg, L"--help") || equalsIgnoreCase(arg, L"-h"))
         {
             opts.m_show_help = true;
@@ -90,126 +133,34 @@ Result<UninstallerCLIOptions> parseUninstallerCommandLine(
         {
             opts.m_remove_data = true;
         }
-        else if (equalsIgnoreCase(arg, L"--worker"))
+        else if (matchValueOption(args, i, L"--worker", opt_val, first_err))
         {
-            if (i + 1 >= args.size() || args[i + 1].empty())
+            if (!opt_val.empty())
             {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing directory after --worker.";
-                }
-                if (i + 1 < args.size())
-                {
-                    ++i;
-                }
-            }
-            else
-            {
-                opts.m_worker_dir = normalizePath(args[++i]);
+                opts.m_worker_dir = normalizePath(opt_val);
             }
         }
-        else if (arg.size() >= 9 &&
-                 equalsIgnoreCase(arg.substr(0, 9), L"--worker="))
+        else if (matchValueOption(args, i, L"--parent-pid", opt_val, first_err))
         {
-            const std::wstring_view val = arg.substr(9);
-            if (val.empty())
+            if (!opt_val.empty() && !parseDword(opt_val, opts.m_parent_pid) &&
+                first_err.empty())
             {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing directory after --worker=.";
-                }
-            }
-            else
-            {
-                opts.m_worker_dir = normalizePath(val);
+                first_err = L"Invalid PID after --parent-pid.";
             }
         }
-        else if (equalsIgnoreCase(arg, L"--parent-pid"))
+        else if (matchValueOption(args, i, L"--done-event", opt_val, first_err))
         {
-            if (i + 1 >= args.size() ||
-                !parseDword(args[++i], opts.m_parent_pid))
+            if (!opt_val.empty())
             {
-                if (first_err.empty())
-                {
-                    first_err = L"Invalid PID after --parent-pid.";
-                }
+                opts.m_done_event = std::move(opt_val);
             }
         }
-        else if (arg.size() >= 13 &&
-                 equalsIgnoreCase(arg.substr(0, 13), L"--parent-pid="))
+        else if (matchValueOption(args, i, L"--user-data-dir", opt_val,
+                                  first_err))
         {
-            const std::wstring val(arg.substr(13));
-            if (!parseDword(val, opts.m_parent_pid) && first_err.empty())
+            if (!opt_val.empty())
             {
-                first_err = L"Invalid PID after --parent-pid=.";
-            }
-        }
-        else if (equalsIgnoreCase(arg, L"--done-event"))
-        {
-            if (i + 1 >= args.size() || args[i + 1].empty())
-            {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing event name after --done-event.";
-                }
-                if (i + 1 < args.size())
-                {
-                    ++i;
-                }
-            }
-            else
-            {
-                opts.m_done_event = args[++i];
-            }
-        }
-        else if (arg.size() >= 13 &&
-                 equalsIgnoreCase(arg.substr(0, 13), L"--done-event="))
-        {
-            const std::wstring_view val = arg.substr(13);
-            if (val.empty())
-            {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing event name after --done-event=.";
-                }
-            }
-            else
-            {
-                opts.m_done_event = std::wstring(val);
-            }
-        }
-        else if (equalsIgnoreCase(arg, L"--user-data-dir"))
-        {
-            if (i + 1 >= args.size() || args[i + 1].empty())
-            {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing directory after --user-data-dir.";
-                }
-                if (i + 1 < args.size())
-                {
-                    ++i;
-                }
-            }
-            else
-            {
-                opts.m_user_data_dir = normalizePath(args[++i]);
-            }
-        }
-        else if (arg.size() >= 16 &&
-                 equalsIgnoreCase(arg.substr(0, 16), L"--user-data-dir="))
-        {
-            const std::wstring_view val = arg.substr(16);
-            if (val.empty())
-            {
-                if (first_err.empty())
-                {
-                    first_err = L"Missing directory after --user-data-dir=.";
-                }
-            }
-            else
-            {
-                opts.m_user_data_dir = normalizePath(val);
+                opts.m_user_data_dir = normalizePath(opt_val);
             }
         }
         else if (first_err.empty())
@@ -270,6 +221,48 @@ std::wstring buildUninstallerWorkerArgs(const UninstallerCLIOptions& opts)
         }
     }
     return args;
+}
+
+[[nodiscard]] bool matchValueOption(const std::vector<std::wstring>& args,
+                                    size_t& idx, std::wstring_view name,
+                                    std::wstring& out, std::wstring& err)
+{
+    const std::wstring_view arg = args[idx];
+    if (equalsIgnoreCase(arg, name))
+    {
+        if (idx + 1 >= args.size() || args[idx + 1].empty())
+        {
+            if (err.empty())
+            {
+                err = L"Missing value after " + std::wstring(name) + L".";
+            }
+            if (idx + 1 < args.size())
+            {
+                ++idx;
+            }
+            return true;
+        }
+        out = args[++idx];
+        return true;
+    }
+    if (arg.size() > name.size() && arg[name.size()] == L'=' &&
+        equalsIgnoreCase(arg.substr(0, name.size()), name))
+    {
+        const std::wstring_view val = arg.substr(name.size() + 1);
+        if (val.empty())
+        {
+            if (err.empty())
+            {
+                err = L"Missing value after " + std::wstring(name) + L"=.";
+            }
+        }
+        else
+        {
+            out = std::wstring(val);
+        }
+        return true;
+    }
+    return false;
 }
 
 }  // namespace Installer

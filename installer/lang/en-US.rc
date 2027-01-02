@@ -1,4 +1,4 @@
-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 
 /* Shared UI strings */
 STRINGTABLE
@@ -47,7 +47,6 @@ BEGIN
     IDS_INST_DESTINATION            "Destination: %1"
     IDS_INST_PREPARING              "Preparing installation..."
     IDS_INST_CLOSE_RUNNING_PROMPT   "%1 is currently running from this folder.\n\nClose it automatically to continue installing?"
-    IDS_INST_WORKER_FAILED          "Failed to start installation worker thread."
     IDS_INST_DONE_INSTALLED         "%1 %2 has been installed."
     IDS_INST_DONE_UPDATED           "%1 %2 has been updated."
     IDS_INST_DONE_DETAIL            "Location: %1\r\nInstalled %2 files (%3)."
@@ -94,7 +93,6 @@ BEGIN
     IDS_UNINST_REMOVE_DATA_WARN     "You selected to delete all %1 user data, including Minecraft instances, worlds, screenshots, and settings in:\n\n%2\n\nThis cannot be undone. Are you sure you want to continue?"
     IDS_UNINST_CLOSE_RUNNING_PROMPT "%1 is currently running from this folder.\n\nClose it automatically to continue uninstalling?"
     IDS_UNINST_REMOVING_FILES       "Removing installed files..."
-    IDS_UNINST_WORKER_FAILED        "Failed to start uninstaller worker thread."
     IDS_UNINST_DIR_NOT_FOUND        "Installation directory was not found: %1"
     IDS_UNINST_STAGE_FAILED         "Failed to stage uninstaller: %1"
     IDS_UNINST_START_WORKER_FAILED  "Failed to start uninstaller worker: %1"

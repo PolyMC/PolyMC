@@ -40,10 +40,6 @@ struct CloseWindowContext
 BOOL CALLBACK closeProcessWindowProc(HWND hwnd, LPARAM lparam)
 {
     auto* ctx = pmc::bitCast<CloseWindowContext*>(lparam);
-    if (ctx == nullptr || ctx->m_pids == nullptr)
-    {
-        return FALSE;
-    }
     if (GetWindow(hwnd, GW_OWNER) != nullptr)
     {
         return TRUE;

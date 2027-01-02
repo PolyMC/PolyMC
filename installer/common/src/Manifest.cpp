@@ -124,11 +124,26 @@ constexpr uint32_t k_manifest_format_version = 1;
                           formatWin32Error(GetLastError()));
     }
 
-    BY_HANDLE_FILE_INFORMATION fi{};
-    if (!GetFileInformationByHandle(file.get(), &fi) ||
-        (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    FILE_ATTRIBUTE_TAG_INFO tag_info{};
+    if (GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo,
+                                     &tag_info, sizeof(tag_info)) &&
+        (tag_info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
     {
-        return Unexpected(L"Refusing to read symbolic link: '" + wide + L"'.");
+        if (IsReparseTagNameSurrogate(tag_info.ReparseTag))
+        {
+            return Unexpected(L"Refusing to read symbolic link: '" + wide +
+                              L"'.");
+        }
+        // Non-surrogate reparse point (e.g. WOF compression or OneDrive):
+        // reopen normally so filter drivers present the file contents.
+        file.reset(CreateFileW(ext.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                               nullptr));
+        if (!file)
+        {
+            return Unexpected(L"Failed to open '" + wide + L"': " +
+                              formatWin32Error(GetLastError()));
+        }
     }
 
     PTRY_VAR(const uint64_t size, getFileSize(file.get()));
@@ -159,11 +174,6 @@ constexpr uint32_t k_manifest_format_version = 1;
     if (!parent.empty())
     {
         PTRY(ensureDirectoryRecursive(parent));
-        if (hasReparsePointInChain(parent))
-        {
-            return Unexpected(L"Refusing to write inside reparse point: '" +
-                              parent + L"'.");
-        }
     }
 
     const std::wstring canon_parent =
@@ -215,13 +225,13 @@ constexpr uint32_t k_manifest_format_version = 1;
     return Unexpected(std::move(err));
 }
 
-}  // namespace
-
 [[nodiscard]] bool hasManifestLineBreak(std::wstring_view val) noexcept
 {
     return val.find_first_of(std::wstring_view(L"\r\n\0", 3)) !=
            std::wstring_view::npos;
 }
+
+}  // namespace
 
 Result<std::string> serializeManifest(const InstallManifest& manifest)
 {
@@ -433,10 +443,6 @@ std::vector<std::wstring> computeStaleFiles(const InstallManifest& prev,
     for (const ManifestFile& entry : prev.m_files)
     {
         const std::wstring rel = toForwardSlashes(entry.m_rel_path);
-        if (!pmc::isStrictRelativePath<wchar_t>(rel))
-        {
-            continue;
-        }
         if (next_paths.find(rel) == next_paths.end())
         {
             stale.push_back(rel);

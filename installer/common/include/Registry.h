@@ -47,6 +47,7 @@ struct RegistrationInfo
 
 [[nodiscard]] Result<std::wstring> getDefaultInstallDir(InstallScope scope);
 [[nodiscard]] Result<std::wstring> getUserDataDir();
+[[nodiscard]] std::optional<std::wstring> getDesktopShellUserDataDir();
 [[nodiscard]] Result<std::wstring> getStartMenuShortcutPath(InstallScope scope);
 [[nodiscard]] Result<std::wstring> getDesktopShortcutPath(InstallScope scope);
 

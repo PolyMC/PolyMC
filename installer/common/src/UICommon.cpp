@@ -50,26 +50,14 @@ using FnGetDpiForWindow = UINT(WINAPI*)(HWND hwnd);
 using FnAdjustWindowRectExForDpi = BOOL(WINAPI*)(LPRECT rect, DWORD style,
                                                  BOOL menu, DWORD exstyle,
                                                  UINT dpi);
-using FnLoadIconWithScaleDown = HRESULT(WINAPI*)(HINSTANCE inst, LPCWSTR name,
-                                                 int cx, int cy, HICON* out);
 
 [[nodiscard]] HFONT createScaledFont(UINT dpi, int pointsize,
                                      int weight) noexcept
 {
-    LOGFONTW lf{};
     NONCLIENTMETRICSW ncm{};
     ncm.cbSize = sizeof(ncm);
-    if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0) &&
-        ncm.lfMessageFont.lfFaceName[0] != L'\0')
-    {
-        lf = ncm.lfMessageFont;
-    }
-    else
-    {
-        const wchar_t* face = L"Segoe UI";
-        std::memcpy(lf.lfFaceName, face,
-                    (std::wcslen(face) + 1) * sizeof(wchar_t));
-    }
+    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+    LOGFONTW lf = ncm.lfMessageFont;
     lf.lfHeight = -MulDiv(pointsize, static_cast<int>(dpi), 72);
     lf.lfWeight = weight;
     lf.lfItalic = FALSE;
@@ -94,7 +82,7 @@ LRESULT CALLBACK focusButtonSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
     }
     else if ((msg == WM_SETFOCUS || msg == WM_KILLFOCUS ||
               msg == WM_UPDATEUISTATE) &&
-             label != nullptr && IsWindow(label))
+             IsWindow(label))
     {
         InvalidateRect(label, nullptr, TRUE);
     }
@@ -114,76 +102,22 @@ LRESULT CALLBACK focusLabelSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
     if (msg == WM_PAINT)
     {
         const LRESULT lr = DefSubclassProc(hwnd, msg, wparam, lparam);
-        if (button != nullptr && GetFocus() == button)
+        if (GetFocus() == button &&
+            (SendMessageW(GetParent(hwnd), WM_QUERYUISTATE, 0, 0) &
+             UISF_HIDEFOCUS) == 0)
         {
-            HWND parent = GetParent(hwnd);
-            const LRESULT ui_state =
-                parent != nullptr
-                    ? SendMessageW(parent, WM_QUERYUISTATE, 0, 0)
-                    : 0;
-            if ((ui_state & UISF_HIDEFOCUS) == 0)
+            HDC dc = GetDC(hwnd);
+            if (dc != nullptr)
             {
-                HDC dc = GetDC(hwnd);
-                if (dc != nullptr)
-                {
-                    RECT rc{};
-                    GetClientRect(hwnd, &rc);
-                    DrawFocusRect(dc, &rc);
-                    ReleaseDC(hwnd, dc);
-                }
+                RECT rc{};
+                GetClientRect(hwnd, &rc);
+                DrawFocusRect(dc, &rc);
+                ReleaseDC(hwnd, dc);
             }
         }
         return lr;
     }
     return DefSubclassProc(hwnd, msg, wparam, lparam);
-}
-
-[[nodiscard]] bool loadStringFromLanguage(HMODULE mod, UINT id, LANGID lang,
-                                          std::wstring& out)
-{
-    const UINT block = (id / 16u) + 1u;
-    const UINT index = id % 16u;
-    HRSRC res = FindResourceExW(mod, RT_STRING, MAKEINTRESOURCEW(block), lang);
-    if (res == nullptr)
-    {
-        return false;
-    }
-    HGLOBAL loaded = LoadResource(mod, res);
-    if (loaded == nullptr)
-    {
-        return false;
-    }
-    const DWORD byte_size = SizeofResource(mod, res);
-    const auto* ptr = static_cast<const wchar_t*>(LockResource(loaded));
-    if (ptr == nullptr || byte_size < sizeof(wchar_t))
-    {
-        return false;
-    }
-    const size_t total_chars = byte_size / sizeof(wchar_t);
-    size_t pos = 0;
-    for (UINT i = 0; i <= index; ++i)
-    {
-        if (pos >= total_chars)
-        {
-            return false;
-        }
-        const size_t len = static_cast<size_t>(ptr[pos++]);
-        if (pos + len > total_chars)
-        {
-            return false;
-        }
-        if (i == index)
-        {
-            if (len == 0)
-            {
-                return false;
-            }
-            out.assign(ptr + pos, len);
-            return true;
-        }
-        pos += len;
-    }
-    return false;
 }
 
 }  // namespace
@@ -442,32 +376,18 @@ HICON loadAppIcon(HINSTANCE inst, int size) noexcept
 {
     const LPCWSTR res =
         pmc::bitCast<LPCWSTR>(static_cast<uintptr_t>(IDI_APP_ICON));
-    if (HMODULE comctl = GetModuleHandleW(L"comctl32.dll"))
+    HICON icon = nullptr;
+    if (SUCCEEDED(LoadIconWithScaleDown(inst, res, size, size, &icon)))
     {
-        auto load_scaled = pmc::loadProc<FnLoadIconWithScaleDown>(
-            comctl, "LoadIconWithScaleDown");
-        if (load_scaled != nullptr)
-        {
-            HICON icon = nullptr;
-            if (SUCCEEDED(load_scaled(inst, res, size, size, &icon)) &&
-                icon != nullptr)
-            {
-                return icon;
-            }
-        }
+        return icon;
     }
-    HANDLE raw = LoadImageW(inst, res, IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
-    return static_cast<HICON>(raw);
+    return static_cast<HICON>(
+        LoadImageW(inst, res, IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
 }
 
 HBITMAP loadResourceImageBitmap(HINSTANCE inst, UINT resid, int width,
                                 int height) noexcept
 {
-    if (inst == nullptr || resid == 0 || width <= 0 || height <= 0)
-    {
-        return nullptr;
-    }
-
     const LPCWSTR res_name =
         pmc::bitCast<LPCWSTR>(static_cast<uintptr_t>(resid));
     HRSRC res_info = FindResourceW(inst, res_name, RT_RCDATA);
@@ -476,53 +396,34 @@ HBITMAP loadResourceImageBitmap(HINSTANCE inst, UINT resid, int width,
         return nullptr;
     }
     const DWORD res_size = SizeofResource(inst, res_info);
-    if (res_size == 0)
-    {
-        return nullptr;
-    }
     HGLOBAL res_data = LoadResource(inst, res_info);
-    if (res_data == nullptr)
+    if (res_size == 0 || res_data == nullptr)
     {
         return nullptr;
     }
     void* raw_bytes = LockResource(res_data);
-    if (raw_bytes == nullptr)
-    {
-        return nullptr;
-    }
 
     Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
-    HRESULT hr =
-        CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                         IID_IWICImagingFactory, &factory);
-    if (FAILED(hr) || !factory)
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                                CLSCTX_INPROC_SERVER, IID_IWICImagingFactory,
+                                &factory)))
     {
         return nullptr;
     }
 
     Microsoft::WRL::ComPtr<IWICStream> stream;
-    hr = factory->CreateStream(&stream);
-    if (FAILED(hr) || !stream)
-    {
-        return nullptr;
-    }
-    hr = stream->InitializeFromMemory(static_cast<BYTE*>(raw_bytes), res_size);
-    if (FAILED(hr))
+    if (FAILED(factory->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromMemory(static_cast<BYTE*>(raw_bytes),
+                                            res_size)))
     {
         return nullptr;
     }
 
     Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
-    hr = factory->CreateDecoderFromStream(
-        stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder);
-    if (FAILED(hr) || !decoder)
-    {
-        return nullptr;
-    }
-
     Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
-    hr = decoder->GetFrame(0, &frame);
-    if (FAILED(hr) || !frame)
+    if (FAILED(factory->CreateDecoderFromStream(
+            stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)))
     {
         return nullptr;
     }
@@ -547,27 +448,25 @@ HBITMAP loadResourceImageBitmap(HINSTANCE inst, UINT resid, int width,
         WICRect crop{};
         if (lhs > rhs)
         {
-            const UINT crop_w = static_cast<UINT>(
-                rhs / static_cast<uint64_t>(height));
+            const UINT crop_w =
+                static_cast<UINT>(rhs / static_cast<uint64_t>(height));
             crop.Width = crop_w > 0 ? static_cast<INT>(crop_w) : 1;
             crop.Height = static_cast<INT>(src_h);
-            crop.X = static_cast<INT>((src_w - static_cast<UINT>(crop.Width)) /
-                                      2u);
-            crop.Y = 0;
+            crop.X = static_cast<INT>(
+                (src_w - static_cast<UINT>(crop.Width)) / 2u);
         }
         else
         {
-            const UINT crop_h = static_cast<UINT>(
-                lhs / static_cast<uint64_t>(width));
+            const UINT crop_h =
+                static_cast<UINT>(lhs / static_cast<uint64_t>(width));
             crop.Width = static_cast<INT>(src_w);
             crop.Height = crop_h > 0 ? static_cast<INT>(crop_h) : 1;
-            crop.X = 0;
-            crop.Y = static_cast<INT>((src_h - static_cast<UINT>(crop.Height)) /
-                                      2u);
+            crop.Y = static_cast<INT>(
+                (src_h - static_cast<UINT>(crop.Height)) / 2u);
         }
 
         Microsoft::WRL::ComPtr<IWICBitmapClipper> clipper;
-        if (SUCCEEDED(factory->CreateBitmapClipper(&clipper)) && clipper &&
+        if (SUCCEEDED(factory->CreateBitmapClipper(&clipper)) &&
             SUCCEEDED(clipper->Initialize(source.Get(), &crop)))
         {
             source = clipper;
@@ -575,37 +474,15 @@ HBITMAP loadResourceImageBitmap(HINSTANCE inst, UINT resid, int width,
     }
 
     Microsoft::WRL::ComPtr<IWICBitmapScaler> scaler;
-    hr = factory->CreateBitmapScaler(&scaler);
-    if (FAILED(hr) || !scaler)
-    {
-        return nullptr;
-    }
-    hr = scaler->Initialize(source.Get(), static_cast<UINT>(width),
-                            static_cast<UINT>(height),
-                            WICBitmapInterpolationModeFant);
-    if (FAILED(hr))
-    {
-        return nullptr;
-    }
-
     Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
-    hr = factory->CreateFormatConverter(&converter);
-    if (FAILED(hr) || !converter)
-    {
-        return nullptr;
-    }
-    hr = converter->Initialize(scaler.Get(), GUID_WICPixelFormat32bppBGR,
-                               WICBitmapDitherTypeNone, nullptr, 0.0,
-                               WICBitmapPaletteTypeCustom);
-    if (FAILED(hr))
-    {
-        return nullptr;
-    }
-
-    const uint64_t stride64 = static_cast<uint64_t>(width) * 4u;
-    const uint64_t total64 = stride64 * static_cast<uint64_t>(height);
-    if (stride64 > static_cast<uint64_t>(UINT_MAX) ||
-        total64 > static_cast<uint64_t>(UINT_MAX))
+    if (FAILED(factory->CreateBitmapScaler(&scaler)) ||
+        FAILED(scaler->Initialize(source.Get(), static_cast<UINT>(width),
+                                  static_cast<UINT>(height),
+                                  WICBitmapInterpolationModeFant)) ||
+        FAILED(factory->CreateFormatConverter(&converter)) ||
+        FAILED(converter->Initialize(scaler.Get(), GUID_WICPixelFormat32bppBGR,
+                                     WICBitmapDitherTypeNone, nullptr, 0.0,
+                                     WICBitmapPaletteTypeCustom)))
     {
         return nullptr;
     }
@@ -621,20 +498,16 @@ HBITMAP loadResourceImageBitmap(HINSTANCE inst, UINT resid, int width,
     void* dib_bits = nullptr;
     HBITMAP bmp =
         CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, &dib_bits, nullptr, 0);
-    if (bmp == nullptr || dib_bits == nullptr)
+    if (bmp == nullptr)
     {
-        if (bmp != nullptr)
-        {
-            DeleteObject(bmp);
-        }
         return nullptr;
     }
 
+    const UINT stride = static_cast<UINT>(width) * 4u;
     WICRect copy_rc = {0, 0, width, height};
-    hr = converter->CopyPixels(&copy_rc, static_cast<UINT>(stride64),
-                               static_cast<UINT>(total64),
-                               static_cast<BYTE*>(dib_bits));
-    if (FAILED(hr))
+    if (FAILED(converter->CopyPixels(&copy_rc, stride,
+                                     stride * static_cast<UINT>(height),
+                                     static_cast<BYTE*>(dib_bits))))
     {
         DeleteObject(bmp);
         return nullptr;
@@ -652,56 +525,41 @@ HWND createChildControl(HWND parent, HINSTANCE inst, LPCWSTR cls, LPCWSTR text,
 
 void showControl(HWND ctrl, bool visible) noexcept
 {
-    if (ctrl != nullptr)
-    {
-        ShowWindow(ctrl, visible ? SW_SHOW : SW_HIDE);
-    }
+    ShowWindow(ctrl, visible ? SW_SHOW : SW_HIDE);
 }
 
 void showControls(std::span<const HWND> ctrls, bool visible) noexcept
 {
     for (HWND ctrl : ctrls)
     {
-        showControl(ctrl, visible);
+        ShowWindow(ctrl, visible ? SW_SHOW : SW_HIDE);
     }
 }
 
 void setChecked(HWND btn, bool checked) noexcept
 {
-    if (btn != nullptr)
-    {
-        SendMessageW(btn, BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
-    }
+    SendMessageW(btn, BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
 bool isChecked(HWND btn) noexcept
 {
-    return btn != nullptr && SendMessageW(btn, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    return SendMessageW(btn, BM_GETCHECK, 0, 0) == BST_CHECKED;
 }
 
 void moveControl(HWND ctrl, int x, int y, int w, int h, UINT dpi) noexcept
 {
-    if (ctrl != nullptr)
-    {
-        MoveWindow(ctrl, scaleDpi(x, dpi), scaleDpi(y, dpi), scaleDpi(w, dpi),
-                   scaleDpi(h, dpi), TRUE);
-    }
+    MoveWindow(ctrl, scaleDpi(x, dpi), scaleDpi(y, dpi), scaleDpi(w, dpi),
+               scaleDpi(h, dpi), TRUE);
 }
 
 void setButtonShield(HWND button, bool show) noexcept
 {
-    if (button != nullptr)
-    {
-        SendMessageW(button, BCM_SETSHIELD, 0, show ? TRUE : FALSE);
-    }
+    SendMessageW(button, BCM_SETSHIELD, 0, show ? TRUE : FALSE);
 }
 
 void setWindowFont(HWND ctrl, HFONT font) noexcept
 {
-    if (ctrl != nullptr && font != nullptr)
-    {
-        SendMessageW(ctrl, WM_SETFONT, pmc::bitCast<WPARAM>(font), TRUE);
-    }
+    SendMessageW(ctrl, WM_SETFONT, pmc::bitCast<WPARAM>(font), TRUE);
 }
 
 void setControlsFont(std::span<const HWND> ctrls, HFONT font) noexcept
@@ -778,116 +636,82 @@ void paintWizardBackground(HWND hwnd, const WizardChrome& chrome,
 {
     PAINTSTRUCT ps{};
     HDC screen_dc = BeginPaint(hwnd, &ps);
-    if (screen_dc != nullptr)
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    if (client.right <= 0 || client.bottom <= 0)
     {
-        RECT client{};
-        GetClientRect(hwnd, &client);
-        const int cw = client.right - client.left;
-        const int ch = client.bottom - client.top;
-
-        HDC dc = screen_dc;
-        HDC back_dc = nullptr;
-        HBITMAP back_bmp = nullptr;
-        HGDIOBJ prev_back_bmp = nullptr;
-        if (cw > 0 && ch > 0)
-        {
-            back_dc = CreateCompatibleDC(screen_dc);
-            if (back_dc != nullptr)
-            {
-                back_bmp = CreateCompatibleBitmap(screen_dc, cw, ch);
-                if (back_bmp != nullptr)
-                {
-                    prev_back_bmp = SelectObject(back_dc, back_bmp);
-                    dc = back_dc;
-                }
-            }
-        }
-
-        const int hdr_h = scaleDpi(headerheight, chrome.m_dpi);
-        const int ftr_y = scaleDpi(footertop, chrome.m_dpi);
-        const int side_w =
-            sidebarwidth > 0 ? scaleDpi(sidebarwidth, chrome.m_dpi) : 0;
-        const int content_x = side_w > 0 ? side_w + 1 : 0;
-
-        if (side_w > 0)
-        {
-            bool painted_banner = false;
-            if (chrome.m_banner_bitmap != nullptr &&
-                chrome.m_banner_width > 0 && chrome.m_banner_height > 0)
-            {
-                HDC mem_dc = CreateCompatibleDC(dc);
-                if (mem_dc != nullptr)
-                {
-                    HGDIOBJ prev = SelectObject(mem_dc, chrome.m_banner_bitmap);
-                    if (chrome.m_banner_width == side_w &&
-                        chrome.m_banner_height == client.bottom)
-                    {
-                        BitBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0, 0,
-                               SRCCOPY);
-                    }
-                    else
-                    {
-                        SetStretchBltMode(dc, HALFTONE);
-                        StretchBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0,
-                                   0, chrome.m_banner_width,
-                                   chrome.m_banner_height, SRCCOPY);
-                    }
-                    SelectObject(mem_dc, prev);
-                    DeleteDC(mem_dc);
-                    painted_banner = true;
-                }
-            }
-            if (!painted_banner)
-            {
-                RECT side_rc = {0, 0, side_w, client.bottom};
-                FillRect(dc, &side_rc, chrome.m_theme.m_header_brush);
-            }
-            if (chrome.m_theme.m_divider_brush != nullptr)
-            {
-                RECT vdiv = {side_w, 0, side_w + 1, client.bottom};
-                FillRect(dc, &vdiv, chrome.m_theme.m_divider_brush);
-            }
-        }
-
-        RECT hdr_rc = {content_x, 0, client.right, hdr_h};
-        FillRect(dc, &hdr_rc, chrome.m_theme.m_header_brush);
-
-        RECT body_rc = {content_x, hdr_h, client.right, client.bottom};
-        FillRect(dc, &body_rc, chrome.m_theme.m_window_brush);
-
-        if (chrome.m_theme.m_divider_brush != nullptr)
-        {
-            RECT div1 = {content_x, hdr_h, client.right, hdr_h + 1};
-            RECT div2 = {content_x, ftr_y, client.right, ftr_y + 1};
-            FillRect(dc, &div1, chrome.m_theme.m_divider_brush);
-            FillRect(dc, &div2, chrome.m_theme.m_divider_brush);
-        }
-
-        if (chrome.m_header_icon != nullptr)
-        {
-            const int icon_sz = scaleDpi(40, chrome.m_dpi);
-            DrawIconEx(dc, scaleDpi(sidebarwidth + 20, chrome.m_dpi),
-                       scaleDpi(16, chrome.m_dpi), chrome.m_header_icon,
-                       icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
-        }
-
-        if (back_dc != nullptr && back_bmp != nullptr)
-        {
-            BitBlt(screen_dc, ps.rcPaint.left, ps.rcPaint.top,
-                   ps.rcPaint.right - ps.rcPaint.left,
-                   ps.rcPaint.bottom - ps.rcPaint.top, back_dc,
-                   ps.rcPaint.left, ps.rcPaint.top, SRCCOPY);
-            SelectObject(back_dc, prev_back_bmp);
-        }
-        if (back_bmp != nullptr)
-        {
-            DeleteObject(back_bmp);
-        }
-        if (back_dc != nullptr)
-        {
-            DeleteDC(back_dc);
-        }
+        EndPaint(hwnd, &ps);
+        return;
     }
+
+    HDC dc = CreateCompatibleDC(screen_dc);
+    HBITMAP back_bmp =
+        CreateCompatibleBitmap(screen_dc, client.right, client.bottom);
+    HGDIOBJ prev_back_bmp = SelectObject(dc, back_bmp);
+
+    const int hdr_h = scaleDpi(headerheight, chrome.m_dpi);
+    const int ftr_y = scaleDpi(footertop, chrome.m_dpi);
+    const int side_w =
+        sidebarwidth > 0 ? scaleDpi(sidebarwidth, chrome.m_dpi) : 0;
+    const int content_x = side_w > 0 ? side_w + 1 : 0;
+
+    if (side_w > 0)
+    {
+        if (chrome.m_banner_bitmap != nullptr && chrome.m_banner_width > 0 &&
+            chrome.m_banner_height > 0)
+        {
+            HDC mem_dc = CreateCompatibleDC(dc);
+            HGDIOBJ prev = SelectObject(mem_dc, chrome.m_banner_bitmap);
+            if (chrome.m_banner_width == side_w &&
+                chrome.m_banner_height == client.bottom)
+            {
+                BitBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0, 0, SRCCOPY);
+            }
+            else
+            {
+                SetStretchBltMode(dc, HALFTONE);
+                StretchBlt(dc, 0, 0, side_w, client.bottom, mem_dc, 0, 0,
+                           chrome.m_banner_width, chrome.m_banner_height,
+                           SRCCOPY);
+            }
+            SelectObject(mem_dc, prev);
+            DeleteDC(mem_dc);
+        }
+        else
+        {
+            RECT side_rc = {0, 0, side_w, client.bottom};
+            FillRect(dc, &side_rc, chrome.m_theme.m_header_brush);
+        }
+        RECT vdiv = {side_w, 0, side_w + 1, client.bottom};
+        FillRect(dc, &vdiv, chrome.m_theme.m_divider_brush);
+    }
+
+    RECT hdr_rc = {content_x, 0, client.right, hdr_h};
+    FillRect(dc, &hdr_rc, chrome.m_theme.m_header_brush);
+
+    RECT body_rc = {content_x, hdr_h, client.right, client.bottom};
+    FillRect(dc, &body_rc, chrome.m_theme.m_window_brush);
+
+    RECT div1 = {content_x, hdr_h, client.right, hdr_h + 1};
+    RECT div2 = {content_x, ftr_y, client.right, ftr_y + 1};
+    FillRect(dc, &div1, chrome.m_theme.m_divider_brush);
+    FillRect(dc, &div2, chrome.m_theme.m_divider_brush);
+
+    if (chrome.m_header_icon != nullptr)
+    {
+        const int icon_sz = scaleDpi(40, chrome.m_dpi);
+        DrawIconEx(dc, scaleDpi(sidebarwidth + 20, chrome.m_dpi),
+                   scaleDpi(16, chrome.m_dpi), chrome.m_header_icon, icon_sz,
+                   icon_sz, 0, nullptr, DI_NORMAL);
+    }
+
+    BitBlt(screen_dc, ps.rcPaint.left, ps.rcPaint.top,
+           ps.rcPaint.right - ps.rcPaint.left,
+           ps.rcPaint.bottom - ps.rcPaint.top, dc, ps.rcPaint.left,
+           ps.rcPaint.top, SRCCOPY);
+    SelectObject(dc, prev_back_bmp);
+    DeleteObject(back_bmp);
+    DeleteDC(dc);
     EndPaint(hwnd, &ps);
 }
 
@@ -905,20 +729,11 @@ void postProgressMessage(HWND hwnd, UINT msg, std::wstring_view status,
 
 int runWizardWindow(const WizardWindowSpec& spec)
 {
-    if (spec.m_chrome == nullptr || spec.m_wnd_proc == nullptr)
-    {
-        return 1;
-    }
-
     WizardChrome& chrome = *spec.m_chrome;
     chrome.m_instance = spec.m_instance;
-
-    const int big_icon_sz = GetSystemMetrics(SM_CXICON);
-    const int small_icon_sz = GetSystemMetrics(SM_CXSMICON);
-    chrome.m_big_icon =
-        loadAppIcon(spec.m_instance, big_icon_sz > 0 ? big_icon_sz : 32);
+    chrome.m_big_icon = loadAppIcon(spec.m_instance, GetSystemMetrics(SM_CXICON));
     chrome.m_small_icon =
-        loadAppIcon(spec.m_instance, small_icon_sz > 0 ? small_icon_sz : 16);
+        loadAppIcon(spec.m_instance, GetSystemMetrics(SM_CXSMICON));
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -994,10 +809,6 @@ void showErrorBox(HWND owner, std::wstring_view text) noexcept
 
 std::wstring getWindowTextString(HWND hwnd)
 {
-    if (hwnd == nullptr)
-    {
-        return {};
-    }
     const int len = GetWindowTextLengthW(hwnd);
     if (len <= 0)
     {
@@ -1005,20 +816,12 @@ std::wstring getWindowTextString(HWND hwnd)
     }
     std::wstring text(static_cast<size_t>(len) + 1, L'\0');
     const int copied = GetWindowTextW(hwnd, text.data(), len + 1);
-    if (copied < 0)
-    {
-        return {};
-    }
     text.resize(static_cast<size_t>(copied));
     return text;
 }
 
 void centerWindowOnWorkArea(HWND hwnd) noexcept
 {
-    if (hwnd == nullptr)
-    {
-        return;
-    }
     RECT rc{};
     if (!GetWindowRect(hwnd, &rc))
     {
@@ -1058,25 +861,9 @@ void centerWindowOnWorkArea(HWND hwnd) noexcept
 
 std::wstring loadString(UINT id)
 {
-    HMODULE mod = GetModuleHandleW(nullptr);
-    std::wstring out;
-    const LANGID ui_lang = GetUserDefaultUILanguage();
-    if (loadStringFromLanguage(mod, id, ui_lang, out))
-    {
-        return out;
-    }
-    const LANGID primary = MAKELANGID(PRIMARYLANGID(ui_lang), SUBLANG_DEFAULT);
-    if (primary != ui_lang && loadStringFromLanguage(mod, id, primary, out))
-    {
-        return out;
-    }
-    const LANGID en_us = MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
-    if (loadStringFromLanguage(mod, id, en_us, out))
-    {
-        return out;
-    }
     const wchar_t* raw = nullptr;
-    const int len = LoadStringW(mod, id, pmc::bitCast<LPWSTR>(&raw), 0);
+    const int len = LoadStringW(GetModuleHandleW(nullptr), id,
+                                pmc::bitCast<LPWSTR>(&raw), 0);
     if (len <= 0 || raw == nullptr)
     {
         return {};
@@ -1124,30 +911,27 @@ Result<std::optional<std::wstring>> pickFolderDialog(
     HRESULT hr =
         CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                          IID_IFileOpenDialog, &dlg);
-    if (FAILED(hr) || !dlg)
+    if (FAILED(hr))
     {
         return Unexpected(formatString(
             IDS_ERR_BROWSE_FAILED, {formatWin32Error(static_cast<DWORD>(hr))}));
     }
 
     DWORD opts = 0;
-    if (SUCCEEDED(dlg->GetOptions(&opts)))
-    {
-        dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
-                        FOS_PATHMUSTEXIST);
-    }
+    (void)dlg->GetOptions(&opts);
+    (void)dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
+                          FOS_PATHMUSTEXIST);
     const std::wstring title = loadString(IDS_BROWSE_TITLE);
-    dlg->SetTitle(title.empty() ? L"Select Installation Folder" : title.c_str());
+    (void)dlg->SetTitle(title.c_str());
 
     const std::wstring probe = findNearestExistingDirectory(initialdir);
-    if (!probe.empty() && directoryExists(probe))
+    if (!probe.empty())
     {
         Microsoft::WRL::ComPtr<IShellItem> item;
         if (SUCCEEDED(SHCreateItemFromParsingName(probe.c_str(), nullptr,
-                                                  IID_IShellItem, &item)) &&
-            item)
+                                                  IID_IShellItem, &item)))
         {
-            dlg->SetFolder(item.Get());
+            (void)dlg->SetFolder(item.Get());
         }
     }
 
@@ -1158,30 +942,30 @@ Result<std::optional<std::wstring>> pickFolderDialog(
     }
     if (FAILED(hr))
     {
-        return Unexpected(L"Folder dialog failed: " +
-                          formatWin32Error(static_cast<DWORD>(hr)));
+        return Unexpected(formatString(
+            IDS_ERR_BROWSE_FAILED, {formatWin32Error(static_cast<DWORD>(hr))}));
     }
 
     Microsoft::WRL::ComPtr<IShellItem> result_item;
     hr = dlg->GetResult(&result_item);
-    if (FAILED(hr) || !result_item)
+    if (FAILED(hr))
     {
-        return Unexpected(L"Failed to read selected folder: " +
-                          formatWin32Error(static_cast<DWORD>(hr)));
+        return Unexpected(formatString(
+            IDS_ERR_BROWSE_FAILED, {formatWin32Error(static_cast<DWORD>(hr))}));
     }
 
     PWSTR raw_path = nullptr;
     hr = result_item->GetDisplayName(SIGDN_FILESYSPATH, &raw_path);
     std::wstring chosen;
-    if (SUCCEEDED(hr) && raw_path != nullptr)
+    if (SUCCEEDED(hr))
     {
         chosen = normalizePath(raw_path);
     }
     CoTaskMemFree(raw_path);
     if (FAILED(hr) || chosen.empty())
     {
-        return Unexpected(L"Failed to resolve selected folder path: " +
-                          formatWin32Error(static_cast<DWORD>(hr)));
+        return Unexpected(formatString(
+            IDS_ERR_BROWSE_FAILED, {formatWin32Error(static_cast<DWORD>(hr))}));
     }
 
     return std::optional<std::wstring>(std::move(chosen));
@@ -1202,7 +986,7 @@ Result<std::optional<int>> relaunchElevatedAndWait(std::wstring_view exe,
     sei.lpVerb = L"runas";
     sei.lpFile = exe_str.c_str();
     sei.lpParameters = args_str.c_str();
-    sei.lpDirectory = sys_dir.empty() ? nullptr : sys_dir.c_str();
+    sei.lpDirectory = sys_dir.c_str();
     sei.nShow = SW_SHOWNORMAL;
 
     if (!ShellExecuteExW(&sei))
@@ -1217,7 +1001,7 @@ Result<std::optional<int>> relaunchElevatedAndWait(std::wstring_view exe,
     }
 
     UniqueHandle child(sei.hProcess);
-    if (owner != nullptr && IsWindow(owner))
+    if (IsWindow(owner))
     {
         ShowWindow(owner, SW_HIDE);
     }

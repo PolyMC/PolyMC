@@ -46,6 +46,7 @@ constexpr int k_io_retry_count = 12;
 constexpr DWORD k_io_retry_delay_ms = 50;
 
 void hardenDllSearchOrder() noexcept;
+void writeConsoleLine(DWORD std_handle, std::wstring_view text) noexcept;
 
 [[nodiscard]] Result<std::wstring> utf8ToWide(std::string_view text);
 [[nodiscard]] Result<std::string> wideToUtf8(std::wstring_view text);

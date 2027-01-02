@@ -41,21 +41,7 @@ namespace
 [[nodiscard]] bool isValidatedUserDataDir(std::wstring_view datadir)
 {
     const std::wstring norm = normalizePath(datadir);
-    if (norm.empty())
-    {
-        return false;
-    }
-    const bool is_drive = isAbsoluteDrivePath(norm);
-    const bool is_unc = isUncPath(norm);
-    if (!is_drive && !is_unc)
-    {
-        return false;
-    }
-    if (is_drive && isForbiddenInstallDir(norm))
-    {
-        return false;
-    }
-    if (hasReparsePointInChain(norm))
+    if (norm.empty() || hasReparsePointInChain(norm))
     {
         return false;
     }
@@ -69,21 +55,10 @@ namespace
 
     if (isProcessElevated())
     {
-        auto shell_token = openDesktopShellToken(
-            TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE);
-        if (shell_token)
+        if (auto shell_data = getDesktopShellUserDataDir();
+            shell_data && equalsIgnoreCase(norm, normalizePath(*shell_data)))
         {
-            auto shell_roaming = getKnownFolderPath(
-                FOLDERID_RoamingAppData, false, shell_token.value().get());
-            if (shell_roaming)
-            {
-                const std::wstring shell_data = joinPath(
-                    shell_roaming.value(), InstallerConfig::k_app_name);
-                if (equalsIgnoreCase(norm, normalizePath(shell_data)))
-                {
-                    return true;
-                }
-            }
+            return true;
         }
     }
 
@@ -128,15 +103,11 @@ void moveFileNameLast(std::vector<std::wstring>& files,
     const std::wstring cli_path =
         joinPath(destdir, InstallerConfig::k_cli_binary_name);
 
-    if (auto sm_default = getStartMenuShortcutPath(scope);
-        sm_default &&
-        shortcutTargetsInstalledExe(sm_default.value(), exe_path, cli_path))
+    if (auto sm_default = getStartMenuShortcutPath(scope))
     {
         addUniquePath(shortcuts, sm_default.value());
     }
-    if (auto desk_default = getDesktopShortcutPath(scope);
-        desk_default &&
-        shortcutTargetsInstalledExe(desk_default.value(), exe_path, cli_path))
+    if (auto desk_default = getDesktopShortcutPath(scope))
     {
         addUniquePath(shortcuts, desk_default.value());
     }
@@ -176,10 +147,7 @@ void moveFileNameLast(std::vector<std::wstring>& files,
     else
     {
         PTRY_VAR(const std::wstring default_data, getUserDataDir());
-        PTRY_VAR(const std::wstring roaming,
-                 getKnownFolderPath(FOLDERID_RoamingAppData, false));
-        if (isPathInside(default_data, roaming) &&
-            !hasReparsePointInChain(default_data))
+        if (!hasReparsePointInChain(default_data))
         {
             data_dir = default_data;
         }
@@ -228,28 +196,23 @@ void finalizeDeferredUninstallCleanup(std::wstring_view installdir,
     // race while Stage 1 is still waiting.
     std::wstring moved_bin;
     bool moved_out = false;
-    if (!hasReparsePointInChain(uninst_bin, norm_dir) && fileExists(uninst_bin))
+    const bool safe_uninst = !hasReparsePointInChain(uninst_bin, norm_dir);
+    if (safe_uninst && fileExists(uninst_bin))
     {
         const std::wstring stage_dir = pmc::fs::parentDirectory(selfexe);
-        if (!stage_dir.empty() && directoryExists(stage_dir) &&
-            !pmc::fs::isReparsePointPath(stage_dir))
+        moved_bin =
+            joinPath(stage_dir, L"orig-" + generateUniqueId() + L".exe");
+        const std::wstring ext_uninst = pmc::fs::toExtendedPath(uninst_bin);
+        const std::wstring ext_moved = pmc::fs::toExtendedPath(moved_bin);
+        if (MoveFileExW(ext_uninst.c_str(), ext_moved.c_str(), 0))
         {
-            moved_bin =
-                joinPath(stage_dir, L"orig-" + generateUniqueId() + L".exe");
-            const std::wstring ext_uninst =
-                pmc::fs::toExtendedPath(uninst_bin);
-            const std::wstring ext_moved = pmc::fs::toExtendedPath(moved_bin);
-            if (MoveFileExW(ext_uninst.c_str(), ext_moved.c_str(), 0))
-            {
-                moved_out = true;
-                RemoveDirectoryW(ext_dir.c_str());
-            }
+            moved_out = true;
+            RemoveDirectoryW(ext_dir.c_str());
         }
     }
-    else if (!fileExists(uninst_bin))
+    else if (safe_uninst)
     {
         moved_out = true;
-        RemoveDirectoryW(ext_dir.c_str());
     }
 
     if (!doneevent.empty())
@@ -271,7 +234,7 @@ void finalizeDeferredUninstallCleanup(std::wstring_view installdir,
             (void)deleteFileWithRetry(moved_bin);
         }
     }
-    else if (!hasReparsePointInChain(uninst_bin, norm_dir))
+    else if (safe_uninst)
     {
         if (!deleteFileWithRetry(uninst_bin) && isProcessElevated())
         {
@@ -383,10 +346,7 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
             continue;
         }
 
-        const int pct =
-            total_files > 0
-                ? 10 + static_cast<int>(((i + 1) * 70u) / total_files)
-                : 80;
+        const int pct = 10 + static_cast<int>(((i + 1) * 70u) / total_files);
         if (!reportProgress(sink, formatString(IDS_PROG_REMOVE_FILE, {rel}),
                             pct))
         {
@@ -394,8 +354,7 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         }
 
         const std::wstring full = joinPath(dest_dir, rel);
-        if (!isPathInside(full, dest_dir) ||
-            hasReparsePointInChain(full, dest_dir))
+        if (hasReparsePointInChain(full, dest_dir))
         {
             continue;
         }
@@ -450,10 +409,6 @@ Result<UninstallReport> performUninstall(const UninstallPlan& plan,
         {
             PTRY(deleteFileWithRetry(uninst_path));
         }
-    }
-
-    if (!plan.m_defer_uninstaller_binary)
-    {
         if (!RemoveDirectoryW(pmc::fs::toExtendedPath(dest_dir).c_str()))
         {
             report.m_remaining_user_entries = countTopLevelEntries(dest_dir);

@@ -564,11 +564,6 @@ struct InflateStreamState
     {
         return Unexpected(std::wstring(L"Input directory contains no files."));
     }
-    if (files.size() > static_cast<size_t>(UINT32_MAX))
-    {
-        return Unexpected(
-            std::wstring(L"Input directory contains too many files."));
-    }
 
     std::sort(files.begin(), files.end(), inputFileSpecLess);
     for (size_t i = 1; i < files.size(); ++i)
@@ -586,11 +581,6 @@ struct InflateStreamState
     for (const InputFileSpec& spec : files)
     {
         PTRY_VAR(std::string path_utf8, wideToUtf8(spec.m_rel_path));
-        if (path_utf8.size() > static_cast<size_t>(UINT32_MAX))
-        {
-            return Unexpected(L"Archive path is too long: '" + spec.m_rel_path +
-                              L"'.");
-        }
         const uint64_t entry_toc = 20ull + path_utf8.size();
         if (toc_acc > k_max_toc_size - entry_toc)
         {
@@ -598,11 +588,6 @@ struct InflateStreamState
                 L"Archive table of contents exceeds maximum size limit."));
         }
         toc_acc += entry_toc;
-        if (totaluncompressed > UINT64_MAX - spec.m_size)
-        {
-            return Unexpected(
-                std::wstring(L"Total uncompressed archive size overflow."));
-        }
         totaluncompressed += spec.m_size;
         utf8paths.push_back(std::move(path_utf8));
     }
@@ -854,10 +839,6 @@ void rollbackCommittedFiles(const std::vector<ExtractBackupEntry>& committed,
         }
         if (it->m_had_existing && !it->m_backup_path.empty())
         {
-            if (hasReparsePointInChain(it->m_backup_path, destdir))
-            {
-                continue;
-            }
             const std::wstring ext_bak =
                 pmc::fs::toExtendedPath(it->m_backup_path);
             const std::wstring ext_dest =
@@ -1026,19 +1007,7 @@ void rollbackCommittedFiles(const std::vector<ExtractBackupEntry>& committed,
         {
             if (!skip_file)
             {
-                if (!pmc::isStrictRelativePath<wchar_t>(entry.m_rel_path))
-                {
-                    entry_err = L"Unsafe archive path: '" + entry.m_rel_path +
-                                L"'.";
-                    break;
-                }
                 dest_path = joinPath(destdir, entry.m_rel_path);
-                if (!isPathInside(dest_path, destdir))
-                {
-                    entry_err = L"Archive entry escapes target folder: '" +
-                                entry.m_rel_path + L"'.";
-                    break;
-                }
                 parent = pmc::fs::parentDirectory(dest_path);
                 auto dir_res = ensureDirectorySafe(parent, destdir);
                 if (!dir_res)
@@ -1161,8 +1130,7 @@ void rollbackCommittedFiles(const std::vector<ExtractBackupEntry>& committed,
     for (size_t i = 0; i < staged.size(); ++i)
     {
         const StagedExtractFile& sf = staged[i];
-        if (hasReparsePointInChain(sf.m_dest_path, destdir) ||
-            hasReparsePointInChain(sf.m_temp_path, destdir))
+        if (hasReparsePointInChain(sf.m_dest_path, destdir))
         {
             failed_idx = i;
             commit_err =
@@ -1312,17 +1280,7 @@ Result<ExtractResult> extractArchive(const ExtractRequest& req)
     }
 
     PTRY_VAR(const ArchiveMetadata meta, readMetadataFromHandle(in.get()));
-    if (hasReparsePointInChain(dest_dir))
-    {
-        return Unexpected(L"Refusing to extract through reparse point: '" +
-                          dest_dir + L"'.");
-    }
     PTRY(ensureDirectoryRecursive(dest_dir));
-    if (hasReparsePointInChain(dest_dir))
-    {
-        return Unexpected(L"Refusing to extract through reparse point: '" +
-                          dest_dir + L"'.");
-    }
     const std::wstring canon_dest =
         normalizePath(pmc::fs::resolveCanonicalExistingPrefix(dest_dir));
     PTRY(seekFile(in.get(), meta.m_data_offset));
