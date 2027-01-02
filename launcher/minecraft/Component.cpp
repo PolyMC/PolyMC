@@ -48,7 +48,7 @@
 #include "minecraft/PackProfile.h"
 #include "FileSystem.h"
 #include "OneSixVersionFormat.h"
-#include "Application.h"
+#include "LauncherServices.h"
 
 #include <assert.h>
 
@@ -109,7 +109,7 @@ std::shared_ptr<class VersionFile> Component::getVersionFile() const
 
 std::shared_ptr<class Meta::VersionList> Component::getVersionList() const
 {
-    const auto index = APPLICATION->metadataIndex();
+    const auto index = LAUNCHER_SERVICES->metadataIndex();
     if (!index->isLoaded())
     {
         index->load(Net::Mode::Offline);
@@ -192,7 +192,7 @@ bool Component::isRemovable() const
 }
 bool Component::isRevertible() const
 {
-    return isCustom() && APPLICATION->metadataIndex()->hasUid(m_uid);
+    return isCustom() && LAUNCHER_SERVICES->metadataIndex()->hasUid(m_uid);
 }
 bool Component::isMoveable() const
 {
@@ -264,7 +264,7 @@ void Component::setVersion(const QString& version)
             m_cachedVersion = version;
             // see if the meta version is loaded
             const auto meta_version =
-                APPLICATION->metadataIndex()->get(m_uid, version);
+                LAUNCHER_SERVICES->metadataIndex()->get(m_uid, version);
             if (meta_version->isLoaded())
             {
                 // if yes, we can continue with that.
@@ -332,7 +332,7 @@ bool Component::revert()
 
         // check local cache for metadata...
         const auto version =
-            APPLICATION->metadataIndex()->get(m_uid, m_version);
+            LAUNCHER_SERVICES->metadataIndex()->get(m_uid, m_version);
         if (version->isLoaded())
         {
             m_metaVersion = version;

@@ -33,7 +33,7 @@ export UPINFO
 curl -fsSL --retry 30 "$SHARUN" -o quick-sharun
 printf '%s  %s\n' "$SHARUN_SHA256" "quick-sharun" | sha256sum -c -
 chmod a+x quick-sharun
-./quick-sharun "${INSTALL}/usr/bin/polymc" "${INSTALL}/usr/share/"
+./quick-sharun "${INSTALL}/usr/bin/polymc-qt" "${INSTALL}/usr/bin/polymc" "${INSTALL}/usr/share/"
 
 # MAKE APPIMAGE WITH URUNTIME
 echo "-- Generating AppImage..."

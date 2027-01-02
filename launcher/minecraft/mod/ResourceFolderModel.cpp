@@ -53,7 +53,7 @@
 #include <optional>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ResourcePack.h"
@@ -682,7 +682,7 @@ QVariant ResourceFolderModel::sourceIcon(int row) const
     }
     if (metadata->provider == ModPlatform::Provider::FLAME)
     {
-        return APPLICATION->getThemedIcon(u"flame"_s);
+        return LAUNCHER_SERVICES->getThemedIcon(u"flame"_s);
     }
 
     auto source = Modrinth::findSource(metadata->api_url);
@@ -1204,7 +1204,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
                 (column == Column::Version || column == Column::PackFormat ||
                  (column == Column::Name && m_kind == Kind::ShaderPack)))
             {
-                return APPLICATION->getThemedIcon(u"status-locked"_s);
+                return LAUNCHER_SERVICES->getThemedIcon(u"status-locked"_s);
             }
             if (column == Column::Source)
             {

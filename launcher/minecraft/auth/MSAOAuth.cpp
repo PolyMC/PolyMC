@@ -50,7 +50,7 @@
 #include <initializer_list>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
@@ -147,7 +147,7 @@ void storeMsaTokens(Token& target, const QJsonObject& obj,
 MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent)
     : QObject(parent), m_data(std::move(data))
 {
-    m_client_id = APPLICATION->getMSAClientID();
+    m_client_id = LAUNCHER_SERVICES->getMSAClientID();
 
     m_expiration_timer.setTimerType(Qt::VeryCoarseTimer);
     m_expiration_timer.setSingleShot(true);
@@ -233,14 +233,14 @@ void MSAOAuth::postForm(const QUrl& url, const QByteArray& payload,
     request.setTransferTimeout(k_msa_request_timeout_ms);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       "application/x-www-form-urlencoded"_ba);
-    const QString user_agent = APPLICATION->getUserAgent();
+    const QString user_agent = LAUNCHER_SERVICES->getUserAgent();
     if (!user_agent.isEmpty())
     {
         request.setHeader(QNetworkRequest::UserAgentHeader,
                           user_agent.toUtf8());
     }
 
-    QNetworkReply* reply = APPLICATION->network()->post(request, payload);
+    QNetworkReply* reply = LAUNCHER_SERVICES->network()->post(request, payload);
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, slot, Qt::QueuedConnection);
 }

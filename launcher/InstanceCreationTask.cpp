@@ -1,23 +1,9 @@
 #include "InstanceCreationTask.h"
 #include "Logging.h"
 
-#include "ui/dialogs/CustomMessageBox.h"
-
 #include <QDebug>
-#include <QMessageBox>
 
 InstanceCreationTask::InstanceCreationTask() = default;
-
-bool InstanceCreationTask::promptMissingIndexFile(QWidget* parent) const
-{
-    auto* dialog = CustomMessageBox::selectable(
-        parent, tr("No index file."),
-        tr("We couldn't find a suitable index file for the older version. This "
-           "may cause some of the files to be duplicated. Do you want to "
-           "continue?"),
-        QMessageBox::Warning, QMessageBox::Ok | QMessageBox::Cancel);
-    return dialog->exec() == QMessageBox::Ok;
-}
 
 void InstanceCreationTask::executeTask()
 {

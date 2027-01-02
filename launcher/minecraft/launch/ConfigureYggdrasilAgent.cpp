@@ -13,7 +13,7 @@
 #include <Qt>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "net/ChecksumValidator.h"
 #include "settings/SettingsObject.h"
@@ -99,7 +99,7 @@ void ConfigureYggdrasilAgent::executeTask()
 
 QUrl ConfigureYggdrasilAgent::metaUrlOverride()
 {
-    QUrl url(APPLICATION->settings()->get(u"MetaURLOverride"_s).toString());
+    QUrl url(LAUNCHER_SERVICES->settings()->get(u"MetaURLOverride"_s).toString());
     if (!url.isEmpty() && !url.path().endsWith(u'/'))
     {
         url.setPath(url.path() + u'/');
@@ -119,7 +119,7 @@ void ConfigureYggdrasilAgent::trySource()
     m_version.clear();
     if (source.component)
     {
-        m_entry = APPLICATION->metacache()->resolveEntry(
+        m_entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
             cacheBase(), source.cache_prefix + u"index.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 index.json"_s.arg(agentName()),
@@ -129,7 +129,7 @@ void ConfigureYggdrasilAgent::trySource()
     }
     else
     {
-        m_entry = APPLICATION->metacache()->resolveEntry(
+        m_entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
             cacheBase(), source.cache_prefix + u"latest.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 latest.json"_s.arg(agentName()),
@@ -143,7 +143,7 @@ void ConfigureYggdrasilAgent::startDownload(
     void (ConfigureYggdrasilAgent::*next)())
 {
     m_next = next;
-    m_job = std::make_unique<NetJob>(name, APPLICATION->network());
+    m_job = std::make_unique<NetJob>(name, LAUNCHER_SERVICES->network());
     m_job->addNetAction(std::move(download));
     connect(m_job.get(), &NetJob::succeeded, this,
             &ConfigureYggdrasilAgent::jobSucceeded, Qt::QueuedConnection);
@@ -213,7 +213,7 @@ void ConfigureYggdrasilAgent::indexDownloaded()
     }
 
     const auto& source = m_sources.at(m_source_index);
-    m_entry = APPLICATION->metacache()->resolveEntry(
+    m_entry = LAUNCHER_SERVICES->metacache()->resolveEntry(
         cacheBase(), source.cache_prefix + m_version + u".json"_s);
     startDownload(
         u"Download %1 version json"_s.arg(agentName()),
@@ -303,7 +303,7 @@ void ConfigureYggdrasilAgent::downloadJar(
                        ? agentName() + u".jar"_s
                        : u"%1-%2.jar"_s.arg(agentName(), m_version);
     }
-    m_entry = APPLICATION->metacache()->resolveEntry(cacheBase(), filename);
+    m_entry = LAUNCHER_SERVICES->metacache()->resolveEntry(cacheBase(), filename);
     auto download = Net::Request::makeCached(
         url, m_entry, Net::Request::Option::MakeEternal);
     if (!checksum.isEmpty())
@@ -318,7 +318,7 @@ void ConfigureYggdrasilAgent::jarDownloaded()
 {
     const auto path = m_entry->getFullPath();
     if (const auto res = FS::write(
-            FS::pathCombine(APPLICATION->metacache()->getBasePath(cacheBase()),
+            FS::pathCombine(LAUNCHER_SERVICES->metacache()->getBasePath(cacheBase()),
                             g_yggdrasil_last_agent_file),
             QFileInfo(path).fileName().toUtf8());
         !res)
@@ -331,7 +331,7 @@ void ConfigureYggdrasilAgent::jarDownloaded()
 
 void ConfigureYggdrasilAgent::useLastJar()
 {
-    const auto base = APPLICATION->metacache()->getBasePath(cacheBase());
+    const auto base = LAUNCHER_SERVICES->metacache()->getBasePath(cacheBase());
     QString filename;
     QFile last(FS::pathCombine(base, g_yggdrasil_last_agent_file));
     if (last.open(QIODevice::ReadOnly))

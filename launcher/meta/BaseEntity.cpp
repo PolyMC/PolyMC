@@ -35,7 +35,7 @@
 #include "Json.h"
 
 #include "BuildConfig.h"
-#include "Application.h"
+#include "LauncherServices.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -166,7 +166,7 @@ Meta::BaseEntity::~BaseEntity()
 
 QUrl Meta::BaseEntity::url() const
 {
-    const auto settings = APPLICATION->settings();
+    const auto settings = LAUNCHER_SERVICES->settings();
     const QString meta_override =
         settings->get(u"MetaURLOverride"_s).toString();
     if (meta_override.isEmpty())
@@ -257,12 +257,12 @@ void Meta::BaseEntity::load(Net::Mode mode)
         m_entity_guard = std::make_shared<BaseEntity*>(this);
     }
     m_update_task.reset(new NetJob(
-        u"Meta::Download(%1)"_s.arg(localFilename()), APPLICATION->network()));
+        u"Meta::Download(%1)"_s.arg(localFilename()), LAUNCHER_SERVICES->network()));
     m_update_task->setStatus(
         QObject::tr("Download of meta file %1").arg(localFilename()));
     const QUrl url = this->url();
     auto entry =
-        APPLICATION->metacache()->resolveEntry(u"meta"_s, localFilename());
+        LAUNCHER_SERVICES->metacache()->resolveEntry(u"meta"_s, localFilename());
     entry->setStale(true);
     auto download = Net::Request::makeCached(url, entry);
     /*

@@ -43,7 +43,7 @@
 #include <memory>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Commandline.h"
 #include "FileSystem.h"
 #include "launch/LaunchTask.h"
@@ -120,7 +120,7 @@ void LaunchGameStep::closeWindowsOnLogin(QStringList lines)
         u".*Setting user.+"_s, QRegularExpression::CaseInsensitiveOption);
     if (!lines.filter(setting_user_regex).isEmpty())
     {
-        APPLICATION->closeAllWindows();
+        LAUNCHER_SERVICES->requestCloseAllWindows();
         disconnect(&m_process, &LoggedProcess::log, this,
                    &LaunchGameStep::closeWindowsOnLogin);
     }
@@ -134,7 +134,7 @@ void LaunchGameStep::executeTask()
 
     if (m_mode == Mode::LauncherPart)
     {
-        const QString jar_path = APPLICATION->getJarPath(u"NewLaunch.jar"_s);
+        const QString jar_path = LAUNCHER_SERVICES->getJarPath(u"NewLaunch.jar"_s);
         if (jar_path.isEmpty())
         {
             const QString reason =
@@ -212,7 +212,7 @@ void LaunchGameStep::executeTask()
 
 #ifdef Q_OS_LINUX
     if (instance->settings()->get(u"EnableFeralGamemode"_s).toBool() &&
-        APPLICATION->capabilities() & Application::SupportsGameMode)
+        LAUNCHER_SERVICES->capabilities() & LauncherServices::SupportsGameMode)
     {
         const auto pid = m_process.processId();
         if (pid)
@@ -242,7 +242,7 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
                     ->get(u"CloseAfterLaunch"_s)
                     .toBool())
             {
-                APPLICATION->showMainWindow();
+                LAUNCHER_SERVICES->requestShowMainWindow();
             }
             m_parent->setPid(-1);
             m_parent->setExitCode(
@@ -257,7 +257,7 @@ void LaunchGameStep::onStateChanged(LoggedProcess::State state)
                     ->get(u"CloseAfterLaunch"_s)
                     .toBool())
             {
-                APPLICATION->showMainWindow();
+                LAUNCHER_SERVICES->requestShowMainWindow();
             }
             m_parent->setPid(-1);
             const auto exit_code = m_process.exitCode();

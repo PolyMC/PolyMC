@@ -43,7 +43,7 @@
 #include <utility>
 
 #include "java/JavaInstallList.h"
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "java/JavaChecker.h"
 #include "java/JavaUtils.h"
@@ -54,7 +54,7 @@ using namespace Qt::StringLiterals;
 JavaInstallList::JavaInstallList(QObject* parent) : BaseVersionList(parent)
 {
     prevIgnoreSymlinks =
-        APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
+        LAUNCHER_SERVICES->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
 }
 
 Task* JavaInstallList::getLoadTask()
@@ -77,7 +77,7 @@ void JavaInstallList::load()
     if (m_status != Status::InProgress)
     {
         prevIgnoreSymlinks =
-            APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
+            LAUNCHER_SERVICES->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
         m_status = Status::InProgress;
         if (m_loadTask)
         {
@@ -97,7 +97,7 @@ bool JavaInstallList::isLoaded()
 {
     // reload the list if the ignore symlinks option has changed
     const auto ignore_symlinks =
-        APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
+        LAUNCHER_SERVICES->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
     const auto changed = ignore_symlinks != prevIgnoreSymlinks;
     return m_status == JavaInstallList::Status::Done && !changed;
 }
@@ -200,7 +200,7 @@ void JavaListLoadTask::executeTask()
     int id = 0;
     QSet<QString> found;
     const auto canonical =
-        APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
+        LAUNCHER_SERVICES->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
 
     for (const QString& candidate : std::as_const(candidate_paths))
     {

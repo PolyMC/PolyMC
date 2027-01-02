@@ -32,7 +32,7 @@
 #include <set>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "ArchiveExtractor.h"
 #include "FileSystem.h"
 #include "Json.h"
@@ -567,7 +567,7 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
 // null if there is nothing to wait for.
 Task* loadMetaIndex()
 {
-    auto* index = APPLICATION->metadataIndex();
+    auto* index = LAUNCHER_SERVICES->metadataIndex();
     if (index->isLoaded())
     {
         return nullptr;
@@ -629,7 +629,7 @@ void JavaMetadataTask::executeTask()
 void JavaMetadataTask::metaIndexLoaded()
 {
     m_metaTask.clear();
-    auto* index = APPLICATION->metadataIndex();
+    auto* index = LAUNCHER_SERVICES->metadataIndex();
     const QString uid = metaUid(m_provider);
     if (!index->isLoaded() || !index->hasUid(uid))
     {
@@ -653,7 +653,7 @@ void JavaMetadataTask::metaIndexLoaded()
 void JavaMetadataTask::metaListLoaded()
 {
     m_metaTask.clear();
-    auto list = APPLICATION->metadataIndex()->get(metaUid(m_provider));
+    auto list = LAUNCHER_SERVICES->metadataIndex()->get(metaUid(m_provider));
     if (!list->isLoaded())
     {
         emitFailed(
@@ -668,7 +668,7 @@ void JavaMetadataTask::startProviderDownload(const QString& jobname,
                                              const QUrl& url)
 {
     setStatus(status);
-    m_job.reset(new NetJob(jobname, APPLICATION->network()));
+    m_job.reset(new NetJob(jobname, LAUNCHER_SERVICES->network()));
     m_job->addNetAction(Net::Request::makeByteArray(url));
     connect(m_job.get(), &Task::succeeded, this,
             &JavaMetadataTask::jobSucceeded);
@@ -713,7 +713,7 @@ QString VersionListTask::metaListStatus() const
 
 void VersionListTask::onMetaListLoaded()
 {
-    auto list = APPLICATION->metadataIndex()->get(metaUid(m_provider));
+    auto list = LAUNCHER_SERVICES->metadataIndex()->get(metaUid(m_provider));
     std::set<int> majors;
     for (const auto& version : list->versions())
     {
@@ -835,7 +835,7 @@ QString ReleaseListTask::metaListStatus() const
 void ReleaseListTask::onMetaListLoaded()
 {
     const QString uid = metaUid(m_provider);
-    auto list = APPLICATION->metadataIndex()->get(uid);
+    auto list = LAUNCHER_SERVICES->metadataIndex()->get(uid);
     // The metadata server is the source for this provider now, so a major it
     // doesn't list has no builds
     const QString id = u"java%1"_s.arg(m_major);
@@ -845,7 +845,7 @@ void ReleaseListTask::onMetaListLoaded()
         return;
     }
 
-    auto version = APPLICATION->metadataIndex()->get(uid, id);
+    auto version = LAUNCHER_SERVICES->metadataIndex()->get(uid, id);
     version->load(Net::Mode::Online);
     m_metaTask = version->getCurrentTask();
     if (m_metaTask)
@@ -860,7 +860,7 @@ void ReleaseListTask::onMetaListLoaded()
 void ReleaseListTask::metaVersionLoaded()
 {
     m_metaTask.clear();
-    auto version = APPLICATION->metadataIndex()->get(
+    auto version = LAUNCHER_SERVICES->metadataIndex()->get(
         metaUid(m_provider), u"java%1"_s.arg(m_major));
     const auto data = version->data();
     if (!data)
@@ -1123,7 +1123,7 @@ void InstallTask::download()
                 QCryptographicHash::Sha1, m_release.sha1));
         }
         NetJob::Ptr job(
-            new NetJob(u"JavaRuntime::Manifest"_s, APPLICATION->network()));
+            new NetJob(u"JavaRuntime::Manifest"_s, LAUNCHER_SERVICES->network()));
         job->setStatusSubject(
             tr("Fetching file list for Java %1").arg(m_release.version));
         job->addNetAction(std::move(action));
@@ -1148,7 +1148,7 @@ void InstallTask::downloadArchive()
             QCryptographicHash::Sha1, m_release.sha1));
     }
     NetJob::Ptr job(
-        new NetJob(u"JavaRuntime::ArchiveDownload"_s, APPLICATION->network()));
+        new NetJob(u"JavaRuntime::ArchiveDownload"_s, LAUNCHER_SERVICES->network()));
     job->setStatusSubject(
         tr("Downloading %1 Java %2")
             .arg(providerName(m_provider), m_release.version));
@@ -1235,7 +1235,7 @@ void InstallTask::downloadMojangFiles()
     m_executables.clear();
 
     NetJob::Ptr job(new NetJob(u"JavaRuntime::MojangFiles"_s,
-                               APPLICATION->network(), nullptr, 16));
+                               LAUNCHER_SERVICES->network(), nullptr, 16));
     for (auto it = files.begin(); it != files.end(); ++it)
     {
         const auto resolved =

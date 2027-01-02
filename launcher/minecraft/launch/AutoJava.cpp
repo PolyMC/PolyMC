@@ -19,7 +19,7 @@
 
 #include <launch/LaunchTask.h>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
@@ -31,7 +31,7 @@ void AutoJava::executeTask()
 {
     const auto instance = m_parent->instance();
     auto settings = instance->settings();
-    auto global = APPLICATION->settings();
+    auto global = LAUNCHER_SERVICES->settings();
 
     if (!global->get(u"AutomaticJava"_s).toBool() ||
         settings->get(u"OverrideJava"_s).toBool() ||
@@ -115,7 +115,7 @@ void AutoJava::fallBack(const QString& reason)
 {
     Q_EMIT logLine(reason, MessageLevel::Error);
 
-    auto configured = APPLICATION->settings()->get(u"JavaPath"_s).toString();
+    auto configured = LAUNCHER_SERVICES->settings()->get(u"JavaPath"_s).toString();
     if (!configured.isEmpty() && !FS::resolveExecutable(configured).isEmpty())
     {
         Q_EMIT logLine(

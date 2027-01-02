@@ -36,7 +36,7 @@
 #include "FileSink.h"
 #include "Logging.h"
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 
 #include <QDateTime>
@@ -316,7 +316,7 @@ void FileSink::finalizeCache(QNetworkReply& reply)
     }
 
     m_entry->setStale(false);
-    APPLICATION->metacache()->updateEntry(m_entry);
+    LAUNCHER_SERVICES->metacache()->updateEntry(m_entry);
 }
 
 bool FileSink::hasLocalData()

@@ -1,23 +1,17 @@
-set(LAUNCHER_SOURCES
-    Application.cpp
-    ApplicationMessage.cpp
+set(LAUNCHER_CORE_SOURCES
     ArchiveReader.cpp
     BaseVersionList.cpp
     Commandline.cpp
-    DesktopServices.cpp
     FileSystem.cpp
     GZip.cpp
     InstanceCopyTask.cpp
     InstanceCreationTask.cpp
     InstanceGroups.cpp
-    InstanceImportTask.cpp
     InstanceList.cpp
-    InstancePageProvider.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
-    JavaCommon.cpp
     Json.cpp
-    LaunchController.cpp
+    LauncherServices.cpp
     LibraryUtils.cpp
     LoggedProcess.cpp
     Logging.cpp
@@ -29,15 +23,9 @@ set(LAUNCHER_SOURCES
     ModDownloadTask.cpp
     NBT.cpp
     ProcessSuspender.cpp
-    QRCode.cpp
     RecursiveFileSystemWatcher.cpp
     SystemInformation.cpp
     Version.cpp
-    VersionProxyModel.cpp
-    icons/IconList.cpp
-    icons/IconUtils.cpp
-    icons/MMCIcon.cpp
-    icons/ThemedIconEngine.cpp
     java/JavaChecker.cpp
     java/JavaInstall.cpp
     java/JavaInstallList.cpp
@@ -107,17 +95,14 @@ set(LAUNCHER_SOURCES
     modplatform/ModIndex.cpp
     modplatform/ResolveDependenciesTask.cpp
     modplatform/atlauncher/ATLPackIndex.cpp
-    modplatform/atlauncher/ATLPackInstallTask.cpp
     modplatform/atlauncher/ATLPackManifest.cpp
     modplatform/atlauncher/ATLShareCode.cpp
     modplatform/flame/FileResolvingTask.cpp
     modplatform/flame/FlameAPI.cpp
     modplatform/flame/FlameCheckUpdate.cpp
-    modplatform/flame/FlameInstanceCreationTask.cpp
     modplatform/flame/FlameModIndex.cpp
     modplatform/flame/FlamePackIndex.cpp
     modplatform/flame/PackManifest.cpp
-    modplatform/ftb/FTBPackInstallTask.cpp
     modplatform/ftb/FTBPackManifest.cpp
     modplatform/gtnh/GtnhPack.cpp
     modplatform/helpers/HashUtils.cpp
@@ -125,43 +110,63 @@ set(LAUNCHER_SOURCES
     modplatform/helpers/NetworkModAPI.cpp
     modplatform/helpers/OverrideUtils.cpp
     modplatform/legacy_ftb/PackFetchTask.cpp
-    modplatform/legacy_ftb/PackInstallTask.cpp
     modplatform/legacy_ftb/PrivatePackManager.cpp
     modplatform/modrinth/ModrinthAPI.cpp
     modplatform/modrinth/ModrinthCheckUpdate.cpp
     modplatform/modrinth/ModrinthExtraProjects.cpp
-    modplatform/modrinth/ModrinthInstanceCreationTask.cpp
     modplatform/modrinth/ModrinthPackIndex.cpp
     modplatform/modrinth/ModrinthPackManifest.cpp
     modplatform/modrinth/ModrinthSource.cpp
     modplatform/packwiz/Packwiz.cpp
-    modplatform/technic/SolderPackInstallTask.cpp
     modplatform/technic/SolderPackManifest.cpp
-    modplatform/technic/TechnicPackProcessor.cpp
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
     net/HttpMetaCache.cpp
     net/MetaCacheStore.cpp
     net/NetAction.cpp
     net/NetJob.cpp
-    net/PasteUpload.cpp
     net/Request.cpp
-    news/NewsChecker.cpp
-    news/NewsEntry.cpp
-    screenshots/ImgurAlbumCreation.cpp
-    screenshots/ImgurUpload.cpp
     settings/INIFile.cpp
     settings/SettingsObject.cpp
     tasks/ConcurrentTask.cpp
     tasks/SequentialTask.cpp
     tasks/Task.cpp
     tasks/TransferProgress.cpp
+)
+
+set(LAUNCHER_GUI_SOURCES
+    Application.cpp
+    ApplicationMessage.cpp
+    DesktopServices.cpp
+    InstanceImportTask.cpp
+    InstancePageProvider.cpp
+    JavaCommon.cpp
+    LaunchController.cpp
+    QRCode.cpp
+    VersionProxyModel.cpp
+    icons/IconList.cpp
+    icons/IconUtils.cpp
+    icons/MMCIcon.cpp
+    icons/ThemedIconEngine.cpp
+    modplatform/atlauncher/ATLPackInstallTask.cpp
+    modplatform/flame/FlameInstanceCreationTask.cpp
+    modplatform/ftb/FTBPackInstallTask.cpp
+    modplatform/legacy_ftb/PackInstallTask.cpp
+    modplatform/modrinth/ModrinthInstanceCreationTask.cpp
+    modplatform/technic/SolderPackInstallTask.cpp
+    modplatform/technic/TechnicPackProcessor.cpp
+    net/PasteUpload.cpp
+    news/NewsChecker.cpp
+    news/NewsEntry.cpp
+    screenshots/ImgurAlbumCreation.cpp
+    screenshots/ImgurUpload.cpp
     tools/BaseProfiler.cpp
     tools/MCEditTool.cpp
     translations/POTranslator.cpp
     translations/TranslationsModel.cpp
     ui/ColorCache.cpp
     ui/GuiUtil.cpp
+    ui/InstancePrompts.cpp
     ui/InstanceWindow.cpp
     ui/MainWindow.cpp
     ui/dialogs/AboutDialog.cpp
@@ -272,7 +277,7 @@ set(LAUNCHER_SOURCES
 )
 
 if(APPLE)
-    list(APPEND LAUNCHER_SOURCES
+    list(APPEND LAUNCHER_GUI_SOURCES
         updater/MacSparkleUpdater.h
         updater/MacSparkleUpdater.mm
     )
@@ -309,15 +314,14 @@ if(WIN32)
     )
 endif()
 
-######## Launcher_logic Library ########
-add_library(Launcher_logic STATIC ${LAUNCHER_SOURCES} ${LAUNCHER_QRCS})
-set_target_properties(Launcher_logic PROPERTIES
-    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui/pages/modplatform"
+######## Launcher_core Library (Widget-Free Core) ########
+add_library(Launcher_core STATIC ${LAUNCHER_CORE_SOURCES})
+set_target_properties(Launcher_core PROPERTIES
     COMPILE_WARNING_AS_ERROR ${Launcher_WARNING_AS_ERROR}
     UNITY_BUILD ${ENABLE_UNITY_BUILD}
 )
-target_include_directories(Launcher_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_definitions(Launcher_logic PUBLIC
+target_include_directories(Launcher_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(Launcher_core PUBLIC
     QT_DISABLE_DEPRECATED_UP_TO=0x060500
     QT_NO_KEYWORDS
     QT_NO_FOREACH
@@ -336,7 +340,7 @@ target_compile_definitions(Launcher_logic PUBLIC
     QT_USE_QSTRINGBUILDER
     TOML_EXCEPTIONS=0
 )
-target_precompile_headers(Launcher_logic PRIVATE
+target_precompile_headers(Launcher_core PRIVATE
     <memory>
     <utility>
     <QByteArray>
@@ -344,7 +348,6 @@ target_precompile_headers(Launcher_logic PRIVATE
     <QDir>
     <QFile>
     <QFileInfo>
-    <QIcon>
     <QJsonDocument>
     <QJsonObject>
     <QList>
@@ -355,13 +358,11 @@ target_precompile_headers(Launcher_logic PRIVATE
     <QStringList>
     <QUrl>
     <QVariant>
-    <QWidget>
 )
-target_link_libraries(Launcher_logic
+target_link_libraries(Launcher_core PUBLIC
     pmc
     BuildConfig
     Launcher_murmur2
-    LocalPeer
     md4c
     ZLIB::ZLIB
     tomlplusplus::tomlplusplus
@@ -369,39 +370,23 @@ target_link_libraries(Launcher_logic
     Qt6::Network
     Qt6::Concurrent
     Qt6::Gui
-    Qt6::Widgets
 )
 
 if(TARGET archive_static)
-    target_link_libraries(Launcher_logic archive_static)
+    target_link_libraries(Launcher_core PUBLIC archive_static)
 elseif(TARGET PkgConfig::libarchive)
-    target_link_libraries(Launcher_logic PkgConfig::libarchive)
+    target_link_libraries(Launcher_core PUBLIC PkgConfig::libarchive)
 else()
-    target_link_libraries(Launcher_logic LibArchive::LibArchive)
+    target_link_libraries(Launcher_core PUBLIC LibArchive::LibArchive)
 endif()
 if(WIN32 AND Launcher_LIBARCHIVE_STATIC AND NOT TARGET archive_static)
-    target_compile_definitions(Launcher_logic PRIVATE LIBARCHIVE_STATIC)
+    target_compile_definitions(Launcher_core PRIVATE LIBARCHIVE_STATIC)
 endif()
 
 if(WIN32)
-    target_link_libraries(Launcher_logic bcrypt)
-elseif(APPLE)
-    set(CMAKE_MACOSX_RPATH 1)
-    set(CMAKE_INSTALL_RPATH "@loader_path/../Frameworks/")
-
-    if(NOT EXISTS "${MACOSX_SPARKLE_DIR}/Sparkle.framework")
-        file(DOWNLOAD "${MACOSX_SPARKLE_DOWNLOAD_URL}" "${CMAKE_BINARY_DIR}/Sparkle.tar.xz"
-            EXPECTED_HASH "SHA256=${MACOSX_SPARKLE_SHA256}")
-        file(ARCHIVE_EXTRACT INPUT "${CMAKE_BINARY_DIR}/Sparkle.tar.xz" DESTINATION "${MACOSX_SPARKLE_DIR}")
-    endif()
-    find_library(SPARKLE_FRAMEWORK Sparkle PATHS "${MACOSX_SPARKLE_DIR}" NO_DEFAULT_PATH REQUIRED)
-    target_link_libraries(Launcher_logic
-        "-framework AppKit"
-        "-framework Foundation"
-        "${SPARKLE_FRAMEWORK}"
-    )
-elseif(UNIX AND NOT CYGWIN)
-    target_link_libraries(Launcher_logic gamemode)
+    target_link_libraries(Launcher_core PUBLIC bcrypt)
+elseif(UNIX AND NOT APPLE AND NOT CYGWIN)
+    target_link_libraries(Launcher_core PUBLIC gamemode)
 
     include(CMakePushCheckState)
     include(CheckCXXSymbolExists)
@@ -409,7 +394,7 @@ elseif(UNIX AND NOT CYGWIN)
     cmake_push_check_state(RESET)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
-        target_compile_definitions(Launcher_logic PRIVATE _GNU_SOURCE)
+        target_compile_definitions(Launcher_core PRIVATE _GNU_SOURCE)
     endif()
     check_cxx_symbol_exists(copy_file_range "unistd.h" POLYMC_HAVE_COPY_FILE_RANGE)
     check_cxx_symbol_exists(statx "sys/stat.h" POLYMC_HAVE_STATX)
@@ -444,27 +429,78 @@ elseif(UNIX AND NOT CYGWIN)
         POLYMC_HAVE_PIDFD_SEND_SIGNAL
     )
         if(${_sym})
-            target_compile_definitions(Launcher_logic PRIVATE ${_sym})
+            target_compile_definitions(Launcher_core PRIVATE ${_sym})
         endif()
     endforeach()
 endif()
 
-######## Launcher Executable & Install ########
+######## Launcher_logic Library (GUI) ########
+add_library(Launcher_logic STATIC ${LAUNCHER_GUI_SOURCES} ${LAUNCHER_QRCS})
+set_target_properties(Launcher_logic PROPERTIES
+    AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui/pages/modplatform"
+    COMPILE_WARNING_AS_ERROR ${Launcher_WARNING_AS_ERROR}
+    UNITY_BUILD ${ENABLE_UNITY_BUILD}
+)
+target_precompile_headers(Launcher_logic PRIVATE
+    <memory>
+    <utility>
+    <QByteArray>
+    <QDebug>
+    <QDir>
+    <QFile>
+    <QFileInfo>
+    <QIcon>
+    <QJsonDocument>
+    <QJsonObject>
+    <QList>
+    <QLoggingCategory>
+    <QMap>
+    <QObject>
+    <QString>
+    <QStringList>
+    <QUrl>
+    <QVariant>
+    <QWidget>
+)
+target_link_libraries(Launcher_logic PUBLIC
+    Launcher_core
+    LocalPeer
+    Qt6::Widgets
+)
+
+if(APPLE)
+    set(CMAKE_MACOSX_RPATH 1)
+    set(CMAKE_INSTALL_RPATH "@loader_path/../Frameworks/")
+
+    if(NOT EXISTS "${MACOSX_SPARKLE_DIR}/Sparkle.framework")
+        file(DOWNLOAD "${MACOSX_SPARKLE_DOWNLOAD_URL}" "${CMAKE_BINARY_DIR}/Sparkle.tar.xz"
+            EXPECTED_HASH "SHA256=${MACOSX_SPARKLE_SHA256}")
+        file(ARCHIVE_EXTRACT INPUT "${CMAKE_BINARY_DIR}/Sparkle.tar.xz" DESTINATION "${MACOSX_SPARKLE_DIR}")
+    endif()
+    find_library(SPARKLE_FRAMEWORK Sparkle PATHS "${MACOSX_SPARKLE_DIR}" NO_DEFAULT_PATH REQUIRED)
+    target_link_libraries(Launcher_logic PUBLIC
+        "-framework AppKit"
+        "-framework Foundation"
+        "${SPARKLE_FRAMEWORK}"
+    )
+endif()
+
+if(DEFINED Launcher_APP_BINARY_DEFS)
+    target_compile_definitions(Launcher_core PUBLIC ${Launcher_APP_BINARY_DEFS})
+endif()
+
+######## GUI Launcher Executable & Install ########
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
 set_target_properties(${Launcher_Name} PROPERTIES
     COMPILE_WARNING_AS_ERROR ${Launcher_WARNING_AS_ERROR}
 )
 target_link_libraries(${Launcher_Name} Launcher_logic)
 
-if(DEFINED Launcher_APP_BINARY_NAME AND NOT APPLE)
-    set_target_properties(${Launcher_Name} PROPERTIES OUTPUT_NAME "${Launcher_APP_BINARY_NAME}")
+if(DEFINED Launcher_GUI_BINARY_NAME AND NOT APPLE)
+    set_target_properties(${Launcher_Name} PROPERTIES OUTPUT_NAME "${Launcher_GUI_BINARY_NAME}")
 endif()
 if(DEFINED Launcher_BINARY_RPATH)
     set_target_properties(${Launcher_Name} PROPERTIES INSTALL_RPATH "${Launcher_BINARY_RPATH}")
-endif()
-if(DEFINED Launcher_APP_BINARY_DEFS)
-    target_compile_definitions(${Launcher_Name} PRIVATE ${Launcher_APP_BINARY_DEFS})
-    target_compile_definitions(Launcher_logic PRIVATE ${Launcher_APP_BINARY_DEFS})
 endif()
 
 if(APPLE)

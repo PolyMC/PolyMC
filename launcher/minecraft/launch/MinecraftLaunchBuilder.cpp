@@ -46,7 +46,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Commandline.h"
 #include "FileSystem.h"
 #include "LibraryUtils.h"
@@ -107,7 +107,7 @@ QMap<QString, QString> makeProfileVarMapping(const MinecraftInstance& instance,
     result[u"assets_root"_s] = absolute_assets_dir;
 
     result[u"library_directory"_s] =
-        APPLICATION->metacache()->getBasePath(u"libraries"_s);
+        LAUNCHER_SERVICES->metacache()->getBasePath(u"libraries"_s);
 
 #ifdef Q_OS_WIN
     result[u"classpath_separator"_s] = u";"_s;
@@ -296,11 +296,12 @@ QStringList extraArguments(MinecraftInstance& instance)
         const auto inst_settings = instance.settings();
         const NativeLibSpec native_libs[] = {
             {u"UseNativeOpenAL", u"CustomOpenALPath",
-             u"-Dorg.lwjgl.openal.libname=", APPLICATION->detectedOpenALPath()},
+             u"-Dorg.lwjgl.openal.libname=",
+             LAUNCHER_SERVICES->detectedOpenALPath()},
             {u"UseNativeGLFW", u"CustomGLFWPath", u"-Dorg.lwjgl.glfw.libname=",
-             APPLICATION->detectedGLFWPath()},
+             LAUNCHER_SERVICES->detectedGLFWPath()},
             {u"UseNativeSDL", u"CustomSDLPath", u"-Dorg.lwjgl.sdl.libname=",
-             APPLICATION->detectedSDLPath()},
+             LAUNCHER_SERVICES->detectedSDLPath()},
         };
         for (const auto& lib : native_libs)
         {
@@ -403,7 +404,8 @@ QStringList javaArguments(MinecraftInstance& instance,
         inst_settings->get(u"IgnoreJavaSecWarn"_s).toBool())
     {
         const QString properties_path =
-            APPLICATION->getPropertiesPath(u"legacy-jar-security.properties"_s);
+            LAUNCHER_SERVICES->getPropertiesPath(
+                u"legacy-jar-security.properties"_s);
         args << QStringLiteral("-Djava.security.properties=%1")
                     .arg(properties_path);
         args << u"-Dfml.ignoreInvalidMinecraftCertificates=true"_s;
@@ -450,7 +452,7 @@ QProcessEnvironment createLaunchEnvironment(MinecraftInstance& instance)
 
 #ifdef Q_OS_LINUX
     if (instance.settings()->get(u"EnableMangoHud"_s).toBool() &&
-        APPLICATION->capabilities() & Application::SupportsMangoHud)
+        LAUNCHER_SERVICES->capabilities() & LauncherServices::SupportsMangoHud)
     {
         QStringList preload_list;
         const QString existing_preload = env.value(u"LD_PRELOAD"_s);
@@ -471,9 +473,9 @@ QProcessEnvironment createLaunchEnvironment(MinecraftInstance& instance)
                                   u"libMangoHud_shim.so"_s);
             preload_list << mangohud_lib;
         }
-        else if (!APPLICATION->chosenmango().isEmpty())
+        else if (!LAUNCHER_SERVICES->chosenmango().isEmpty())
         {
-            preload_list << APPLICATION->chosenmango();
+            preload_list << LAUNCHER_SERVICES->chosenmango();
         }
 
         env.insert(u"LD_PRELOAD"_s, preload_list.join(u':'));
@@ -788,7 +790,7 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     auto process = LaunchTask::create(instance.shared_from_this());
     auto* process_ptr = process.get();
 
-    APPLICATION->icons()->saveIcon(
+    LAUNCHER_SERVICES->saveInstanceIcon(
         instance.iconKey(), FS::pathCombine(instance.gameRoot(), u"icon.png"_s),
         "PNG");
 

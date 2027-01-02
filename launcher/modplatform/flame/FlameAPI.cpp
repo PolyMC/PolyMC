@@ -2,7 +2,7 @@
 #include "Logging.h"
 #include "FlameModIndex.h"
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Json.h"
 #include <pmc/Result.h>
 
@@ -94,7 +94,7 @@ Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
 NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints) const
 {
     auto* net_job =
-        new NetJob(u"Flame::MatchFingerprints"_s, APPLICATION->network());
+        new NetJob(u"Flame::MatchFingerprints"_s, LAUNCHER_SERVICES->network());
 
     QJsonObject body_object;
     QJsonArray fingerprints_array;
@@ -140,7 +140,7 @@ Result<QString> FlameAPI::parseModFileChangelog(const QByteArray& response)
 NetJob::Ptr FlameAPI::getModDescription(const QString& addon) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDescription"_s,
-                                                APPLICATION->network());
+                                                LAUNCHER_SERVICES->network());
     net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods/%1/description"_s
                  .arg(addon))));
@@ -189,7 +189,7 @@ Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
 NetJob::Ptr FlameAPI::getProjects(QStringList addons) const
 {
     auto* net_job =
-        new NetJob(u"Flame::GetProjects"_s, APPLICATION->network());
+        new NetJob(u"Flame::GetProjects"_s, LAUNCHER_SERVICES->network());
 
     QJsonObject body_object;
     QJsonArray addons_array;
@@ -224,7 +224,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons) const
 NetJob::Ptr FlameAPI::searchModpacks(const QString& query) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::SearchModpacks"_s,
-                                                APPLICATION->network());
+                                                LAUNCHER_SERVICES->network());
     const QString url =
         u"https://api.curseforge.com/v1/mods/search?"
         "gameId=432&classId=4471&index=0&pageSize=15&"
@@ -387,7 +387,7 @@ QString FlameAPI::getVersionsURL(VersionSearchArgs& args) const
 NetJob::Ptr FlameAPI::getCategories(ResourceType type) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::GetCategories"_s,
-                                                APPLICATION->network());
+                                                LAUNCHER_SERVICES->network());
     net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/categories?gameId=432&classId=%1"_s
                  .arg(getClassId(type)))));

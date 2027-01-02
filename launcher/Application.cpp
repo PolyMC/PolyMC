@@ -322,6 +322,7 @@ struct ApplicationPrivate
 Application::Application(int& argc, char** argv)
     : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
 {
+    LauncherServices::setCurrent(this);
     g_start_time.start();
 
 #if defined Q_OS_WIN32
@@ -1416,6 +1417,10 @@ void Application::showFatalErrorMessage(const QString& title,
 
 Application::~Application()
 {
+    if (LauncherServices::current() == this)
+    {
+        LauncherServices::setCurrent(nullptr);
+    }
 #if defined Q_OS_WIN32
     const bool detach_console = m_d && m_d->m_console_attached;
 #endif
@@ -1929,6 +1934,25 @@ QIcon Application::getThemedIcon(const QString& name)
         return QIcon(u":/org.polymc.PolyMC.svg"_s);
     }
     return ThemedIconEngine::createIcon(name);
+}
+
+void Application::saveInstanceIcon(const QString& key, const QString& path,
+                                   const char* format)
+{
+    if (m_d && m_d->m_icons)
+    {
+        m_d->m_icons->saveIcon(key, path, format);
+    }
+}
+
+void Application::requestCloseAllWindows()
+{
+    closeAllWindows();
+}
+
+void Application::requestShowMainWindow()
+{
+    showMainWindow();
 }
 
 bool Application::openJsonEditor(const QString& filename)

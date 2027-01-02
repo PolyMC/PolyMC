@@ -11,7 +11,7 @@
 
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Json.h"
 #include "Version.h"
 #include "minecraft/MinecraftInstance.h"
@@ -245,7 +245,7 @@ Result<ResolveDependenciesTask::Target> ResolveDependenciesTask::findTarget(
         }
         if (dependency.external_source == "curseforge"_L1)
         {
-            if (!(APPLICATION->capabilities() & Application::SupportsFlame))
+            if (!(LAUNCHER_SERVICES->capabilities() & LauncherServices::SupportsFlame))
             {
                 return Unexpected(
                     tr("Downloading from CurseForge requires an API key."));

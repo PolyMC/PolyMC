@@ -37,7 +37,7 @@
 #include "Logging.h"
 #include <QNetworkAccessManager>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "AuthRequest.h"
 
 AuthRequest::AuthRequest(QObject* parent) : QObject(parent)
@@ -71,14 +71,14 @@ void AuthRequest::abort()
 void AuthRequest::get(const QNetworkRequest& req, int timeout /* = 60*1000*/)
 {
     QNetworkRequest request = prepareRequest(req, timeout);
-    attachReply(APPLICATION->network()->get(request));
+    attachReply(LAUNCHER_SERVICES->network()->get(request));
 }
 
 void AuthRequest::post(const QNetworkRequest& req, const QByteArray& data,
                        int timeout /* = 60*1000*/)
 {
     QNetworkRequest request = prepareRequest(req, timeout);
-    attachReply(APPLICATION->network()->post(request, data));
+    attachReply(LAUNCHER_SERVICES->network()->post(request, data));
 }
 
 QNetworkRequest AuthRequest::prepareRequest(const QNetworkRequest& req,

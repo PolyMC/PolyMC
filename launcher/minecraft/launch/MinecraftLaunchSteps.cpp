@@ -45,7 +45,8 @@
 #include <QStringList>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
+#include <QCoreApplication>
 #include "ArchiveReader.h"
 #include "FileSystem.h"
 #include "MMCZip.h"
@@ -349,8 +350,8 @@ Result<> verifyJavaInstall(LaunchTask& task)
 
 Result<> quitAfterGameStop(LaunchTask&)
 {
-    QMetaObject::invokeMethod(APPLICATION, &QCoreApplication::quit,
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+                              &QCoreApplication::quit, Qt::QueuedConnection);
     return {};
 }
 

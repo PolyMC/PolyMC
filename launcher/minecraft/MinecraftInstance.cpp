@@ -48,7 +48,7 @@
 
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "BuildConfig.h"
 #include "FileSystem.h"
 #include "MMCTime.h"
@@ -904,7 +904,7 @@ ResourceFolderModel* MinecraftInstance::loaderModList() const
     if (!m_loader_mod_list)
     {
         const bool is_indexed =
-            !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
+            !LAUNCHER_SERVICES->settings()->get(u"ModMetadataDisabled"_s).toBool();
         m_loader_mod_list = std::make_unique<ResourceFolderModel>(
             modsRoot(), ResourceFolderModel::Kind::Mod, is_indexed);
         m_loader_mod_list->disableInteraction(isRunning());
@@ -920,7 +920,7 @@ ResourceFolderModel* MinecraftInstance::coreModList() const
     if (!m_core_mod_list)
     {
         const bool is_indexed =
-            !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
+            !LAUNCHER_SERVICES->settings()->get(u"ModMetadataDisabled"_s).toBool();
         m_core_mod_list = std::make_unique<ResourceFolderModel>(
             coreModsDir(), ResourceFolderModel::Kind::Mod, is_indexed);
         m_core_mod_list->disableInteraction(isRunning());

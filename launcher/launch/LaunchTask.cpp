@@ -36,7 +36,7 @@
  */
 
 #include "launch/LaunchTask.h"
-#include "Application.h"
+#include "LauncherServices.h"
 #include "MessageLevel.h"
 #include "minecraft/MinecraftLogParser.h"
 #include "minecraft/auth/AccountList.h"
@@ -78,7 +78,7 @@ void LaunchTask::setSessionAccountToClaim(AuthSessionPtr session)
         !session->demo)
     {
         m_account_to_claim =
-            APPLICATION->accounts()->getAccountByProfileId(session->uuid);
+            LAUNCHER_SERVICES->accounts()->getAccountByProfileId(session->uuid);
     }
 }
 

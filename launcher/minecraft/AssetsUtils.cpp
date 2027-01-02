@@ -71,7 +71,7 @@
 #include "settings/SettingsObject.h"
 #include "BuildConfig.h"
 
-#include "Application.h"
+#include "LauncherServices.h"
 
 using namespace Qt::StringLiterals;
 
@@ -81,7 +81,7 @@ QUrl assetResourceBaseUrl()
 {
     // An assets server the user set comes first
     QUrl resource_override(
-        APPLICATION->settings()->get(u"ResourceURLOverride"_s).toString());
+        LAUNCHER_SERVICES->settings()->get(u"ResourceURLOverride"_s).toString());
     if (!resource_override.isEmpty())
     {
         // Asset paths are resolved against it
@@ -94,7 +94,7 @@ QUrl assetResourceBaseUrl()
 
     QUrl base_url(BuildConfig.RESOURCE_BASE);
     const QUrl meta_override(
-        APPLICATION->settings()->get(u"MetaURLOverride"_s).toString());
+        LAUNCHER_SERVICES->settings()->get(u"MetaURLOverride"_s).toString());
     if (!meta_override.isEmpty() &&
         AssetsUtils::isLocalMetadataHost(meta_override.host()))
     {
@@ -552,7 +552,7 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
             if (!job)
             {
                 job.reset(new NetJob(u"Assets::Download(%1)"_s.arg(id),
-                                     APPLICATION->network(), nullptr, 32));
+                                     LAUNCHER_SERVICES->network(), nullptr, 32));
             }
             job->addNetAction(std::move(download));
         }

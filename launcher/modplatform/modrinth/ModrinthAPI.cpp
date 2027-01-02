@@ -13,7 +13,7 @@
 #include <memory>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "BuildConfig.h"
 #include "Json.h"
 #include "Logging.h"
@@ -295,7 +295,7 @@ bool ModrinthAPI::validateModLoaders(ModLoaderTypes loaders) const
 NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetCategories"_s,
-                                                APPLICATION->network());
+                                                LAUNCHER_SERVICES->network());
     net_job->addNetAction(
         Net::Request::makeByteArray(QUrl(apiRoot() + u"/tag/category"_s)));
     return net_job;
@@ -343,7 +343,7 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
                                          const QString& format) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"Modrinth::GetCurrentVersions"_s, APPLICATION->network());
+        u"Modrinth::GetCurrentVersions"_s, LAUNCHER_SERVICES->network());
 
     QJsonObject body_obj;
 
@@ -365,7 +365,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
                                         ModLoaderTypes loaders) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
+        u"Modrinth::GetLatestVersions"_s, LAUNCHER_SERVICES->network());
 
     QJsonObject body_obj;
 
@@ -400,7 +400,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
 NetJob::Ptr ModrinthAPI::getVersion(const QString& id) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"Modrinth::GetVersion(%1)"_s.arg(id), APPLICATION->network());
+        u"Modrinth::GetVersion(%1)"_s.arg(id), LAUNCHER_SERVICES->network());
 
     net_job->addNetAction(
         Net::Request::makeByteArray(QUrl(apiRoot() + u"/version/"_s + id)));
@@ -411,7 +411,7 @@ NetJob::Ptr ModrinthAPI::getVersion(const QString& id) const
 NetJob::Ptr ModrinthAPI::getCurrentUser() const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"Modrinth::GetCurrentUser"_s, APPLICATION->network());
+        u"Modrinth::GetCurrentUser"_s, LAUNCHER_SERVICES->network());
 
     net_job->addNetAction(
         Net::Request::makeByteArray(QUrl(apiRoot() + u"/user"_s)));
@@ -423,7 +423,7 @@ NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetUserProjects(%1)"_s.arg(user),
-        APPLICATION->network());
+        LAUNCHER_SERVICES->network());
 
     net_job->addNetAction(Net::Request::makeByteArray(
         QUrl(apiRoot() + u"/user/"_s + user + u"/projects"_s)));
@@ -484,7 +484,7 @@ QString ModrinthAPI::projectReference(const QString& text) const
 NetJob::Ptr ModrinthAPI::getProjects(QStringList ids) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetProjects"_s,
-                                                APPLICATION->network());
+                                                LAUNCHER_SERVICES->network());
     const auto search_url = getMultipleModInfoURL(ids);
 
     net_job->addNetAction(Net::Request::makeByteArray(QUrl(search_url)));

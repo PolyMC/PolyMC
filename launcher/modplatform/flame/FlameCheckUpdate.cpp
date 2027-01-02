@@ -3,7 +3,7 @@
 #include "FlameAPI.h"
 #include "FlameModIndex.h"
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Json.h"
 #include "minecraft/mod/ModDetails.h"
 #include "modplatform/ModIndex.h"
@@ -146,7 +146,7 @@ void FlameCheckUpdate::executeTask()
     setProgressFormat(QString());
 
     auto versions_job = makeUniqueQObjectPtr<NetJob>(u"Flame::CheckUpdate"_s,
-                                                     APPLICATION->network());
+                                                     LAUNCHER_SERVICES->network());
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -195,7 +195,7 @@ void FlameCheckUpdate::onVersionsFinished()
     setProgressFormat(QString());
 
     auto details_job = makeUniqueQObjectPtr<NetJob>(
-        u"Flame::CheckUpdateDetails"_s, APPLICATION->network());
+        u"Flame::CheckUpdateDetails"_s, LAUNCHER_SERVICES->network());
     for (const auto& check : m_checks)
     {
         auto* mod = check.mod;

@@ -44,7 +44,7 @@
 #include <utility>
 #include <vector>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "java/download/JavaRuntime.h"
 
@@ -428,7 +428,7 @@ QList<QString> findJavaPaths()
 
 QString getJavaCheckPath()
 {
-    return APPLICATION->getJarPath(u"JavaCheck.jar"_s);
+    return LAUNCHER_SERVICES->getJarPath(u"JavaCheck.jar"_s);
 }
 
 }  // namespace JavaUtils

@@ -131,7 +131,8 @@ if(NOT LibArchive_FOUND AND NOT TARGET PkgConfig::libarchive)
 endif()
 
 ######## Program Info & Install Layout ########
-set(Launcher_APP_BINARY_NAME "polymc" CACHE STRING "Name of the Launcher binary")
+set(Launcher_GUI_BINARY_NAME "polymc-qt" CACHE STRING "Name of the GUI Launcher binary")
+set(Launcher_CLI_BINARY_NAME "polymc" CACHE STRING "Name of the CLI Launcher binary")
 add_subdirectory(program_info)
 
 if(NOT APPLE)

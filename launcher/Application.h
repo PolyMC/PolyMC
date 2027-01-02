@@ -35,6 +35,8 @@
 
 #pragma once
 
+#include "LauncherServices.h"
+
 #include <QApplication>
 #include <QFlag>
 #include <QIcon>
@@ -80,7 +82,7 @@ using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;
 #endif
 #define APPLICATION (static_cast<Application*>(QCoreApplication::instance()))
 
-class Application : public QApplication
+class Application : public QApplication, public LauncherServices
 {
     Q_OBJECT
 public:
@@ -92,28 +94,21 @@ public:
         Initialized
     };
 
-    enum Capability
-    {
-        None = 0,
-
-        SupportsMSA = 1 << 0,
-        SupportsFlame = 1 << 1,
-        SupportsGameMode = 1 << 2,
-        SupportsMangoHud = 1 << 3,
-    };
-    Q_DECLARE_FLAGS(Capabilities, Capability)
-
 public:
     Application(int& argc, char** argv);
     virtual ~Application();
 
     bool event(QEvent* event) override;
 
-    std::shared_ptr<SettingsObject> settings() const;
+    std::shared_ptr<SettingsObject> settings() const override;
 
     qint64 timeSinceStart() const;
 
-    QIcon getThemedIcon(const QString& name);
+    QIcon getThemedIcon(const QString& name) override;
+    void saveInstanceIcon(const QString& key, const QString& path,
+                          const char* format) override;
+    void requestCloseAllWindows() override;
+    void requestShowMainWindow() override;
 
     bool isFlatpak();
 
@@ -132,15 +127,15 @@ public:
 
     TranslationsModel* translations();
 
-    JavaInstallList* javalist();
+    JavaInstallList* javalist() override;
 
-    InstanceList* instances() const;
+    InstanceList* instances() const override;
 
     IconList* icons() const;
 
     MCEditTool* mcedit() const;
 
-    AccountList* accounts() const;
+    AccountList* accounts() const override;
 
     Status status() const;
     int exitCode() const noexcept;
@@ -153,11 +148,11 @@ public:
     void updateProxySettings(const QString& type, QString addr, int port,
                              const QString& user, const QString& password);
 
-    QNetworkAccessManager* network();
+    QNetworkAccessManager* network() override;
 
-    HttpMetaCache* metacache();
+    HttpMetaCache* metacache() override;
 
-    Meta::Index* metadataIndex();
+    Meta::Index* metadataIndex() override;
 
     void invalidateMetaCache();
 
@@ -167,21 +162,21 @@ public:
      * Finds and returns the full path to a jar file.
      * Returns a null-string if it could not be found.
      */
-    QString getJarPath(const QString& jar);
+    QString getJarPath(const QString& jar) override;
 
-    QString getPropertiesPath(const QString& file);
+    QString getPropertiesPath(const QString& file) override;
 
-    QString getMSAClientID();
-    QString getFlameAPIKey();
-    QString getUserAgent();
-    QString getUserAgentUncached();
+    QString getMSAClientID() override;
+    QString getFlameAPIKey() override;
+    QString getUserAgent() override;
+    QString getUserAgentUncached() override;
 
-    Capabilities capabilities() const;
+    Capabilities capabilities() const override;
 
-    const QString& chosenmango() const;
-    const QString& detectedGLFWPath();
-    const QString& detectedOpenALPath();
-    const QString& detectedSDLPath();
+    const QString& chosenmango() const override;
+    const QString& detectedGLFWPath() override;
+    const QString& detectedOpenALPath() override;
+    const QString& detectedSDLPath() override;
 
     /*!
      * Opens a json file using either a system default editor, or, if not empty,

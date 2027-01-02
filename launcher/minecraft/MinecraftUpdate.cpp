@@ -15,7 +15,7 @@
 
 #include "MinecraftUpdate.h"
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "BuildConfig.h"
 #include "FileSystem.h"
 #include "Logging.h"
@@ -254,10 +254,10 @@ void MinecraftUpdate::startLibraries()
     const auto profile = m_inst->getPackProfile()->getProfile();
     auto job = makeUniqueQObjectPtr<NetJob>(
         u"MinecraftUpdate::Libraries(%1)"_s.arg(m_inst->name()),
-        APPLICATION->network());
+        LAUNCHER_SERVICES->network());
     job->setStatusSubject(tr("Downloading"), tr("library"), tr("libraries"));
 
-    auto* metacache = APPLICATION->metacache();
+    auto* metacache = LAUNCHER_SERVICES->metacache();
     QList<LibraryPtr> library_pool;
     library_pool.append(profile->getLibraries());
     library_pool.append(profile->getNativeLibraries());
@@ -343,10 +343,10 @@ void MinecraftUpdate::startFmlLibraries()
     }
 
     auto job = makeUniqueQObjectPtr<NetJob>(u"MinecraftUpdate::FmlLibraries"_s,
-                                            APPLICATION->network());
+                                            LAUNCHER_SERVICES->network());
     job->setStatusSubject(tr("Downloading"), tr("FML library"),
                           tr("FML libraries"));
-    auto* metacache = APPLICATION->metacache();
+    auto* metacache = LAUNCHER_SERVICES->metacache();
     const Net::Request::Options options = Net::Request::Option::MakeEternal;
     for (const QString& filename : std::as_const(m_fml_libs_to_process))
     {
@@ -367,7 +367,7 @@ void MinecraftUpdate::finishFmlLibraries()
                       .arg(m_fml_libs_to_process.size()));
         setProgressFormat(QString());
         Q_EMIT details(QString());
-        auto* metacache = APPLICATION->metacache();
+        auto* metacache = LAUNCHER_SERVICES->metacache();
         int index = 0;
         for (const QString& filename : std::as_const(m_fml_libs_to_process))
         {
@@ -412,10 +412,10 @@ void MinecraftUpdate::startAssetIndex()
 
     auto job = makeUniqueQObjectPtr<NetJob>(
         u"MinecraftUpdate::AssetIndex(%1)"_s.arg(m_inst->name()),
-        APPLICATION->network());
+        LAUNCHER_SERVICES->network());
     job->setStatusSubject(tr("Updating assets index"));
 
-    auto* metacache = APPLICATION->metacache();
+    auto* metacache = LAUNCHER_SERVICES->metacache();
     const auto entry =
         metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
     QByteArray raw_sha1;
@@ -471,7 +471,7 @@ void MinecraftUpdate::startAssets()
         return;
     }
 
-    auto* metacache = APPLICATION->metacache();
+    auto* metacache = LAUNCHER_SERVICES->metacache();
     const auto entry =
         metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
     const auto index_res =

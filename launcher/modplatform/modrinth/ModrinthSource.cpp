@@ -27,7 +27,8 @@
 #include <memory>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
+#include <QCoreApplication>
 #include "BuildConfig.h"
 #include "FileSystem.h"
 #include "net/Request.h"
@@ -149,7 +150,7 @@ bool isUnderModrinthApiRoot(const QUrl& url, const QString& root)
 
 QString modrinthSourceIconPath(const Source& source)
 {
-    return FS::pathCombine(APPLICATION->metacache()->getBasePath(u"general"_s),
+    return FS::pathCombine(LAUNCHER_SERVICES->metacache()->getBasePath(u"general"_s),
                            u"modrinth_sources"_s, source.key() + u".png"_s);
 }
 
@@ -183,7 +184,7 @@ class ModrinthSourceIconFetcher : public QObject
 {
 public:
     explicit ModrinthSourceIconFetcher(Source source)
-        : QObject(APPLICATION), m_source(std::move(source))
+        : QObject(QCoreApplication::instance()), m_source(std::move(source))
     {
     }
 
@@ -216,7 +217,7 @@ public:
     void start()
     {
         m_page_job.reset(
-            new NetJob(u"Modrinth source page"_s, APPLICATION->network()));
+            new NetJob(u"Modrinth source page"_s, LAUNCHER_SERVICES->network()));
         m_page_job->addNetAction(Net::Request::makeByteArray(
             QUrl(m_source.websiteRoot() + u"/"_s)));
         connect(m_page_job.get(), &NetJob::finished, this,
@@ -244,7 +245,7 @@ private:
                           QUuid::createUuid().toString(QUuid::Id128) +
                           u".download"_s;
         m_icon_job.reset(
-            new NetJob(u"Modrinth source icon"_s, APPLICATION->network()));
+            new NetJob(u"Modrinth source icon"_s, LAUNCHER_SERVICES->network()));
         m_icon_job->addNetAction(Net::Request::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onIconFinished);
@@ -397,7 +398,7 @@ QList<Source> customSources()
     static QList<Source> cached_sources;
 
     const auto json =
-        APPLICATION->settings()->get(u"ModrinthSources"_s).toString();
+        LAUNCHER_SERVICES->settings()->get(u"ModrinthSources"_s).toString();
 
     QMutexLocker locker(&mutex);
     if (cached_json.isNull() || json != cached_json)
@@ -424,7 +425,7 @@ void setCustomSources(const QList<Source>& sources)
         array.append(obj);
     }
 
-    APPLICATION->settings()->set(
+    LAUNCHER_SERVICES->settings()->set(
         u"ModrinthSources"_s,
         QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact)));
 }
@@ -433,7 +434,7 @@ Source officialSource()
 {
     Source source;
     source.token =
-        APPLICATION->settings()->get(u"ModrinthToken"_s).toString().trimmed();
+        LAUNCHER_SERVICES->settings()->get(u"ModrinthToken"_s).toString().trimmed();
     return source;
 }
 
@@ -502,7 +503,7 @@ QIcon sourceIcon(const Source& source)
 {
     if (source.isOfficial())
     {
-        return APPLICATION->getThemedIcon(u"modrinth"_s);
+        return LAUNCHER_SERVICES->getThemedIcon(u"modrinth"_s);
     }
 
     auto& loaded = loadedSourceIcons();
@@ -524,7 +525,7 @@ QIcon sourceIcon(const Source& source)
     }
 
     // Not Modrinth's icon, so the source can't be mistaken for it
-    return APPLICATION->getThemedIcon(u"worlds"_s);
+    return LAUNCHER_SERVICES->getThemedIcon(u"worlds"_s);
 }
 
 void fetchSourceIcon(const Source& source, bool refresh)

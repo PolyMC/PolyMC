@@ -22,7 +22,7 @@
 #include <QFile>
 #include <QFileInfo>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Resource.h"
@@ -166,7 +166,7 @@ void ModDownloadTask::executeTask()
             : file_name;
 
     auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
-                                                      APPLICATION->network());
+                                                      LAUNCHER_SERVICES->network());
     files_net_job->setStatusSubject(tr("Downloading mod"));
 
     auto download = Net::Request::makeFile(

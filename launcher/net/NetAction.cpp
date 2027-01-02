@@ -47,7 +47,7 @@
 #include <cstdint>
 #include <utility>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "MMCStrings.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
@@ -152,7 +152,7 @@ QByteArray NetAction::takeResponse() noexcept
 
 QNetworkAccessManager* NetAction::network() const
 {
-    return m_network != nullptr ? m_network : APPLICATION->network();
+    return m_network != nullptr ? m_network : LAUNCHER_SERVICES->network();
 }
 
 void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
@@ -167,13 +167,13 @@ void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
          host.compare("edge.forgecdn.net"_L1, Qt::CaseInsensitive) == 0);
 
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgent().toUtf8());
+                      LAUNCHER_SERVICES->getUserAgent().toUtf8());
 
-    if ((APPLICATION->capabilities() & Application::SupportsFlame) &&
+    if ((LAUNCHER_SERVICES->capabilities() & LauncherServices::SupportsFlame) &&
         is_https && is_flame_host)
     {
         request.setRawHeader("x-api-key"_ba,
-                             APPLICATION->getFlameAPIKey().toUtf8());
+                             LAUNCHER_SERVICES->getFlameAPIKey().toUtf8());
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                              QNetworkRequest::ManualRedirectPolicy);
     }
@@ -198,7 +198,7 @@ QString NetAction::initialStatus() const
 void NetAction::prepareRequest(QNetworkRequest& request)
 {
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      APPLICATION->getUserAgent().toUtf8());
+                      LAUNCHER_SERVICES->getUserAgent().toUtf8());
     request.setTransferTimeout(k_transfer_timeout_ms);
 }
 

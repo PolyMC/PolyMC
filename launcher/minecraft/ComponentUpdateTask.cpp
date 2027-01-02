@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "Application.h"
+#include "LauncherServices.h"
 #include "Component.h"
 #include "FileSystem.h"
 #include "OneSixVersionFormat.h"
@@ -409,7 +409,7 @@ Result<> loadComponent(Component* component, Net::Mode netmode, Task*& out)
     // The index lists the hash of each package index, and the package index the
     // hash of each version file. Comparing them with the cached files shows
     // which ones a newer metadata release has replaced.
-    auto meta_list = APPLICATION->metadataIndex()->get(component->m_uid);
+    auto meta_list = LAUNCHER_SERVICES->metadataIndex()->get(component->m_uid);
     meta_list->load(Net::Mode::Offline);
     const bool list_outdated =
         netmode == Net::Mode::Online && !meta_list->isUpToDate();
@@ -420,7 +420,7 @@ Result<> loadComponent(Component* component, Net::Mode netmode, Task*& out)
         meta_list->load(Net::Mode::Online);
     }
 
-    auto meta_version = APPLICATION->metadataIndex()->get(component->m_uid,
+    auto meta_version = LAUNCHER_SERVICES->metadataIndex()->get(component->m_uid,
                                                           component->m_version);
     component->m_metaVersion = meta_version;
     const bool outdated = list_outdated || (netmode == Net::Mode::Online &&
@@ -507,7 +507,7 @@ void ComponentUpdateTask::advance()
 
 bool ComponentUpdateTask::startIndexRefresh()
 {
-    auto* index = APPLICATION->metadataIndex();
+    auto* index = LAUNCHER_SERVICES->metadataIndex();
     if (index->isLoaded() && m_netmode != Net::Mode::Online)
     {
         qCDebug(lcMinecraft) << "Index is already loaded";
@@ -778,7 +778,7 @@ void ComponentUpdateTask::finishWatchedLoad(size_t index, bool succeeded,
         bool has_local_data = false;
         if (slot.m_uid.isEmpty())
         {
-            has_local_data = APPLICATION->metadataIndex()->isLoaded();
+            has_local_data = LAUNCHER_SERVICES->metadataIndex()->isLoaded();
         }
         else
         {
