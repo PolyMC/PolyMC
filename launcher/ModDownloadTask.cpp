@@ -57,27 +57,6 @@ bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
     }
     return true;
 }
-std::optional<QCryptographicHash::Algorithm> checksumAlgorithmFor(
-    QStringView hashtype)
-{
-    if (hashtype.compare("sha512"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha512;
-    }
-    if (hashtype.compare("sha256"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha256;
-    }
-    if (hashtype.compare("sha1"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Sha1;
-    }
-    if (hashtype.compare("md5"_L1, Qt::CaseInsensitive) == 0)
-    {
-        return QCryptographicHash::Md5;
-    }
-    return std::nullopt;
-}
 }  // namespace
 
 ModDownloadTask::ModDownloadTask(
@@ -101,14 +80,13 @@ ModDownloadTask::ModDownloadTask(
         download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
-    if (const auto algo = checksumAlgorithmFor(m_mod_version.hash_type);
-        algo && !m_mod_version.hash.isEmpty())
+    if (!m_mod_version.hash.isEmpty())
     {
-        const QByteArray expected =
-            QByteArray::fromHex(m_mod_version.hash.toLatin1());
-        if (expected.size() == QCryptographicHash::hashLength(*algo))
+        if (auto validator = Net::ChecksumValidator::create(
+                m_mod_version.hash_type, m_mod_version.hash);
+            validator)
         {
-            download->addValidator(new Net::ChecksumValidator(*algo, expected));
+            download->addValidator(std::move(validator).value());
         }
     }
     m_download = download.get();

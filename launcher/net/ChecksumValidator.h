@@ -42,7 +42,10 @@
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QString>
+#include <QStringView>
 
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace Net
@@ -50,12 +53,85 @@ namespace Net
 class ChecksumValidator : public Validator
 {
 public:
+    explicit ChecksumValidator(QCryptographicHash::Algorithm algorithm)
+        : m_algorithm(algorithm), m_checksum(algorithm)
+    {
+    }
     ChecksumValidator(QCryptographicHash::Algorithm algorithm,
-                      QByteArray expected = QByteArray())
-        : m_checksum(algorithm), m_expected(std::move(expected)) {};
-    virtual ~ChecksumValidator() = default;
+                      QByteArray expected)
+        : m_algorithm(algorithm),
+          m_checksum(algorithm),
+          m_expected(std::move(expected))
+    {
+    }
+    ~ChecksumValidator() override = default;
 
-public:
+    [[nodiscard]] static Result<QCryptographicHash::Algorithm> parseAlgorithm(
+        QStringView name)
+    {
+        if (name.compare(QStringView(u"sha512"), Qt::CaseInsensitive) == 0)
+        {
+            return QCryptographicHash::Sha512;
+        }
+        if (name.compare(QStringView(u"sha256"), Qt::CaseInsensitive) == 0)
+        {
+            return QCryptographicHash::Sha256;
+        }
+        if (name.compare(QStringView(u"sha1"), Qt::CaseInsensitive) == 0)
+        {
+            return QCryptographicHash::Sha1;
+        }
+        if (name.compare(QStringView(u"md5"), Qt::CaseInsensitive) == 0)
+        {
+            return QCryptographicHash::Md5;
+        }
+        return Unexpected(
+            QStringLiteral("Unsupported checksum algorithm: %1").arg(name));
+    }
+
+    [[nodiscard]] static Result<QByteArray> parseHex(
+        QCryptographicHash::Algorithm algorithm, QStringView hex)
+    {
+        const int expected_bytes = QCryptographicHash::hashLength(algorithm);
+        if (expected_bytes <= 0 || hex.size() != expected_bytes * 2)
+        {
+            return Unexpected(
+                QStringLiteral("Invalid checksum length: expected %1 hex "
+                               "characters, got %2.")
+                    .arg(expected_bytes * 2)
+                    .arg(hex.size()));
+        }
+
+        QByteArray out;
+        out.reserve(expected_bytes);
+        for (qsizetype i = 0; i < hex.size(); i += 2)
+        {
+            const int hi = hexDigit(hex.at(i).unicode());
+            const int lo = hexDigit(hex.at(i + 1).unicode());
+            if (hi < 0 || lo < 0)
+            {
+                return Unexpected(QStringLiteral(
+                    "Invalid checksum: contains non-hexadecimal characters."));
+            }
+            out.append(static_cast<char>((hi << 4) | lo));
+        }
+        return out;
+    }
+
+    [[nodiscard]] static Result<std::unique_ptr<ChecksumValidator>> create(
+        QCryptographicHash::Algorithm algorithm, QStringView hex)
+    {
+        PTRY_VAR(auto raw, parseHex(algorithm, hex));
+        return std::make_unique<ChecksumValidator>(algorithm, std::move(raw));
+    }
+
+    [[nodiscard]] static Result<std::unique_ptr<ChecksumValidator>> create(
+        QStringView algorithm_name, QStringView hex)
+    {
+        PTRY_VAR(const auto algorithm, parseAlgorithm(algorithm_name));
+        return create(algorithm, hex);
+    }
+
     void init() override
     {
         m_checksum.reset();
@@ -73,12 +149,22 @@ public:
 
     Result<> validate() override
     {
+        if (!m_expected)
+        {
+            return {};
+        }
+        const int expected_len = QCryptographicHash::hashLength(m_algorithm);
+        if (expected_len <= 0 || m_expected->size() != expected_len)
+        {
+            return Unexpected(QStringLiteral(
+                "Invalid expected checksum: wrong digest length."));
+        }
         const QByteArray actual = hash();
-        if (!m_expected.isEmpty() && m_expected != actual)
+        if (*m_expected != actual)
         {
             const QString reason =
                 QStringLiteral("Checksum mismatch: expected %1, got %2")
-                    .arg(QString::fromLatin1(m_expected.toHex()),
+                    .arg(QString::fromLatin1(m_expected->toHex()),
                          QString::fromLatin1(actual.toHex()));
             qCWarning(lcNet) << reason;
             return Unexpected(reason);
@@ -97,7 +183,25 @@ public:
     }
 
 private:
+    static constexpr int hexDigit(char16_t ch) noexcept
+    {
+        if (ch >= u'0' && ch <= u'9')
+        {
+            return ch - u'0';
+        }
+        if (ch >= u'a' && ch <= u'f')
+        {
+            return 10 + (ch - u'a');
+        }
+        if (ch >= u'A' && ch <= u'F')
+        {
+            return 10 + (ch - u'A');
+        }
+        return -1;
+    }
+
+    QCryptographicHash::Algorithm m_algorithm;
     QCryptographicHash m_checksum;
-    QByteArray m_expected;
+    std::optional<QByteArray> m_expected;
 };
 }  // namespace Net

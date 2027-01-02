@@ -36,6 +36,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QJsonObject>
 #include <QMap>
 #include <QString>
@@ -56,6 +57,7 @@ struct File
     // NOTE: the opposite to 'optional'. This is at the time of writing unused.
     bool required = true;
     QString hash;
+    QCryptographicHash::Algorithm hashAlgorithm = QCryptographicHash::Sha1;
     // NOTE: only set on blocked files ! Empty otherwise.
     QString websiteUrl;
 

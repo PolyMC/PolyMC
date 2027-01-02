@@ -16,6 +16,7 @@
 #include "modplatform/helpers/OverrideUtils.h"
 
 #include "net/Request.h"
+#include "net/ChecksumValidator.h"
 #include "net/NetJob.h"
 
 #include "settings/SettingsObject.h"
@@ -790,6 +791,20 @@ void FlameCreationTask::setupDownloadJob()
                     if (result.fileLength > 0)
                     {
                         download->setExpectedSize(result.fileLength);
+                    }
+                    if (!result.hash.isEmpty())
+                    {
+                        auto validator = Net::ChecksumValidator::create(
+                            result.hashAlgorithm, result.hash);
+                        if (!validator)
+                        {
+                            m_mod_id_resolver.reset();
+                            finishCreation(Unexpected(
+                                tr("Invalid checksum for %1: %2")
+                                    .arg(filename, validator.error())));
+                            return;
+                        }
+                        download->addValidator(std::move(validator).value());
                     }
                     files_job->addNetAction(std::move(download));
                 }

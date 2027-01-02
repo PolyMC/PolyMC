@@ -128,8 +128,27 @@ void NetJob::startNext()
         if (!m_failed.isEmpty() && isRunning() && !m_aborted)
         {
             // Out of retries (or only non-retryable failures remain)
-            emitFailed(tr("Failed to download:\n%1")
-                           .arg(getFailedFiles().join(u"\n"_s)));
+            QStringList failures;
+            for (const Task* task : std::as_const(m_failed))
+            {
+                const auto* action = qobject_cast<const NetAction*>(task);
+                const QString label =
+                    action != nullptr ? action->url().toString() : QString();
+                const QString reason = task->failReason();
+                if (!label.isEmpty() && !reason.isEmpty())
+                {
+                    failures.append(u"%1 (%2)"_s.arg(label, reason));
+                }
+                else if (!reason.isEmpty())
+                {
+                    failures.append(reason);
+                }
+                else if (!label.isEmpty())
+                {
+                    failures.append(label);
+                }
+            }
+            emitFailed(tr("Failed to download:\n%1").arg(failures.join(u"\n"_s)));
             return;
         }
     }
